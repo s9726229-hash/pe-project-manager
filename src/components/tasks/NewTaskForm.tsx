@@ -26,9 +26,9 @@ export default function NewTaskForm({ projects, onCreate }: NewTaskFormProps) {
   }
 
   return (
-    <div className="flex items-center gap-2 flex-wrap bg-slate-900/60 border border-slate-800 rounded-lg p-3 mb-4">
+    <div className="flex items-center gap-2 flex-wrap bg-panel/60 border border-edge rounded-lg p-3 mb-4">
       <input
-        className="flex-1 min-w-[10rem] bg-slate-800 rounded px-2 py-1.5 text-sm"
+        className="flex-1 min-w-[10rem] bg-surface rounded px-2 py-1.5 text-sm"
         placeholder="新增待辦事項..."
         value={title}
         onChange={(e) => setTitle(e.target.value)}
@@ -36,7 +36,7 @@ export default function NewTaskForm({ projects, onCreate }: NewTaskFormProps) {
       />
       <select
         aria-label="選擇所屬專案"
-        className="bg-slate-800 rounded px-2 py-1.5 text-sm"
+        className="bg-surface rounded px-2 py-1.5 text-sm"
         value={projectId}
         onChange={(event) => setProjectId(event.target.value)}
       >
@@ -51,17 +51,17 @@ export default function NewTaskForm({ projects, onCreate }: NewTaskFormProps) {
       </select>
       <input
         type="date"
-        className="bg-slate-800 rounded px-2 py-1.5 text-sm"
+        className="bg-surface rounded px-2 py-1.5 text-sm"
         value={dueDate}
         onChange={(e) => setDueDate(e.target.value)}
       />
       <button
         onClick={() => setUrgent((v) => !v)}
-        className={`text-sm px-2 py-1.5 rounded ${urgent ? 'bg-red-400/10 text-red-400' : 'bg-slate-800 text-slate-500'}`}
+        className={`text-sm px-2 py-1.5 rounded ${urgent ? 'bg-red-400/10 text-red-400' : 'bg-surface text-ink-faint'}`}
       >
         急件
       </button>
-      <button onClick={handleSubmit} className="flex items-center gap-1 text-sm bg-primary-600 hover:bg-primary-500 rounded-lg px-3 py-1.5">
+      <button onClick={handleSubmit} className="flex items-center gap-1 text-sm bg-accent text-canvas hover:bg-accent/80 rounded-lg px-3 py-1.5">
         <Plus size={16} /> 新增
       </button>
     </div>

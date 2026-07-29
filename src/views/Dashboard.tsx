@@ -64,12 +64,12 @@ function ProjectRiskCard({ project, today, weekEnd, onOpen }: {
   const overdueCount = riskMilestones.filter((milestone) => milestone.plannedDate! < today).length;
   const nextMilestone = riskMilestones[0];
   return (
-    <button type="button" onClick={onOpen} className="w-full rounded-xl border border-slate-800 bg-slate-900/60 p-3 text-left transition-colors hover:border-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400">
+    <button type="button" onClick={onOpen} className="w-full rounded-xl border border-edge bg-panel/60 p-3 text-left transition-colors hover:border-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
       <div className="flex items-start justify-between gap-3">
-        <span className="min-w-0 truncate text-sm font-medium text-slate-200">{project.name}</span>
+        <span className="min-w-0 truncate text-sm font-medium text-ink">{project.name}</span>
         {overdueCount > 0 && <span className="flex shrink-0 items-center gap-1 text-xs text-red-400"><AlertTriangle size={12} />{overdueCount} 逾期</span>}
       </div>
-      <div className="mt-2 flex items-center justify-between gap-2 text-xs text-slate-500">
+      <div className="mt-2 flex items-center justify-between gap-2 text-xs text-ink-faint">
         <span className="truncate">{nextMilestone.name}</span>
         <span className={nextMilestone.plannedDate! < today ? 'shrink-0 text-red-400' : 'shrink-0 text-amber-400'}>{nextMilestone.plannedDate}</span>
       </div>
@@ -91,18 +91,18 @@ function TaskWorkbenchRow({ task, projects, overdue, today, onComplete }: {
     : 0;
 
   return (
-    <div className="flex items-start gap-3 rounded-lg border border-slate-800 bg-slate-900/60 p-3">
-      <button type="button" aria-label={`完成 ${task.title}`} onClick={onComplete} className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-slate-700 text-emerald-400 transition-colors hover:border-emerald-500 hover:bg-emerald-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400">
+    <div className="flex items-start gap-3 rounded-lg border border-edge bg-panel/60 p-3">
+      <button type="button" aria-label={`完成 ${task.title}`} onClick={onComplete} className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-edge text-emerald-400 transition-colors hover:border-emerald-500 hover:bg-emerald-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
         <Check size={12} aria-hidden="true" />
       </button>
       <div className="min-w-0 flex-1">
         <div className="flex items-start gap-2 text-xs">
-          <span className="min-w-0 flex-1 break-words text-sm text-slate-200">{task.title}</span>
-          <span className={overdue ? 'shrink-0 text-red-400' : 'shrink-0 text-slate-500'}>{task.dueDate ?? '未設定期限'}</span>
+          <span className="min-w-0 flex-1 break-words text-sm text-ink">{task.title}</span>
+          <span className={overdue ? 'shrink-0 text-red-400' : 'shrink-0 text-ink-faint'}>{task.dueDate ?? '未設定期限'}</span>
           {overdueDays > 0 && <span className="shrink-0 text-red-400">逾期 {overdueDays} 天</span>}
           {task.urgent && <span aria-label="緊急" className="flex shrink-0 items-center gap-1 text-red-400"><Flame size={12} aria-hidden="true" />緊急</span>}
         </div>
-        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-500">
+        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-faint">
           {showProjectName && <span>{projectName}</span>}
         </div>
       </div>
@@ -122,8 +122,8 @@ function TaskSection({ title, tasks, projects, overdue, today, showCount = true,
 }) {
   return (
     <section>
-      <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">{title}{showCount && <span className="ml-2 font-normal normal-case text-slate-600">{tasks.length} 件</span>}</h3>
-      {tasks.length === 0 ? <p className="py-2 text-sm text-slate-500">{empty}</p> : <div className="space-y-2">{tasks.map((task) => <TaskWorkbenchRow key={task.id} task={task} projects={projects} overdue={overdue} today={today} onComplete={() => onComplete(task.id)} />)}</div>}
+      <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-ink-muted">{title}{showCount && <span className="ml-2 font-normal normal-case text-ink-faint">{tasks.length} 件</span>}</h3>
+      {tasks.length === 0 ? <p className="py-2 text-sm text-ink-faint">{empty}</p> : <div className="space-y-2">{tasks.map((task) => <TaskWorkbenchRow key={task.id} task={task} projects={projects} overdue={overdue} today={today} onComplete={() => onComplete(task.id)} />)}</div>}
     </section>
   );
 }
@@ -153,30 +153,30 @@ export default function Dashboard({ tasksApi, projectsApi, onOpenProject, onOpen
 
   return (
     <div className="space-y-6">
-      <div className="flex items-end justify-between gap-4"><div><h1 className="text-2xl font-bold tracking-tight text-slate-100">儀表板</h1><p className="mt-0.5 text-sm text-slate-500">聚焦今天的任務與專案風險。</p></div><span className="shrink-0 text-xs font-mono tabular-nums text-slate-600">{formatDateChinese(today)}</span></div>
+      <div className="flex items-end justify-between gap-4"><div><h1 className="text-2xl font-bold tracking-tight text-ink">儀表板</h1><p className="mt-0.5 text-sm text-ink-faint">聚焦今天的任務與專案風險。</p></div><span className="shrink-0 text-xs font-mono tabular-nums text-ink-faint">{formatDateChinese(today)}</span></div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-xl border border-red-500/20 bg-red-500/5 p-3"><div className="text-xl font-bold text-red-400">{overdueTasks.length}</div><div className="mt-1 text-xs text-slate-500">延遲任務</div></div>
-        <div className="rounded-xl border border-primary-400/20 bg-primary-400/5 p-3"><div className="text-xl font-bold text-primary-400">{inProgressTasks.length}</div><div className="mt-1 text-xs text-slate-500">進行中工作</div></div>
-        <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3"><div className="text-xl font-bold text-amber-400">{todoTasks.length}</div><div className="mt-1 text-xs text-slate-500">本週待辦</div></div>
-        <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3"><div className="text-xl font-bold text-slate-200">{riskProjects.length}</div><div className="mt-1 text-xs text-slate-500">有風險專案</div></div>
+        <div className="rounded-xl border border-red-500/20 bg-red-500/5 p-3"><div className="text-xl font-bold text-red-400">{overdueTasks.length}</div><div className="mt-1 text-xs text-ink-faint">延遲任務</div></div>
+        <div className="rounded-xl border border-info/20 bg-info/5 p-3"><div className="text-xl font-bold text-info">{inProgressTasks.length}</div><div className="mt-1 text-xs text-ink-faint">進行中工作</div></div>
+        <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3"><div className="text-xl font-bold text-amber-400">{todoTasks.length}</div><div className="mt-1 text-xs text-ink-faint">本週待辦</div></div>
+        <div className="rounded-xl border border-edge bg-panel/60 p-3"><div className="text-xl font-bold text-ink">{riskProjects.length}</div><div className="mt-1 text-xs text-ink-faint">有風險專案</div></div>
       </div>
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
         <div className="min-w-0 space-y-6">
-          <h2 className="text-sm font-semibold tracking-wide text-slate-200">立即處理</h2>
+          <h2 className="text-sm font-semibold tracking-wide text-ink">立即處理</h2>
           <div role="tablist" aria-label="任務分類" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {taskTabs.map((tab) => <button key={tab.id} id={`dashboard-task-tab-${tab.id}`} type="button" role="tab" aria-selected={tab.id === activeTaskTab} aria-controls="dashboard-task-panel" onClick={() => setActiveTaskTab(tab.id)} className={`rounded-lg border px-3 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 ${tab.id === activeTaskTab ? 'border-primary-400/50 bg-primary-400/10 text-primary-300' : 'border-slate-800 bg-slate-900/60 text-slate-400 hover:border-slate-700 hover:text-slate-200'}`}>{tab.label}{tab.id !== 'overdue' && <span className="ml-1 text-xs opacity-70">{tab.tasks.length}</span>}</button>)}
+            {taskTabs.map((tab) => <button key={tab.id} id={`dashboard-task-tab-${tab.id}`} type="button" role="tab" aria-selected={tab.id === activeTaskTab} aria-controls="dashboard-task-panel" onClick={() => setActiveTaskTab(tab.id)} className={`rounded-lg border px-3 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${tab.id === activeTaskTab ? 'border-accent/50 bg-accent/10 text-accent' : 'border-edge bg-panel/60 text-ink-muted hover:border-accent/40 hover:text-ink'}`}>{tab.label}{tab.id !== 'overdue' && <span className="ml-1 text-xs opacity-70">{tab.tasks.length}</span>}</button>)}
           </div>
           <div id="dashboard-task-panel" role="tabpanel" aria-labelledby={`dashboard-task-tab-${selectedTaskTab.id}`} tabIndex={0}>
             <TaskSection title={selectedTaskTab.label} tasks={selectedTaskTab.tasks} projects={projects} overdue={selectedTaskTab.overdue} today={today} showCount={selectedTaskTab.id !== 'overdue'} onComplete={(id) => setStatus(id, '已完成')} empty={selectedTaskTab.empty} />
           </div>
         </div>
         <div className="min-w-0 space-y-6">
-          <h2 className="text-sm font-semibold tracking-wide text-slate-200">專案狀態</h2>
+          <h2 className="text-sm font-semibold tracking-wide text-ink">專案狀態</h2>
           <section>
-            <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">專案風險<span className="ml-2 font-normal normal-case text-slate-600">{riskProjects.length} 個</span></h3>
-            {riskProjects.length === 0 ? <p className="py-2 text-sm text-slate-500">目前沒有本週需要留意的專案風險。</p> : <div className="space-y-2">{riskProjects.map((project) => <ProjectRiskCard key={project.id} project={project} today={today} weekEnd={weekEnd} onOpen={() => onOpenProject(project.id)} />)}</div>}
+            <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-ink-muted">專案風險<span className="ml-2 font-normal normal-case text-ink-faint">{riskProjects.length} 個</span></h3>
+            {riskProjects.length === 0 ? <p className="py-2 text-sm text-ink-faint">目前沒有本週需要留意的專案風險。</p> : <div className="space-y-2">{riskProjects.map((project) => <ProjectRiskCard key={project.id} project={project} today={today} weekEnd={weekEnd} onOpen={() => onOpenProject(project.id)} />)}</div>}
           </section>
-          <button type="button" onClick={onOpenTasks} className="text-sm text-primary-400 transition-colors hover:text-primary-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400">查看全部任務 →</button>
+          <button type="button" onClick={onOpenTasks} className="text-sm text-accent transition-colors hover:text-accent/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">查看全部任務 →</button>
         </div>
       </div>
     </div>
