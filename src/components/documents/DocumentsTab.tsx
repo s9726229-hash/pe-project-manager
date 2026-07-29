@@ -67,7 +67,7 @@ export default function DocumentsTab({ documents, onAdd, onUpdate, onDelete }: D
                 onChange={(e) => onUpdate(d.id, { title: e.target.value })}
               />
               <span className="text-xs text-ink-faint shrink-0">{d.date}</span>
-              <button onClick={() => onDelete(d.id)} className="text-ink-faint hover:text-red-400 p-1 shrink-0">
+              <button onClick={() => onDelete(d.id)} className="text-ink-faint hover:text-danger p-1 shrink-0">
                 <Trash2 size={14} />
               </button>
             </div>

@@ -67,11 +67,11 @@ function ProjectRiskCard({ project, today, weekEnd, onOpen }: {
     <button type="button" onClick={onOpen} className="w-full rounded-xl border border-edge bg-panel/60 p-3 text-left transition-colors hover:border-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
       <div className="flex items-start justify-between gap-3">
         <span className="min-w-0 truncate text-sm font-medium text-ink">{project.name}</span>
-        {overdueCount > 0 && <span className="flex shrink-0 items-center gap-1 text-xs text-red-400"><AlertTriangle size={12} />{overdueCount} 逾期</span>}
+        {overdueCount > 0 && <span className="flex shrink-0 items-center gap-1 text-xs text-danger"><AlertTriangle size={12} />{overdueCount} 逾期</span>}
       </div>
       <div className="mt-2 flex items-center justify-between gap-2 text-xs text-ink-faint">
         <span className="truncate">{nextMilestone.name}</span>
-        <span className={nextMilestone.plannedDate! < today ? 'shrink-0 text-red-400' : 'shrink-0 text-amber-400'}>{nextMilestone.plannedDate}</span>
+        <span className={nextMilestone.plannedDate! < today ? 'shrink-0 text-danger' : 'shrink-0 text-warning'}>{nextMilestone.plannedDate}</span>
       </div>
     </button>
   );
@@ -92,15 +92,15 @@ function TaskWorkbenchRow({ task, projects, overdue, today, onComplete }: {
 
   return (
     <div className="flex items-start gap-3 rounded-lg border border-edge bg-panel/60 p-3">
-      <button type="button" aria-label={`完成 ${task.title}`} onClick={onComplete} className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-edge text-emerald-400 transition-colors hover:border-emerald-500 hover:bg-emerald-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+      <button type="button" aria-label={`完成 ${task.title}`} onClick={onComplete} className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-edge text-success transition-colors hover:border-success hover:bg-success/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
         <Check size={12} aria-hidden="true" />
       </button>
       <div className="min-w-0 flex-1">
         <div className="flex items-start gap-2 text-xs">
           <span className="min-w-0 flex-1 break-words text-sm text-ink">{task.title}</span>
-          <span className={overdue ? 'shrink-0 text-red-400' : 'shrink-0 text-ink-faint'}>{task.dueDate ?? '未設定期限'}</span>
-          {overdueDays > 0 && <span className="shrink-0 text-red-400">逾期 {overdueDays} 天</span>}
-          {task.urgent && <span aria-label="緊急" className="flex shrink-0 items-center gap-1 text-red-400"><Flame size={12} aria-hidden="true" />緊急</span>}
+          <span className={overdue ? 'shrink-0 text-danger' : 'shrink-0 text-ink-faint'}>{task.dueDate ?? '未設定期限'}</span>
+          {overdueDays > 0 && <span className="shrink-0 text-danger">逾期 {overdueDays} 天</span>}
+          {task.urgent && <span aria-label="緊急" className="flex shrink-0 items-center gap-1 text-danger"><Flame size={12} aria-hidden="true" />緊急</span>}
         </div>
         <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-faint">
           {showProjectName && <span>{projectName}</span>}
@@ -155,9 +155,9 @@ export default function Dashboard({ tasksApi, projectsApi, onOpenProject, onOpen
     <div className="space-y-6">
       <div className="flex items-end justify-between gap-4"><div><h1 className="text-2xl font-bold tracking-tight text-ink">儀表板</h1><p className="mt-0.5 text-sm text-ink-faint">聚焦今天的任務與專案風險。</p></div><span className="shrink-0 text-xs font-mono tabular-nums text-ink-faint">{formatDateChinese(today)}</span></div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-xl border border-red-500/20 bg-red-500/5 p-3"><div className="text-xl font-bold text-red-400">{overdueTasks.length}</div><div className="mt-1 text-xs text-ink-faint">延遲任務</div></div>
+        <div className="rounded-xl border border-danger/20 bg-danger/5 p-3"><div className="text-xl font-bold text-danger">{overdueTasks.length}</div><div className="mt-1 text-xs text-ink-faint">延遲任務</div></div>
         <div className="rounded-xl border border-info/20 bg-info/5 p-3"><div className="text-xl font-bold text-info">{inProgressTasks.length}</div><div className="mt-1 text-xs text-ink-faint">進行中工作</div></div>
-        <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3"><div className="text-xl font-bold text-amber-400">{todoTasks.length}</div><div className="mt-1 text-xs text-ink-faint">本週待辦</div></div>
+        <div className="rounded-xl border border-warning/20 bg-warning/5 p-3"><div className="text-xl font-bold text-warning">{todoTasks.length}</div><div className="mt-1 text-xs text-ink-faint">本週待辦</div></div>
         <div className="rounded-xl border border-edge bg-panel/60 p-3"><div className="text-xl font-bold text-ink">{riskProjects.length}</div><div className="mt-1 text-xs text-ink-faint">有風險專案</div></div>
       </div>
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">

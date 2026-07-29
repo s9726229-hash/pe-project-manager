@@ -14,8 +14,8 @@ interface TaskRowProps {
 
 const STATUS_COLOR: Record<string, string> = {
   待辦: 'text-ink-muted bg-surface border-edge',
-  進行中: 'text-amber-400 bg-amber-400/10 border-amber-400/30',
-  已完成: 'text-emerald-400 bg-emerald-400/10 border-emerald-400/30'
+  進行中: 'text-warning bg-warning/10 border-warning/30',
+  已完成: 'text-success bg-success/10 border-success/30'
 };
 
 export default function TaskRow({ task, onChange, onPostpone, onAddSubTask, onDelete, depth = 0 }: TaskRowProps) {
@@ -54,7 +54,7 @@ export default function TaskRow({ task, onChange, onPostpone, onAddSubTask, onDe
             onClick={(e) => { e.stopPropagation(); setCollapsed((v) => !v); }}>
             {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
           </button>
-          {urgent && <Flame size={14} className="text-red-400 shrink-0" />}
+          {urgent && <Flame size={14} className="text-danger shrink-0" />}
           <span className={`text-xs px-2 py-0.5 rounded-full border shrink-0 font-medium ${STATUS_COLOR[effectiveStatus ?? '待辦']}`}>
             {effectiveStatus ?? '待辦'}
           </span>
@@ -72,7 +72,7 @@ export default function TaskRow({ task, onChange, onPostpone, onAddSubTask, onDe
               className={`p-1 ${notesOpen || task.notes ? 'text-accent' : 'text-ink-faint hover:text-ink-muted'}`}>
               <MessageSquare size={13} />
             </button>
-            <button onClick={() => onDelete(task.id)} className="text-ink-faint hover:text-red-400 opacity-0 group-hover/hdr:opacity-100 transition-opacity p-0.5">
+            <button onClick={() => onDelete(task.id)} className="text-ink-faint hover:text-danger opacity-0 group-hover/hdr:opacity-100 transition-opacity p-0.5">
               <Trash2 size={14} />
             </button>
           </div>
@@ -148,7 +148,7 @@ export default function TaskRow({ task, onChange, onPostpone, onAddSubTask, onDe
     <div className={isStandalone ? 'rounded-lg border border-edge bg-panel/60' : ''}>
       <div className={`flex items-center gap-2 py-2.5 px-3 group/row ${isStandalone ? '' : 'hover:bg-surface/30 transition-colors'}`}>
         <div className="w-4 shrink-0 flex justify-center">
-          {urgent && <Flame size={13} className="text-red-400" />}
+          {urgent && <Flame size={13} className="text-danger" />}
         </div>
 
         <div className="w-20 shrink-0">
@@ -178,7 +178,7 @@ export default function TaskRow({ task, onChange, onPostpone, onAddSubTask, onDe
           />
           <button
             onClick={() => updateField({ urgent: !task.urgent })}
-            className={`px-2 py-0.5 rounded border text-xs ${urgent ? 'bg-red-400/10 text-red-400 border-red-400/30' : 'bg-surface text-ink-faint border-edge'}`}
+            className={`px-2 py-0.5 rounded border text-xs ${urgent ? 'bg-danger/10 text-danger border-danger/30' : 'bg-surface text-ink-faint border-edge'}`}
           >
             急件
           </button>
@@ -199,7 +199,7 @@ export default function TaskRow({ task, onChange, onPostpone, onAddSubTask, onDe
             </button>
           )}
           <button onClick={() => onDelete(task.id)}
-            className="opacity-0 group-hover/row:opacity-100 transition-opacity text-ink-faint hover:text-red-400 p-0.5">
+            className="opacity-0 group-hover/row:opacity-100 transition-opacity text-ink-faint hover:text-danger p-0.5">
             <Trash2 size={14} />
           </button>
         </div>

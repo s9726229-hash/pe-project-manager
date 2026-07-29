@@ -57,7 +57,7 @@ export default function NewTaskForm({ projects, onCreate }: NewTaskFormProps) {
       />
       <button
         onClick={() => setUrgent((v) => !v)}
-        className={`text-sm px-2 py-1.5 rounded ${urgent ? 'bg-red-400/10 text-red-400' : 'bg-surface text-ink-faint'}`}
+        className={`text-sm px-2 py-1.5 rounded ${urgent ? 'bg-danger/10 text-danger' : 'bg-surface text-ink-faint'}`}
       >
         急件
       </button>

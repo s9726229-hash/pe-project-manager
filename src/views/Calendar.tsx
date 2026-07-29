@@ -114,7 +114,7 @@ export default function Calendar({ tasksApi, projectsApi, onNavigate, onOpenProj
           <span className="w-2 h-2 rounded-full bg-info inline-block" /> 待辦事項
         </span>
         <span className="flex items-center gap-1">
-          <span className="w-2 h-2 rounded-full bg-amber-400 inline-block" /> 專案里程碑
+          <span className="w-2 h-2 rounded-full bg-warning inline-block" /> 專案里程碑
         </span>
       </div>
 
@@ -142,7 +142,7 @@ export default function Calendar({ tasksApi, projectsApi, onNavigate, onOpenProj
                         ? 'text-ink-faint line-through'
                         : e.kind === 'task'
                           ? 'bg-info/15 text-info'
-                          : 'bg-amber-500/15 text-amber-300'
+                          : 'bg-warning/15 text-warning'
                     }`}
                     title={e.projectName ? `${e.projectName}：${e.label}` : e.label}
                   >

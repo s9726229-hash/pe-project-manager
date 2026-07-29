@@ -145,14 +145,14 @@ export default function Settings() {
         {isFolderBackupSupported() && folderStatus?.folderName && (
           <div className="space-y-3">
             <div className="flex items-center gap-2 text-sm text-ink-subtle">
-              <FolderCheck size={15} className="text-emerald-400" />
+              <FolderCheck size={15} className="text-success" />
               備份資料夾：<span className="font-medium">{folderStatus.folderName}</span>
             </div>
             <div className="text-xs text-ink-faint">
               上次備份：{folderStatus.lastBackupAt ? formatDateTime(folderStatus.lastBackupAt) : '尚未備份'}
             </div>
             {folderStatus.permission !== 'granted' && (
-              <div className="text-xs text-amber-400">
+              <div className="text-xs text-warning">
                 瀏覽器已收回資料夾權限（隔一段時間會發生），請重新授權以繼續自動備份。
               </div>
             )}
@@ -160,7 +160,7 @@ export default function Settings() {
               {folderStatus.permission !== 'granted' ? (
                 <button
                   onClick={handleReauthorize}
-                  className="px-3 py-1.5 bg-amber-600/20 border border-amber-600/40 text-amber-400 rounded-lg text-xs hover:bg-amber-600/30 transition-colors"
+                  className="px-3 py-1.5 bg-warning/20 border border-warning/40 text-warning rounded-lg text-xs hover:bg-warning/30 transition-colors"
                 >
                   重新授權
                 </button>
@@ -181,7 +181,7 @@ export default function Settings() {
             </div>
           </div>
         )}
-        {backupMessage && <p className="text-xs text-emerald-400 mt-3">{backupMessage}</p>}
+        {backupMessage && <p className="text-xs text-success mt-3">{backupMessage}</p>}
       </section>
 
       {/* 資料快照 */}
@@ -208,7 +208,7 @@ export default function Settings() {
                 onMouseLeave={() => { if (confirmRestoreDate === s.date) setConfirmRestoreDate(null); }}
                 className={`text-xs px-3 py-1 rounded-lg shrink-0 ml-3 transition-colors ${
                   confirmRestoreDate === s.date
-                    ? 'bg-red-600/20 border border-red-600/40 text-red-400'
+                    ? 'bg-danger/20 border border-danger/40 text-danger'
                     : 'bg-surface border border-edge text-ink-muted hover:text-ink'
                 }`}
               >
@@ -241,8 +241,8 @@ export default function Settings() {
             匯入還原
           </button>
           <input ref={fileInputRef} type="file" accept=".json" className="hidden" onChange={handleImport} />
-          {importStatus === 'ok' && <span className="text-xs text-emerald-400">匯入成功，重新載入中...</span>}
-          {importStatus === 'error' && <span className="text-xs text-red-400">檔案格式錯誤，請確認是正確的備份檔。</span>}
+          {importStatus === 'ok' && <span className="text-xs text-success">匯入成功，重新載入中...</span>}
+          {importStatus === 'error' && <span className="text-xs text-danger">檔案格式錯誤，請確認是正確的備份檔。</span>}
         </div>
       </section>
     </div>

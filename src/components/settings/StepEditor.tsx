@@ -163,7 +163,7 @@ export default function StepEditor({ steps, onChange, depth = 0 }: StepEditorPro
             </span>
             <button
               onClick={() => onSibChange(removeStepAt(siblings, s.id))}
-              className="opacity-0 group-hover/row:opacity-100 transition-opacity text-ink-faint hover:text-red-400 p-0.5"
+              className="opacity-0 group-hover/row:opacity-100 transition-opacity text-ink-faint hover:text-danger p-0.5"
             >
               <Trash2 size={13} />
             </button>
@@ -191,7 +191,7 @@ export default function StepEditor({ steps, onChange, depth = 0 }: StepEditorPro
                     const items = (s.checklistItems ?? []).filter((_, j) => j !== i);
                     onSibChange(updateStepAt(siblings, s.id, { checklistItems: items }));
                   }}
-                  className="text-ink-faint hover:text-red-400"
+                  className="text-ink-faint hover:text-danger"
                 >
                   <X size={12} />
                 </button>
@@ -249,7 +249,7 @@ export default function StepEditor({ steps, onChange, depth = 0 }: StepEditorPro
             <button aria-label={`${s.name}移到下一組`} title="移到下一組" onClick={() => onChange(moveGroup(steps, s.groupOrder, 1))} disabled={!buildSegments(steps).some((segment) => segment.order > s.groupOrder)} className="text-ink-faint hover:text-ink disabled:opacity-20 p-0.5">
               <ArrowDown size={12} />
             </button>
-            <button onClick={() => onChange(removeStepAt(steps, s.id))} className="text-ink-faint hover:text-red-400 p-0.5">
+            <button onClick={() => onChange(removeStepAt(steps, s.id))} className="text-ink-faint hover:text-danger p-0.5">
               <Trash2 size={13} />
             </button>
           </div>

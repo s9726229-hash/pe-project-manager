@@ -73,7 +73,7 @@ export default function KnowledgeBase({ knowledgeApi }: KnowledgeBaseProps) {
                 onChange={(e) => renameCategory(c.id, e.target.value)}
               />
               <button
-                className="opacity-0 group-hover:opacity-100 text-ink-faint hover:text-red-400"
+                className="opacity-0 group-hover:opacity-100 text-ink-faint hover:text-danger"
                 onClick={(e) => {
                   e.stopPropagation();
                   if (confirm(`刪除分類「${c.name}」？底下的筆記也會一併刪除。`)) deleteCategory(c.id);
@@ -130,7 +130,7 @@ export default function KnowledgeBase({ knowledgeApi }: KnowledgeBaseProps) {
                       {n.title || '（無標題）'}
                     </span>
                     {(!n.title || n.title === '（新筆記）') && !n.content && (
-                      <span className="text-[10px] text-amber-500 shrink-0">未填</span>
+                      <span className="text-[10px] text-warning shrink-0">未填</span>
                     )}
                   </div>
                   <div className="text-xs text-ink-faint truncate mt-0.5">
@@ -160,7 +160,7 @@ export default function KnowledgeBase({ knowledgeApi }: KnowledgeBaseProps) {
                 />
                 <button
                   onClick={() => handleDeleteNote(selectedNote.id)}
-                  className="text-ink-faint hover:text-red-400 p-1 shrink-0"
+                  className="text-ink-faint hover:text-danger p-1 shrink-0"
                   title="刪除筆記"
                 >
                   <Trash2 size={15} />

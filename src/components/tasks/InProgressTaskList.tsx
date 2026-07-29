@@ -21,7 +21,7 @@ export default function InProgressTaskList({ tasks, projects, onComplete }: InPr
             type="button"
             aria-label={`完成 ${task.title}`}
             onClick={() => onComplete(task.id)}
-            className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-edge text-emerald-400 transition-colors hover:border-emerald-500 hover:bg-emerald-500/10"
+            className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-edge text-success transition-colors hover:border-success hover:bg-success/10"
           >
             <Check size={12} aria-hidden="true" />
           </button>
@@ -29,7 +29,7 @@ export default function InProgressTaskList({ tasks, projects, onComplete }: InPr
             <div className="flex items-start gap-2">
               <span className="min-w-0 flex-1 break-words text-sm text-ink">{task.title}</span>
               {task.urgent && (
-                <span className="flex shrink-0 items-center gap-1 text-xs text-red-400">
+                <span className="flex shrink-0 items-center gap-1 text-xs text-danger">
                   <Flame size={12} aria-hidden="true" />
                   緊急
                 </span>

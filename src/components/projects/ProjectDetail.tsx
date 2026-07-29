@@ -115,11 +115,11 @@ export default function ProjectDetail({
         {confirmDelete ? (
           <div className="flex items-center gap-2 text-sm">
             <span className="text-ink-muted">確認刪除此專案？</span>
-            <button onClick={() => onDelete(project.id)} className="text-red-400 hover:text-red-300">確認</button>
+            <button onClick={() => onDelete(project.id)} className="text-danger hover:text-danger">確認</button>
             <button onClick={() => setConfirmDelete(false)} className="text-ink-faint hover:text-ink-subtle">取消</button>
           </div>
         ) : (
-          <button onClick={() => setConfirmDelete(true)} className="flex items-center gap-1 text-sm text-ink-faint hover:text-red-400 transition-colors">
+          <button onClick={() => setConfirmDelete(true)} className="flex items-center gap-1 text-sm text-ink-faint hover:text-danger transition-colors">
             <Trash2 size={14} /> 刪除專案
           </button>
         )}

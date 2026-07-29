@@ -14,10 +14,10 @@ interface MilestoneRowProps {
 }
 
 const TODAY_STYLE: Record<string, string> = {
-  overdue: 'text-red-400 bg-red-400/10 border border-red-400/30',
-  current: 'text-amber-400 bg-amber-400/10 border border-amber-400/30',
+  overdue: 'text-danger bg-danger/10 border border-danger/30',
+  current: 'text-warning bg-warning/10 border border-warning/30',
   upcoming: 'text-ink-faint bg-surface border border-edge',
-  done: 'text-emerald-400 bg-emerald-400/10 border border-emerald-400/30'
+  done: 'text-success bg-success/10 border border-success/30'
 };
 const TODAY_LABEL: Record<string, string> = {
   overdue: '逾期', current: '進行中', upcoming: '未開始', done: '已完成'
@@ -77,7 +77,7 @@ export default function MilestoneRow({ milestone, onChange, onEndDateChange, onA
                   placeholder="checklist 項目"
                 />
                 <button onClick={() => onChange({ ...milestone, checklistItems: milestone.checklistItems!.filter((c) => c.id !== item.id) })}
-                  className="text-ink-faint hover:text-red-400"><X size={13} /></button>
+                  className="text-ink-faint hover:text-danger"><X size={13} /></button>
               </div>
             ))}
           </div>
@@ -127,11 +127,11 @@ export default function MilestoneRow({ milestone, onChange, onEndDateChange, onA
             )}
             <button
               onClick={() => onChange(markAllDone(milestone))}
-              className="text-xs px-2 py-1 rounded border border-emerald-800/50 bg-emerald-900/20 text-emerald-400 hover:bg-emerald-900/50 whitespace-nowrap opacity-0 group-hover/hdr:opacity-100 transition-opacity"
+              className="text-xs px-2 py-1 rounded border border-success/50 bg-success/20 text-success hover:bg-success/50 whitespace-nowrap opacity-0 group-hover/hdr:opacity-100 transition-opacity"
             >
               全數完成
             </button>
-            <button onClick={() => onDelete(milestone.id)} className="text-ink-faint hover:text-red-400 p-0.5 opacity-0 group-hover/hdr:opacity-100 transition-opacity">
+            <button onClick={() => onDelete(milestone.id)} className="text-ink-faint hover:text-danger p-0.5 opacity-0 group-hover/hdr:opacity-100 transition-opacity">
               <Trash2 size={14} />
             </button>
           </div>
@@ -212,7 +212,7 @@ export default function MilestoneRow({ milestone, onChange, onEndDateChange, onA
           <input className="bg-surface rounded px-1.5 py-0.5 text-xs w-16 shrink-0 outline-none"
             placeholder="負責人" value={milestone.owner ?? ''} onChange={(e) => updateField({ owner: e.target.value })} />
           <button onClick={() => onDelete(milestone.id)}
-            className="opacity-0 group-hover/row:opacity-100 transition-opacity text-ink-faint hover:text-red-400 p-0.5">
+            className="opacity-0 group-hover/row:opacity-100 transition-opacity text-ink-faint hover:text-danger p-0.5">
             <Trash2 size={14} />
           </button>
         </div>

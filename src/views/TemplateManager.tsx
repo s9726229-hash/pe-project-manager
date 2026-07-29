@@ -70,7 +70,7 @@ export default function TemplateManager({ templatesApi }: TemplateManagerProps) 
                 onChange={(e) => renameCategory(c.id, e.target.value)}
               />
               <button
-                className="opacity-0 group-hover:opacity-100 text-ink-faint hover:text-red-400"
+                className="opacity-0 group-hover:opacity-100 text-ink-faint hover:text-danger"
                 onClick={(e) => {
                   e.stopPropagation();
                   if (confirm(`刪除分類「${c.name}」？底下的範本也會一併刪除。`)) deleteCategory(c.id);
@@ -117,7 +117,7 @@ export default function TemplateManager({ templatesApi }: TemplateManagerProps) 
                   }`}
                 >
                   <div className="flex items-center gap-1.5">
-                    {t.isDefault && <Star size={11} className="text-amber-400 fill-amber-400 shrink-0" />}
+                    {t.isDefault && <Star size={11} className="text-warning fill-warning shrink-0" />}
                     <span className="text-sm text-ink truncate">{t.name}</span>
                   </div>
                   <div className="text-xs text-ink-faint mt-0.5">{t.steps.length} 個步驟</div>
@@ -162,7 +162,7 @@ export default function TemplateManager({ templatesApi }: TemplateManagerProps) 
                   onClick={() => setDefaultTemplate(activeTemplate.categoryId, activeTemplate.id)}
                   className={`text-xs px-3 py-1.5 rounded-lg border shrink-0 ${
                     activeTemplate.isDefault
-                      ? 'border-amber-400 text-amber-400'
+                      ? 'border-warning text-warning'
                       : 'border-edge text-ink-muted hover:border-accent/40'
                   }`}
                 >
@@ -178,7 +178,7 @@ export default function TemplateManager({ templatesApi }: TemplateManagerProps) 
                 <button
                   title="刪除範本"
                   onClick={() => handleDelete(activeTemplate.id)}
-                  className="text-ink-muted hover:text-red-400 p-1.5"
+                  className="text-ink-muted hover:text-danger p-1.5"
                 >
                   <Trash2 size={15} />
                 </button>

@@ -63,7 +63,7 @@ export default function GanttView({ milestones }: GanttViewProps) {
             </span>
             <div className="flex-1 relative h-5 bg-panel rounded">
               <div
-                className={`absolute h-full rounded ${row.done ? 'bg-emerald-500/70' : 'bg-info/70'}`}
+                className={`absolute h-full rounded ${row.done ? 'bg-success/70' : 'bg-info/70'}`}
                 style={{ left: `${left}%`, width: `${width}%` }}
                 title={`${row.start} ~ ${row.end}`}
               />

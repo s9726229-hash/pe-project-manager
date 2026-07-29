@@ -17,9 +17,9 @@ type Bucket = 'overdue' | 'today' | 'week' | 'later' | 'none';
 const TABS: TaskPageTab[] = ['全部', '進行中', '延遲', '本週／之後', '已完成'];
 const BUCKET_ORDER: Bucket[] = ['overdue', 'today', 'week', 'later', 'none'];
 const BUCKET_META: Record<Bucket, { label: string; color: string }> = {
-  overdue: { label: '延遲', color: 'text-red-400' },
-  today: { label: '今天', color: 'text-amber-400' },
-  week: { label: '本週', color: 'text-sky-400' },
+  overdue: { label: '延遲', color: 'text-danger' },
+  today: { label: '今天', color: 'text-warning' },
+  week: { label: '本週', color: 'text-info' },
   later: { label: '之後', color: 'text-ink-muted' },
   none: { label: '未排期限', color: 'text-ink-faint' },
 };

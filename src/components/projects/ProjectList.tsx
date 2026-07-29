@@ -16,9 +16,9 @@ const DEFAULT_COL_WIDTHS = ['22%', '12%', '7%', '15%', '8%', '20%', '12%', '4%']
 const COL_WIDTHS_STORAGE_KEY = 'pe-pm:projectListColWidths:v2';
 const STATUS_COLOR: Record<string, string> = {
   '進行中': 'text-info bg-info/10',
-  '暫停': 'text-amber-400 bg-amber-400/10',
+  '暫停': 'text-warning bg-warning/10',
   '取消': 'text-ink-faint bg-surface/60',
-  '已完成': 'text-emerald-400 bg-emerald-400/10',
+  '已完成': 'text-success bg-success/10',
 };
 
 function loadColWidths(): string[] {
@@ -125,7 +125,7 @@ function ProjectTable({ projects, colWidths, onResizeCol, onOpen, onDelete }: Pr
                 </div>
               </td>
               <td className="px-2 py-3 text-right">
-                <button onClick={(event) => handleDelete(event, project.id)} className={confirming ? 'text-xs text-red-400 hover:text-red-300 whitespace-nowrap px-1' : 'opacity-0 group-hover:opacity-100 text-ink-faint hover:text-red-400 transition-opacity'} aria-label={confirming ? `Confirm delete ${project.name}` : `Delete ${project.name}`}>
+                <button onClick={(event) => handleDelete(event, project.id)} className={confirming ? 'text-xs text-danger hover:text-danger whitespace-nowrap px-1' : 'opacity-0 group-hover:opacity-100 text-ink-faint hover:text-danger transition-opacity'} aria-label={confirming ? `Confirm delete ${project.name}` : `Delete ${project.name}`}>
                   {confirming ? '確認刪除' : <Trash2 size={14} />}
                 </button>
               </td>
@@ -186,7 +186,7 @@ export default function ProjectList({ projects, programs, onOpen, onNewProject, 
                 <span className="font-semibold text-ink">{program.name}</span>
                 <span className="text-xs text-ink-faint">{groupProjects.length} 個小專案</span>
                 <span className="ml-auto text-xs text-ink-muted tabular-nums">{summary.progress}%</span>
-                <span className={`text-xs ${summary.atRisk > 0 ? 'text-amber-400' : 'text-emerald-400'}`}>{summary.atRisk} 個風險中</span>
+                <span className={`text-xs ${summary.atRisk > 0 ? 'text-warning' : 'text-success'}`}>{summary.atRisk} 個風險中</span>
               </button>
               {!collapsed && <div id={contentId}><ProjectTable projects={groupProjects} colWidths={colWidths} onResizeCol={resizeCol} onOpen={onOpen} onDelete={onDelete} /></div>}
             </section>

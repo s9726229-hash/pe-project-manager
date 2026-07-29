@@ -48,7 +48,7 @@ export default function CaseList({ cases, onOpen, onNewCase }: CaseListProps) {
                     <td className="px-4 py-3 text-ink-muted">{done ? '—' : currentSteps.join('、') || '—'}</td>
                     <td className="px-4 py-3 text-ink-muted">{computeCaseProgress(c)}%</td>
                     <td className="px-4 py-3">
-                      <span className={`text-xs px-2 py-0.5 rounded ${done ? 'text-emerald-400 bg-emerald-400/10' : 'text-amber-400 bg-amber-400/10'}`}>
+                      <span className={`text-xs px-2 py-0.5 rounded ${done ? 'text-success bg-success/10' : 'text-warning bg-warning/10'}`}>
                         {done ? '已結案' : '未結案'}
                       </span>
                     </td>

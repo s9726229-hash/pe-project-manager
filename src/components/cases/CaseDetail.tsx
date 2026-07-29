@@ -12,8 +12,8 @@ interface CaseDetailProps {
 
 const STATUS_COLOR: Record<string, string> = {
   待辦: 'text-ink-muted',
-  進行中: 'text-amber-400',
-  已完成: 'text-emerald-400'
+  進行中: 'text-warning',
+  已完成: 'text-success'
 };
 
 export default function CaseDetail({ caseItem, onBack, onUpdate, onDelete }: CaseDetailProps) {
@@ -64,7 +64,7 @@ export default function CaseDetail({ caseItem, onBack, onUpdate, onDelete }: Cas
             value={caseItem.name}
             onChange={(e) => field({ name: e.target.value })}
           />
-          <button onClick={handleDeleteCase} className="text-ink-faint hover:text-red-400 p-1 shrink-0" title="刪除案件">
+          <button onClick={handleDeleteCase} className="text-ink-faint hover:text-danger p-1 shrink-0" title="刪除案件">
             <Trash2 size={16} />
           </button>
         </div>
@@ -141,7 +141,7 @@ export default function CaseDetail({ caseItem, onBack, onUpdate, onDelete }: Cas
                 onChange={(e) => updateStep(s.id, { owner: e.target.value })}
               />
               <span className="text-xs text-ink-faint w-24 shrink-0">{s.completedDate ?? ''}</span>
-              <button onClick={() => deleteStep(s.id)} className="text-ink-faint hover:text-red-400 p-1 shrink-0" title="刪除步驟">
+              <button onClick={() => deleteStep(s.id)} className="text-ink-faint hover:text-danger p-1 shrink-0" title="刪除步驟">
                 <Trash2 size={14} />
               </button>
             </div>

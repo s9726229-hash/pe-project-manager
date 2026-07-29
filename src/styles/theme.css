@@ -12,23 +12,29 @@
   --theme-ink-muted: 148 163 184;
   --theme-ink-faint: 71 85 105;
   --theme-accent: 56 189 248;
-  --theme-info: 14 165 233;
+  --theme-danger: 248 113 113;
+  --theme-warning: 251 191 36;
+  --theme-info: 56 189 248;
+  --theme-success: 52 211 153;
 }
 
-:root[data-theme='warm-brown'] {
-  color-scheme: dark;
-  --theme-canvas: 24 18 15;
-  --theme-sidebar: 33 24 20;
-  --theme-panel: 43 32 27;
-  --theme-surface: 53 39 32;
-  --theme-raised: 66 48 39;
-  --theme-edge: 74 56 47;
-  --theme-ink: 242 232 221;
-  --theme-ink-subtle: 221 207 194;
-  --theme-ink-muted: 184 165 151;
-  --theme-ink-faint: 128 110 98;
-  --theme-accent: 215 154 98;
-  --theme-info: 56 189 248;
+:root[data-theme='warm-light'] {
+  color-scheme: light;
+  --theme-canvas: 244 240 230;
+  --theme-sidebar: 255 253 248;
+  --theme-panel: 255 252 247;
+  --theme-surface: 247 241 231;
+  --theme-raised: 239 230 216;
+  --theme-edge: 228 216 199;
+  --theme-ink: 45 37 30;
+  --theme-ink-subtle: 107 95 82;
+  --theme-ink-muted: 126 113 96;
+  --theme-ink-faint: 154 139 119;
+  --theme-accent: 201 81 58;
+  --theme-danger: 185 56 42;
+  --theme-warning: 154 101 13;
+  --theme-info: 47 111 122;
+  --theme-success: 47 107 80;
 }
 
 :root[data-theme] * {
