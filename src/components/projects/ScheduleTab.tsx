@@ -55,13 +55,13 @@ export default function ScheduleTab({ milestones, projectStartDate, onChange }: 
       <div className="flex items-center gap-2 mb-4">
         <button
           onClick={() => setMode('table')}
-          className={`text-xs px-3 py-1.5 rounded-lg border ${mode === 'table' ? 'border-primary-500 text-primary-400' : 'border-slate-700 text-slate-400'}`}
+          className={`text-xs px-3 py-1.5 rounded-lg border ${mode === 'table' ? 'border-accent text-accent' : 'border-edge text-ink-muted'}`}
         >
           表格
         </button>
         <button
           onClick={() => setMode('gantt')}
-          className={`text-xs px-3 py-1.5 rounded-lg border ${mode === 'gantt' ? 'border-primary-500 text-primary-400' : 'border-slate-700 text-slate-400'}`}
+          className={`text-xs px-3 py-1.5 rounded-lg border ${mode === 'gantt' ? 'border-accent text-accent' : 'border-edge text-ink-muted'}`}
         >
           甘特圖
         </button>
@@ -82,10 +82,10 @@ export default function ScheduleTab({ milestones, projectStartDate, onChange }: 
             ))}
           </div>
           <div className="flex items-center gap-4">
-            <button onClick={handleAddTopLevelLeaf} className="text-sm text-primary-400 hover:text-primary-300 flex items-center gap-1">
+            <button onClick={handleAddTopLevelLeaf} className="text-sm text-accent hover:text-accent/80 flex items-center gap-1">
               <Plus size={14} /> 新增項目
             </button>
-            <button onClick={handleAddTopLevelGroup} className="text-sm text-primary-400 hover:text-primary-300 flex items-center gap-1">
+            <button onClick={handleAddTopLevelGroup} className="text-sm text-accent hover:text-accent/80 flex items-center gap-1">
               <Plus size={14} /> 新增群組
             </button>
           </div>

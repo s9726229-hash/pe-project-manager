@@ -47,7 +47,7 @@ export default function TemplateManager({ templatesApi }: TemplateManagerProps) 
   return (
     <div className="flex flex-col h-full">
       <h1 className="text-2xl font-semibold mb-1">範本管理</h1>
-      <p className="text-slate-400 mb-4 text-sm">分類、範本、步驟都可以自由新增/編輯，資料存在瀏覽器本機。</p>
+      <p className="text-ink-muted mb-4 text-sm">分類、範本、步驟都可以自由新增/編輯，資料存在瀏覽器本機。</p>
 
       {/* Category chips */}
       <section className="mb-4">
@@ -57,8 +57,8 @@ export default function TemplateManager({ templatesApi }: TemplateManagerProps) 
               key={c.id}
               className={`group flex items-center gap-2 pl-3 pr-2 py-1.5 rounded-full text-sm cursor-pointer border ${
                 catId === c.id
-                  ? 'bg-primary-600/20 text-primary-400 border-primary-600/40'
-                  : 'text-slate-300 border-slate-700 hover:bg-slate-800'
+                  ? 'bg-accent/20 text-accent border-accent/40'
+                  : 'text-ink-subtle border-edge hover:bg-surface'
               }`}
               onClick={() => { setActiveCategoryId(c.id); setSelectedTemplateId(null); }}
             >
@@ -70,7 +70,7 @@ export default function TemplateManager({ templatesApi }: TemplateManagerProps) 
                 onChange={(e) => renameCategory(c.id, e.target.value)}
               />
               <button
-                className="opacity-0 group-hover:opacity-100 text-slate-500 hover:text-red-400"
+                className="opacity-0 group-hover:opacity-100 text-ink-faint hover:text-red-400"
                 onClick={(e) => {
                   e.stopPropagation();
                   if (confirm(`刪除分類「${c.name}」？底下的範本也會一併刪除。`)) deleteCategory(c.id);
@@ -82,13 +82,13 @@ export default function TemplateManager({ templatesApi }: TemplateManagerProps) 
           ))}
           <div className="flex items-center gap-1">
             <input
-              className="w-32 bg-slate-800 rounded-full px-3 py-1.5 text-xs"
+              className="w-32 bg-surface rounded-full px-3 py-1.5 text-xs"
               placeholder="新分類名稱"
               value={newCategoryName}
               onChange={(e) => setNewCategoryName(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleAddCategory()}
             />
-            <button onClick={handleAddCategory} className="text-primary-400 hover:text-primary-300 p-1">
+            <button onClick={handleAddCategory} className="text-accent hover:text-accent/80 p-1">
               <Plus size={16} />
             </button>
           </div>
@@ -98,13 +98,13 @@ export default function TemplateManager({ templatesApi }: TemplateManagerProps) 
       {/* Master-detail */}
       <div className="flex gap-4 flex-1" style={{ minHeight: '500px' }}>
         {/* Left: template list */}
-        <div className="w-60 shrink-0 flex flex-col bg-slate-900/60 border border-slate-800 rounded-xl overflow-hidden">
-          <div className="flex items-center justify-between px-3 py-2 border-b border-slate-800">
-            <span className="text-xs font-semibold text-slate-400">範本</span>
+        <div className="w-60 shrink-0 flex flex-col bg-panel/60 border border-edge rounded-xl overflow-hidden">
+          <div className="flex items-center justify-between px-3 py-2 border-b border-edge">
+            <span className="text-xs font-semibold text-ink-muted">範本</span>
           </div>
           <div className="flex-1 overflow-y-auto">
             {templatesInCat.length === 0 && (
-              <p className="text-xs text-slate-600 text-center mt-6 px-3">還沒有範本，點下方 + 新增</p>
+              <p className="text-xs text-ink-faint text-center mt-6 px-3">還沒有範本，點下方 + 新增</p>
             )}
             {templatesInCat.map((t) => {
               const isActive = selectedTemplateId === t.id;
@@ -112,23 +112,23 @@ export default function TemplateManager({ templatesApi }: TemplateManagerProps) 
                 <button
                   key={t.id}
                   onClick={() => setSelectedTemplateId(t.id)}
-                  className={`w-full text-left px-3 py-3 border-b border-slate-800 hover:bg-slate-800 transition-colors ${
-                    isActive ? 'bg-slate-800 border-l-2 border-l-primary-500' : ''
+                  className={`w-full text-left px-3 py-3 border-b border-edge hover:bg-surface transition-colors ${
+                    isActive ? 'bg-surface border-l-2 border-l-accent' : ''
                   }`}
                 >
                   <div className="flex items-center gap-1.5">
                     {t.isDefault && <Star size={11} className="text-amber-400 fill-amber-400 shrink-0" />}
-                    <span className="text-sm text-slate-200 truncate">{t.name}</span>
+                    <span className="text-sm text-ink truncate">{t.name}</span>
                   </div>
-                  <div className="text-xs text-slate-600 mt-0.5">{t.steps.length} 個步驟</div>
+                  <div className="text-xs text-ink-faint mt-0.5">{t.steps.length} 個步驟</div>
                 </button>
               );
             })}
           </div>
           {/* Add template */}
-          <div className="border-t border-slate-800 px-3 py-2 flex items-center gap-1">
+          <div className="border-t border-edge px-3 py-2 flex items-center gap-1">
             <input
-              className="flex-1 bg-slate-800 rounded px-2 py-1 text-xs disabled:opacity-40"
+              className="flex-1 bg-surface rounded px-2 py-1 text-xs disabled:opacity-40"
               placeholder="新範本名稱"
               value={newTemplateName}
               disabled={!catId}
@@ -138,7 +138,7 @@ export default function TemplateManager({ templatesApi }: TemplateManagerProps) 
             <button
               onClick={handleAddTemplate}
               disabled={!catId}
-              className="text-primary-400 hover:text-primary-300 p-1 disabled:opacity-40 shrink-0"
+              className="text-accent hover:text-accent/80 p-1 disabled:opacity-40 shrink-0"
             >
               <Plus size={15} />
             </button>
@@ -146,15 +146,15 @@ export default function TemplateManager({ templatesApi }: TemplateManagerProps) 
         </div>
 
         {/* Right: editor */}
-        <div className="flex-1 overflow-y-auto bg-slate-900/60 border border-slate-800 rounded-xl p-4">
+        <div className="flex-1 overflow-y-auto bg-panel/60 border border-edge rounded-xl p-4">
           {!activeTemplate ? (
-            <div className="h-full flex items-center justify-center text-slate-600 text-sm">選擇或新增一份範本</div>
+            <div className="h-full flex items-center justify-center text-ink-faint text-sm">選擇或新增一份範本</div>
           ) : (
             <>
               {/* Toolbar */}
               <div className="flex items-center gap-3 mb-5">
                 <input
-                  className="flex-1 max-w-sm bg-slate-800 rounded px-2 py-1.5 text-base font-semibold outline-none"
+                  className="flex-1 max-w-sm bg-surface rounded px-2 py-1.5 text-base font-semibold outline-none"
                   value={activeTemplate.name}
                   onChange={(e) => renameTemplate(activeTemplate.id, e.target.value)}
                 />
@@ -163,7 +163,7 @@ export default function TemplateManager({ templatesApi }: TemplateManagerProps) 
                   className={`text-xs px-3 py-1.5 rounded-lg border shrink-0 ${
                     activeTemplate.isDefault
                       ? 'border-amber-400 text-amber-400'
-                      : 'border-slate-700 text-slate-400 hover:border-slate-500'
+                      : 'border-edge text-ink-muted hover:border-accent/40'
                   }`}
                 >
                   {activeTemplate.isDefault ? '✓ 預設範本' : '設為預設'}
@@ -171,14 +171,14 @@ export default function TemplateManager({ templatesApi }: TemplateManagerProps) 
                 <button
                   title="複製範本"
                   onClick={() => duplicateTemplate(activeTemplate.id)}
-                  className="text-slate-400 hover:text-primary-400 p-1.5"
+                  className="text-ink-muted hover:text-accent/80 p-1.5"
                 >
                   <Copy size={15} />
                 </button>
                 <button
                   title="刪除範本"
                   onClick={() => handleDelete(activeTemplate.id)}
-                  className="text-slate-400 hover:text-red-400 p-1.5"
+                  className="text-ink-muted hover:text-red-400 p-1.5"
                 >
                   <Trash2 size={15} />
                 </button>

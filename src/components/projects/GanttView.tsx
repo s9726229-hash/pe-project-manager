@@ -33,7 +33,7 @@ export default function GanttView({ milestones }: GanttViewProps) {
   const ends = leaves.map((l) => l.plannedDate).filter((d): d is string => !!d).map(parseDate);
 
   if (starts.length === 0 || ends.length === 0) {
-    return <p className="text-slate-500 text-sm">尚無排程資料。</p>;
+    return <p className="text-ink-faint text-sm">尚無排程資料。</p>;
   }
 
   const rangeStart = Math.min(...starts);
@@ -47,7 +47,7 @@ export default function GanttView({ milestones }: GanttViewProps) {
         if (!row.start || !row.end) {
           return (
             <div key={i} className="flex items-center gap-2 text-sm" style={{ marginLeft: row.depth * 20 }}>
-              <span className={row.depth === 0 ? 'font-medium' : 'text-slate-400'}>{row.label}</span>
+              <span className={row.depth === 0 ? 'font-medium' : 'text-ink-muted'}>{row.label}</span>
             </div>
           );
         }
@@ -56,19 +56,19 @@ export default function GanttView({ milestones }: GanttViewProps) {
         return (
           <div key={i} className="flex items-center gap-2">
             <span
-              className={`text-xs w-40 shrink-0 truncate ${row.depth === 0 ? 'font-medium text-slate-200' : 'text-slate-400 pl-4'}`}
+              className={`text-xs w-40 shrink-0 truncate ${row.depth === 0 ? 'font-medium text-ink' : 'text-ink-muted pl-4'}`}
               title={row.label}
             >
               {row.label}
             </span>
-            <div className="flex-1 relative h-5 bg-slate-900 rounded">
+            <div className="flex-1 relative h-5 bg-panel rounded">
               <div
-                className={`absolute h-full rounded ${row.done ? 'bg-emerald-500/70' : 'bg-primary-500/70'}`}
+                className={`absolute h-full rounded ${row.done ? 'bg-emerald-500/70' : 'bg-info/70'}`}
                 style={{ left: `${left}%`, width: `${width}%` }}
                 title={`${row.start} ~ ${row.end}`}
               />
             </div>
-            <span className="text-xs text-slate-500 w-24 shrink-0">{row.end}</span>
+            <span className="text-xs text-ink-faint w-24 shrink-0">{row.end}</span>
           </div>
         );
       })}

@@ -16,7 +16,7 @@ interface MilestoneRowProps {
 const TODAY_STYLE: Record<string, string> = {
   overdue: 'text-red-400 bg-red-400/10 border border-red-400/30',
   current: 'text-amber-400 bg-amber-400/10 border border-amber-400/30',
-  upcoming: 'text-slate-500 bg-slate-800 border border-slate-700',
+  upcoming: 'text-ink-faint bg-surface border border-edge',
   done: 'text-emerald-400 bg-emerald-400/10 border border-emerald-400/30'
 };
 const TODAY_LABEL: Record<string, string> = {
@@ -67,24 +67,24 @@ export default function MilestoneRow({ milestone, onChange, onEndDateChange, onA
         {(milestone.checklistItems ?? []).length > 0 && (
           <div className="ml-10 px-3 pb-1.5 space-y-1">
             {milestone.checklistItems!.map((item) => (
-              <div key={item.id} className="flex items-center gap-2 text-xs text-slate-400">
+              <div key={item.id} className="flex items-center gap-2 text-xs text-ink-muted">
                 <input type="checkbox" checked={item.done}
                   onChange={() => onChange({ ...milestone, checklistItems: milestone.checklistItems!.map((c) => c.id === item.id ? { ...c, done: !c.done } : c) })} />
                 <input
-                  className={`flex-1 bg-slate-800/50 rounded px-2 py-1 outline-none ${item.done ? 'line-through text-slate-600' : ''}`}
+                  className={`flex-1 bg-surface/50 rounded px-2 py-1 outline-none ${item.done ? 'line-through text-ink-faint' : ''}`}
                   value={item.label}
                   onChange={(e) => onChange({ ...milestone, checklistItems: milestone.checklistItems!.map((c) => c.id === item.id ? { ...c, label: e.target.value } : c) })}
                   placeholder="checklist 項目"
                 />
                 <button onClick={() => onChange({ ...milestone, checklistItems: milestone.checklistItems!.filter((c) => c.id !== item.id) })}
-                  className="text-slate-600 hover:text-red-400"><X size={13} /></button>
+                  className="text-ink-faint hover:text-red-400"><X size={13} /></button>
               </div>
             ))}
           </div>
         )}
         <button
           onClick={() => onChange({ ...milestone, checklistItems: [...(milestone.checklistItems ?? []), { id: newId(), label: '', done: false }] })}
-          className="text-xs text-slate-600 hover:text-primary-400 ml-10 px-3 pb-2 flex items-center gap-1"
+          className="text-xs text-ink-faint hover:text-accent/80 ml-10 px-3 pb-2 flex items-center gap-1"
         >
           <Plus size={11} /> 新增 checklist 項目
         </button>
@@ -98,11 +98,11 @@ export default function MilestoneRow({ milestone, onChange, onEndDateChange, onA
     const accentColor = parallelColor(milestone.groupOrder);
 
     return (
-      <div className="rounded-lg overflow-hidden border border-slate-700/60">
+      <div className="rounded-lg overflow-hidden border border-edge/60">
         {/* Header */}
-        <div className="flex items-center gap-2 px-3 py-2.5 bg-slate-800 group/hdr cursor-pointer select-none"
+        <div className="flex items-center gap-2 px-3 py-2.5 bg-surface group/hdr cursor-pointer select-none"
           onClick={() => setCollapsed((v) => !v)}>
-          <button className="text-slate-400 hover:text-slate-200 shrink-0" onClick={(e) => { e.stopPropagation(); setCollapsed((v) => !v); }}>
+          <button className="text-ink-muted hover:text-ink shrink-0" onClick={(e) => { e.stopPropagation(); setCollapsed((v) => !v); }}>
             {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
           </button>
           <div className="w-2 h-2 rounded-full shrink-0" style={{ background: accentColor }} />
@@ -110,19 +110,19 @@ export default function MilestoneRow({ milestone, onChange, onEndDateChange, onA
             {TODAY_LABEL[todayStatus]}
           </span>
           <input
-            className="flex-1 min-w-0 font-semibold bg-transparent outline-none text-slate-100 text-sm cursor-text"
+            className="flex-1 min-w-0 font-semibold bg-transparent outline-none text-ink text-sm cursor-text"
             value={milestone.name}
             onClick={(e) => e.stopPropagation()}
             onChange={(e) => updateField({ name: e.target.value })}
           />
           <div className="flex items-center gap-3 shrink-0" onClick={(e) => e.stopPropagation()}>
-            <span className="text-xs text-slate-500">{range.start ?? '—'} ~ {range.end ?? '—'}</span>
+            <span className="text-xs text-ink-faint">{range.start ?? '—'} ~ {range.end ?? '—'}</span>
             {subList.length > 0 && (
               <div className="flex items-center gap-1.5">
-                <div className="w-16 h-1.5 bg-slate-700 rounded-full overflow-hidden">
-                  <div className="h-full bg-primary-500 rounded-full transition-all" style={{ width: `${progressPct}%` }} />
+                <div className="w-16 h-1.5 bg-raised rounded-full overflow-hidden">
+                  <div className="h-full bg-info rounded-full transition-all" style={{ width: `${progressPct}%` }} />
                 </div>
-                <span className="text-xs text-slate-500 w-8 text-right">{progressPct}%</span>
+                <span className="text-xs text-ink-faint w-8 text-right">{progressPct}%</span>
               </div>
             )}
             <button
@@ -131,7 +131,7 @@ export default function MilestoneRow({ milestone, onChange, onEndDateChange, onA
             >
               全數完成
             </button>
-            <button onClick={() => onDelete(milestone.id)} className="text-slate-500 hover:text-red-400 p-0.5 opacity-0 group-hover/hdr:opacity-100 transition-opacity">
+            <button onClick={() => onDelete(milestone.id)} className="text-ink-faint hover:text-red-400 p-0.5 opacity-0 group-hover/hdr:opacity-100 transition-opacity">
               <Trash2 size={14} />
             </button>
           </div>
@@ -139,7 +139,7 @@ export default function MilestoneRow({ milestone, onChange, onEndDateChange, onA
 
         {/* Body */}
         {!collapsed && (
-          <div className="bg-slate-900/60 divide-y divide-slate-800/60">
+          <div className="bg-panel/60 divide-y divide-edge/60">
             {segs.map((seg) => {
               const isParallel = seg.items.length > 1;
               const color = parallelColor(seg.order);
@@ -167,7 +167,7 @@ export default function MilestoneRow({ milestone, onChange, onEndDateChange, onA
             })}
             <div className="px-4 py-2">
               <button onClick={() => onAddSubItem(milestone.id)}
-                className="text-xs text-slate-500 hover:text-primary-400 flex items-center gap-1">
+                className="text-xs text-ink-faint hover:text-accent/80 flex items-center gap-1">
                 <Plus size={12} /> 新增子項目
               </button>
             </div>
@@ -180,39 +180,39 @@ export default function MilestoneRow({ milestone, onChange, onEndDateChange, onA
   // ── Leaf row (depth > 0 inside container, or standalone depth-0 leaf) ──
   const isStandalone = depth === 0;
   return (
-    <div className={isStandalone ? 'rounded-lg border border-slate-800 bg-slate-900/60' : ''}>
-      <div className={`flex items-center gap-2 py-2.5 px-3 group/row ${isStandalone ? '' : 'hover:bg-slate-800/30 transition-colors'}`}>
+    <div className={isStandalone ? 'rounded-lg border border-edge bg-panel/60' : ''}>
+      <div className={`flex items-center gap-2 py-2.5 px-3 group/row ${isStandalone ? '' : 'hover:bg-surface/30 transition-colors'}`}>
         <span className="w-4 shrink-0" />
         <span className={`text-xs px-2 py-0.5 rounded-full shrink-0 w-14 text-center font-medium ${TODAY_STYLE[todayStatus]}`}>
           {TODAY_LABEL[todayStatus]}
         </span>
         <input
-          className="flex-1 min-w-0 bg-transparent outline-none text-sm text-slate-200"
+          className="flex-1 min-w-0 bg-transparent outline-none text-sm text-ink"
           value={milestone.name}
           onChange={(e) => updateField({ name: e.target.value })}
         />
-        <div className="flex items-center gap-2 shrink-0 text-xs text-slate-500 font-mono">
+        <div className="flex items-center gap-2 shrink-0 text-xs text-ink-faint font-mono">
           <label className="flex items-center gap-1 whitespace-nowrap">
             開始
-            <input type="date" className="bg-slate-800 rounded px-1.5 py-0.5 text-xs outline-none"
+            <input type="date" className="bg-surface rounded px-1.5 py-0.5 text-xs outline-none"
               value={milestone.plannedStartDate ?? ''} onChange={(e) => updateField({ plannedStartDate: e.target.value })} />
           </label>
           <label className="flex items-center gap-1 whitespace-nowrap">
             結束
-            <input type="date" className="bg-slate-800 rounded px-1.5 py-0.5 text-xs outline-none"
+            <input type="date" className="bg-surface rounded px-1.5 py-0.5 text-xs outline-none"
               value={milestone.plannedDate ?? ''} onChange={(e) => onEndDateChange(milestone.id, e.target.value)}
               title="改結束時間會反推工期，後面項目跟著順延" />
           </label>
-          <select className="bg-slate-800 rounded px-1.5 py-0.5 text-xs shrink-0 outline-none"
+          <select className="bg-surface rounded px-1.5 py-0.5 text-xs shrink-0 outline-none"
             value={milestone.status ?? '待辦'} onChange={(e) => updateField({ status: e.target.value as Milestone['status'] })}>
             <option value="待辦">待辦</option>
             <option value="進行中">進行中</option>
             <option value="已完成">已完成</option>
           </select>
-          <input className="bg-slate-800 rounded px-1.5 py-0.5 text-xs w-16 shrink-0 outline-none"
+          <input className="bg-surface rounded px-1.5 py-0.5 text-xs w-16 shrink-0 outline-none"
             placeholder="負責人" value={milestone.owner ?? ''} onChange={(e) => updateField({ owner: e.target.value })} />
           <button onClick={() => onDelete(milestone.id)}
-            className="opacity-0 group-hover/row:opacity-100 transition-opacity text-slate-600 hover:text-red-400 p-0.5">
+            className="opacity-0 group-hover/row:opacity-100 transition-opacity text-ink-faint hover:text-red-400 p-0.5">
             <Trash2 size={14} />
           </button>
         </div>
@@ -220,7 +220,7 @@ export default function MilestoneRow({ milestone, onChange, onEndDateChange, onA
       {leafContent()}
       {depth === 0 && (
         <button onClick={() => onAddSubItem(milestone.id)}
-          className="text-xs text-slate-500 hover:text-primary-400 px-3 pb-2 flex items-center gap-1">
+          className="text-xs text-ink-faint hover:text-accent/80 px-3 pb-2 flex items-center gap-1">
           <Plus size={12} /> 新增子項目
         </button>
       )}

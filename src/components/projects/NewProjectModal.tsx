@@ -65,14 +65,14 @@ export default function NewProjectModal({ categories, templates, programs, onAdd
 
   return (
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-      <div className="bg-slate-900 border border-slate-700 rounded-xl p-6 w-full max-w-md space-y-4">
+      <div className="bg-panel border border-edge rounded-xl p-6 w-full max-w-md space-y-4">
         <h2 className="text-lg font-semibold">新增專案</h2>
-        <p className="text-xs text-slate-500 -mt-2">命名參考：大專案名稱 － 小專案名稱 － 產品線 － 產品等級 － 備註（例：E28－M.2 2280－XXXXX－商－DELL）</p>
+        <p className="text-xs text-ink-faint -mt-2">命名參考：大專案名稱 － 小專案名稱 － 產品線 － 產品等級 － 備註（例：E28－M.2 2280－XXXXX－商－DELL）</p>
 
-        <label className="text-xs text-slate-400 space-y-1 block">
+        <label className="text-xs text-ink-muted space-y-1 block">
           大專案名稱（選填）
           <select
-            className="w-full bg-slate-800 rounded px-2 py-1.5 text-sm"
+            className="w-full bg-surface rounded px-2 py-1.5 text-sm"
             value={programId}
             onChange={(e) => setProgramId(e.target.value)}
           >
@@ -87,30 +87,30 @@ export default function NewProjectModal({ categories, templates, programs, onAdd
         </label>
 
         {creatingProgram && (
-          <label className="text-xs text-slate-400 space-y-1 block">
+          <label className="text-xs text-ink-muted space-y-1 block">
             新大專案名稱
             <input
-              className="w-full bg-slate-800 rounded px-2 py-1.5 text-sm"
+              className="w-full bg-surface rounded px-2 py-1.5 text-sm"
               value={newProgramName}
               onChange={(e) => setNewProgramName(e.target.value)}
             />
           </label>
         )}
 
-        <label className="text-xs text-slate-400 space-y-1 block">
+        <label className="text-xs text-ink-muted space-y-1 block">
           小專案名稱
-          <input className="w-full bg-slate-800 rounded px-2 py-1.5 text-sm" value={name} onChange={(e) => setName(e.target.value)} />
+          <input className="w-full bg-surface rounded px-2 py-1.5 text-sm" value={name} onChange={(e) => setName(e.target.value)} />
         </label>
 
         <div className="grid grid-cols-2 gap-3">
-          <label className="text-xs text-slate-400 space-y-1">
+          <label className="text-xs text-ink-muted space-y-1">
             產品線
-            <input className="w-full bg-slate-800 rounded px-2 py-1.5 text-sm" value={productLine} onChange={(e) => setProductLine(e.target.value)} />
+            <input className="w-full bg-surface rounded px-2 py-1.5 text-sm" value={productLine} onChange={(e) => setProductLine(e.target.value)} />
           </label>
-          <label className="text-xs text-slate-400 space-y-1">
+          <label className="text-xs text-ink-muted space-y-1">
             產品等級
             <input
-              className="w-full bg-slate-800 rounded px-2 py-1.5 text-sm"
+              className="w-full bg-surface rounded px-2 py-1.5 text-sm"
               placeholder="商規/工規/DC..."
               value={grade}
               onChange={(e) => setGrade(e.target.value)}
@@ -118,31 +118,31 @@ export default function NewProjectModal({ categories, templates, programs, onAdd
           </label>
         </div>
 
-        <label className="text-xs text-slate-400 space-y-1 block">
+        <label className="text-xs text-ink-muted space-y-1 block">
           備註
-          <input className="w-full bg-slate-800 rounded px-2 py-1.5 text-sm" placeholder="例：客戶 DELL" value={notes} onChange={(e) => setNotes(e.target.value)} />
+          <input className="w-full bg-surface rounded px-2 py-1.5 text-sm" placeholder="例：客戶 DELL" value={notes} onChange={(e) => setNotes(e.target.value)} />
         </label>
 
         <div className="grid grid-cols-2 gap-3">
-          <label className="text-xs text-slate-400 space-y-1">
+          <label className="text-xs text-ink-muted space-y-1">
             啟動日
             <input
               type="date"
-              className="w-full bg-slate-800 rounded px-2 py-1.5 text-sm"
+              className="w-full bg-surface rounded px-2 py-1.5 text-sm"
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
             />
           </label>
-          <label className="text-xs text-slate-400 space-y-1">
+          <label className="text-xs text-ink-muted space-y-1">
             負責窗口
-            <input className="w-full bg-slate-800 rounded px-2 py-1.5 text-sm" value={owner} onChange={(e) => setOwner(e.target.value)} />
+            <input className="w-full bg-surface rounded px-2 py-1.5 text-sm" value={owner} onChange={(e) => setOwner(e.target.value)} />
           </label>
         </div>
 
-        <label className="text-xs text-slate-400 space-y-1 block">
+        <label className="text-xs text-ink-muted space-y-1 block">
           套用範本
           <select
-            className="w-full bg-slate-800 rounded px-2 py-1.5 text-sm"
+            className="w-full bg-surface rounded px-2 py-1.5 text-sm"
             value={templateId}
             onChange={(e) => setTemplateId(e.target.value)}
           >
@@ -164,19 +164,19 @@ export default function NewProjectModal({ categories, templates, programs, onAdd
         </label>
 
         {templateId && (
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-ink-faint">
             套用後會依範本自動排出完整里程碑時程，套用完仍可在專案裡自由調整。
           </p>
         )}
 
         <div className="flex justify-end gap-2 pt-2">
-          <button onClick={onCancel} className="px-3 py-1.5 text-sm text-slate-400 hover:text-slate-200">
+          <button onClick={onCancel} className="px-3 py-1.5 text-sm text-ink-muted hover:text-ink">
             取消
           </button>
           <button
             onClick={handleSubmit}
             disabled={!canSubmit}
-            className="px-4 py-1.5 text-sm bg-primary-600 hover:bg-primary-500 rounded-lg disabled:opacity-40"
+            className="px-4 py-1.5 text-sm bg-accent text-canvas hover:bg-accent/80 rounded-lg disabled:opacity-40"
           >
             建立專案
           </button>

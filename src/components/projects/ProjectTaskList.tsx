@@ -24,7 +24,7 @@ export default function ProjectTaskList({
   const projectTasks = sortTasksByDueDate(tasks.filter((task) => task.projectId === projectId));
 
   if (projectTasks.length === 0) {
-    return <p className="py-2 text-sm text-slate-500">此專案尚未連結任何任務。</p>;
+    return <p className="py-2 text-sm text-ink-faint">此專案尚未連結任何任務。</p>;
   }
 
   return (

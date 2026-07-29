@@ -106,14 +106,14 @@ export default function StepEditor({ steps, onChange, depth = 0 }: StepEditorPro
     return (
       <div key={s.id}>
         {/* Step row */}
-        <div className="flex items-center gap-1.5 px-3 py-2.5 group/row hover:bg-slate-800/30 transition-colors">
+        <div className="flex items-center gap-1.5 px-3 py-2.5 group/row hover:bg-surface/30 transition-colors">
           <div className="flex shrink-0 gap-1 opacity-0 group-hover/row:opacity-100 transition-opacity">
             <button
               aria-label={`${s.name}移到上一組`}
               title="移到上一組"
               onClick={() => moveToAdjacentGroup(s, -1, siblings, onSibChange)}
               disabled={!buildSegments(siblings).some((segment) => segment.order < s.groupOrder)}
-              className="text-slate-600 hover:text-slate-300 disabled:opacity-20 p-0.5"
+              className="text-ink-faint hover:text-ink-subtle disabled:opacity-20 p-0.5"
             >
               <ArrowUp size={11} />
             </button>
@@ -122,7 +122,7 @@ export default function StepEditor({ steps, onChange, depth = 0 }: StepEditorPro
               title="移到下一組"
               onClick={() => moveToAdjacentGroup(s, 1, siblings, onSibChange)}
               disabled={!buildSegments(siblings).some((segment) => segment.order > s.groupOrder)}
-              className="text-slate-600 hover:text-slate-300 disabled:opacity-20 p-0.5"
+              className="text-ink-faint hover:text-ink-subtle disabled:opacity-20 p-0.5"
             >
               <ArrowDown size={11} />
             </button>
@@ -130,7 +130,7 @@ export default function StepEditor({ steps, onChange, depth = 0 }: StepEditorPro
               aria-label={`${s.name}加入同組並行任務`}
               title="加入同組並行任務"
               onClick={() => addParallelStep(s, siblings, onSibChange)}
-              className="text-slate-600 hover:text-primary-400 p-0.5"
+              className="text-ink-faint hover:text-accent/80 p-0.5"
             >
               <Plus size={11} />
             </button>
@@ -138,21 +138,21 @@ export default function StepEditor({ steps, onChange, depth = 0 }: StepEditorPro
 
           {/* Name */}
           <input
-            className="flex-1 min-w-0 bg-transparent outline-none text-sm text-slate-200 placeholder:text-slate-600"
+            className="flex-1 min-w-0 bg-transparent outline-none text-sm text-ink placeholder:text-ink-faint"
             value={s.name}
             onChange={(e) => onSibChange(updateStepAt(siblings, s.id, { name: e.target.value }))}
             placeholder="步驟名稱"
           />
 
           {/* Right badges */}
-          <div className="flex items-center gap-2 shrink-0 text-xs text-slate-500 font-mono">
+          <div className="flex items-center gap-2 shrink-0 text-xs text-ink-faint font-mono">
             <span className="flex items-center gap-0.5 whitespace-nowrap">
               工期
               <input
                 type="number"
                 aria-label={`${s.name}工期（天）`}
                 min="0"
-                className="w-20 rounded border border-slate-600 bg-slate-800 px-2 py-1 text-sm text-slate-100 outline-none focus:border-primary-400 [appearance:textfield]"
+                className="w-20 rounded border border-edge bg-surface px-2 py-1 text-sm text-ink outline-none focus:border-accent [appearance:textfield]"
                 value={s.durationDays ?? ''}
                 placeholder="?"
                 onChange={(e) =>
@@ -163,7 +163,7 @@ export default function StepEditor({ steps, onChange, depth = 0 }: StepEditorPro
             </span>
             <button
               onClick={() => onSibChange(removeStepAt(siblings, s.id))}
-              className="opacity-0 group-hover/row:opacity-100 transition-opacity text-slate-600 hover:text-red-400 p-0.5"
+              className="opacity-0 group-hover/row:opacity-100 transition-opacity text-ink-faint hover:text-red-400 p-0.5"
             >
               <Trash2 size={13} />
             </button>
@@ -174,10 +174,10 @@ export default function StepEditor({ steps, onChange, depth = 0 }: StepEditorPro
         {(s.checklistItems ?? []).length > 0 && (
           <div className="ml-12 px-3 pb-2 space-y-1">
             {(s.checklistItems ?? []).map((item, i) => (
-              <div key={i} className="flex items-center gap-2 text-xs text-slate-500">
+              <div key={i} className="flex items-center gap-2 text-xs text-ink-faint">
                 <span>☐</span>
                 <input
-                  className="flex-1 bg-slate-800/50 rounded px-2 py-1 outline-none"
+                  className="flex-1 bg-surface/50 rounded px-2 py-1 outline-none"
                   value={item}
                   onChange={(e) => {
                     const items = [...(s.checklistItems ?? [])];
@@ -191,7 +191,7 @@ export default function StepEditor({ steps, onChange, depth = 0 }: StepEditorPro
                     const items = (s.checklistItems ?? []).filter((_, j) => j !== i);
                     onSibChange(updateStepAt(siblings, s.id, { checklistItems: items }));
                   }}
-                  className="text-slate-600 hover:text-red-400"
+                  className="text-ink-faint hover:text-red-400"
                 >
                   <X size={12} />
                 </button>
@@ -204,7 +204,7 @@ export default function StepEditor({ steps, onChange, depth = 0 }: StepEditorPro
             const items = [...(s.checklistItems ?? []), ''];
             onSibChange(updateStepAt(siblings, s.id, { checklistItems: items }));
           }}
-          className="text-xs text-slate-600 hover:text-primary-400 ml-12 px-3 pb-2 flex items-center gap-1"
+          className="text-xs text-ink-faint hover:text-accent/80 ml-12 px-3 pb-2 flex items-center gap-1"
         >
           <Plus size={11} /> 新增 checklist 項目
         </button>
@@ -224,18 +224,18 @@ export default function StepEditor({ steps, onChange, depth = 0 }: StepEditorPro
     }
 
     return (
-      <div key={s.id} className="rounded-lg overflow-hidden border border-slate-700/60">
+      <div key={s.id} className="rounded-lg overflow-hidden border border-edge/60">
         {/* Header */}
         <div
-          className="flex items-center gap-2 px-3 py-2.5 bg-slate-800 cursor-pointer select-none group/hdr"
+          className="flex items-center gap-2 px-3 py-2.5 bg-surface cursor-pointer select-none group/hdr"
           onClick={() => toggleCollapsed(s.id)}
         >
-          <button className="text-slate-400 hover:text-slate-200 shrink-0" onClick={(e) => { e.stopPropagation(); toggleCollapsed(s.id); }}>
+          <button className="text-ink-muted hover:text-ink shrink-0" onClick={(e) => { e.stopPropagation(); toggleCollapsed(s.id); }}>
             {isCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
           </button>
           <div className="w-2 h-2 rounded-full shrink-0" style={{ background: accentColor }} />
           <input
-            className="flex-1 font-semibold bg-transparent outline-none text-slate-100 cursor-text text-sm"
+            className="flex-1 font-semibold bg-transparent outline-none text-ink cursor-text text-sm"
             value={s.name}
             onClick={(e) => e.stopPropagation()}
             onChange={(e) => onChange(updateStepAt(steps, s.id, { name: e.target.value }))}
@@ -243,13 +243,13 @@ export default function StepEditor({ steps, onChange, depth = 0 }: StepEditorPro
           />
           {/* Move + Delete (hover) */}
           <div className="flex items-center gap-1 opacity-0 group-hover/hdr:opacity-100 transition-opacity shrink-0" onClick={(e) => e.stopPropagation()}>
-            <button aria-label={`${s.name}移到上一組`} title="移到上一組" onClick={() => onChange(moveGroup(steps, s.groupOrder, -1))} disabled={!buildSegments(steps).some((segment) => segment.order < s.groupOrder)} className="text-slate-500 hover:text-slate-200 disabled:opacity-20 p-0.5">
+            <button aria-label={`${s.name}移到上一組`} title="移到上一組" onClick={() => onChange(moveGroup(steps, s.groupOrder, -1))} disabled={!buildSegments(steps).some((segment) => segment.order < s.groupOrder)} className="text-ink-faint hover:text-ink disabled:opacity-20 p-0.5">
               <ArrowUp size={12} />
             </button>
-            <button aria-label={`${s.name}移到下一組`} title="移到下一組" onClick={() => onChange(moveGroup(steps, s.groupOrder, 1))} disabled={!buildSegments(steps).some((segment) => segment.order > s.groupOrder)} className="text-slate-500 hover:text-slate-200 disabled:opacity-20 p-0.5">
+            <button aria-label={`${s.name}移到下一組`} title="移到下一組" onClick={() => onChange(moveGroup(steps, s.groupOrder, 1))} disabled={!buildSegments(steps).some((segment) => segment.order > s.groupOrder)} className="text-ink-faint hover:text-ink disabled:opacity-20 p-0.5">
               <ArrowDown size={12} />
             </button>
-            <button onClick={() => onChange(removeStepAt(steps, s.id))} className="text-slate-500 hover:text-red-400 p-0.5">
+            <button onClick={() => onChange(removeStepAt(steps, s.id))} className="text-ink-faint hover:text-red-400 p-0.5">
               <Trash2 size={13} />
             </button>
           </div>
@@ -257,17 +257,17 @@ export default function StepEditor({ steps, onChange, depth = 0 }: StepEditorPro
 
         {/* Body */}
         {!isCollapsed && (
-          <div className="bg-slate-900/60 divide-y divide-slate-800/60">
+          <div className="bg-panel/60 divide-y divide-edge/60">
             {subSegs.map((seg, segmentIndex) => {
               const isParallel = seg.items.length > 1;
               const color = parallelColor(seg.order);
               return (
                 <div key={`pg-${seg.order}`}>
-                  <div className="flex items-center gap-2 px-4 py-2 bg-slate-800/40">
+                  <div className="flex items-center gap-2 px-4 py-2 bg-surface/40">
                     <div className="flex-1 h-px" style={{ background: color, opacity: 0.3 }} />
-                    <span className="text-xs whitespace-nowrap text-slate-300">第 {segmentIndex + 1} 組</span>
+                    <span className="text-xs whitespace-nowrap text-ink-subtle">第 {segmentIndex + 1} 組</span>
                     <span className="text-xs whitespace-nowrap" style={{ color, opacity: 0.9 }}>{isParallel ? '並行啟動' : '依序啟動'}</span>
-                    <span className="text-xs whitespace-nowrap text-slate-400">群組工期 {groupDuration(seg.items)} 天</span>
+                    <span className="text-xs whitespace-nowrap text-ink-muted">群組工期 {groupDuration(seg.items)} 天</span>
                     <div className="flex-1 h-px" style={{ background: color, opacity: 0.3 }} />
                   </div>
                   {seg.items.map(({ step: sub }) => renderLeaf(sub, subSteps, onSubChange))}
@@ -279,7 +279,7 @@ export default function StepEditor({ steps, onChange, depth = 0 }: StepEditorPro
             <div className="px-3 py-2">
               <button
                 onClick={() => addSubStep(s)}
-                className="text-xs text-slate-500 hover:text-primary-400 flex items-center gap-1"
+                className="text-xs text-ink-faint hover:text-accent/80 flex items-center gap-1"
               >
                 <Plus size={12} /> 新增步驟
               </button>
@@ -323,11 +323,11 @@ export default function StepEditor({ steps, onChange, depth = 0 }: StepEditorPro
 
       <div className="flex items-center gap-4 pt-1">
         {depth === 0 && (
-          <button onClick={addGroupStep} className="text-sm text-primary-400 hover:text-primary-300 flex items-center gap-1">
+          <button onClick={addGroupStep} className="text-sm text-accent hover:text-accent/80 flex items-center gap-1">
             <Plus size={14} /> 新增群組
           </button>
         )}
-        <button onClick={addTopLeaf} className="text-sm text-primary-400 hover:text-primary-300 flex items-center gap-1">
+        <button onClick={addTopLeaf} className="text-sm text-accent hover:text-accent/80 flex items-center gap-1">
           <Plus size={14} /> 新增步驟
         </button>
       </div>
