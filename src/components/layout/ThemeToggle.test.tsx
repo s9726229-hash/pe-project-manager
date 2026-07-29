@@ -13,8 +13,8 @@ describe('ThemeToggle', () => {
     const user = userEvent.setup();
     render(<ThemeToggle />);
 
-    const button = screen.getByRole('button', { name: '切換暖棕主題' });
-    expect(screen.getByText('切換暖棕')).toBeTruthy();
+    const button = screen.getByRole('button', { name: '切換暖色主題' });
+    expect(screen.getByText('切換暖色')).toBeTruthy();
 
     await user.click(button);
 

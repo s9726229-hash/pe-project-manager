@@ -21,8 +21,8 @@ describe('useTheme', () => {
 
     await user.click(screen.getByRole('button', { name: 'dark' }));
 
-    expect(screen.getByRole('button', { name: 'warm-brown' })).toBeTruthy();
-    expect(document.documentElement.dataset.theme).toBe('warm-brown');
-    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('warm-brown');
+    expect(screen.getByRole('button', { name: 'warm-light' })).toBeTruthy();
+    expect(document.documentElement.dataset.theme).toBe('warm-light');
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('warm-light');
   });
 });

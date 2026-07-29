@@ -19,9 +19,14 @@ describe('theme', () => {
     expect(readStoredTheme()).toBe(DEFAULT_THEME);
   });
 
-  it('accepts the warm-brown preference', () => {
+  it('accepts the warm-light preference', () => {
+    localStorage.setItem(THEME_STORAGE_KEY, 'warm-light');
+    expect(readStoredTheme()).toBe('warm-light');
+  });
+
+  it('migrates the legacy warm-brown preference', () => {
     localStorage.setItem(THEME_STORAGE_KEY, 'warm-brown');
-    expect(readStoredTheme()).toBe('warm-brown');
+    expect(readStoredTheme()).toBe('warm-light');
   });
 
   it('rejects an unknown stored value', () => {
@@ -39,18 +44,18 @@ describe('theme', () => {
     expect(readStoredTheme(storage)).toBe('dark');
   });
 
-  it('applies and reads the root data attribute', () => {
-    applyTheme('warm-brown');
+  it('applies and reads the warm-light root attribute', () => {
+    applyTheme('warm-light');
 
-    expect(document.documentElement.dataset.theme).toBe('warm-brown');
-    expect(getAppliedTheme()).toBe('warm-brown');
+    expect(document.documentElement.dataset.theme).toBe('warm-light');
+    expect(getAppliedTheme()).toBe('warm-light');
   });
 
-  it('initializes the stored theme before React mounts', () => {
-    localStorage.setItem(THEME_STORAGE_KEY, 'warm-brown');
+  it('initializes the stored warm-light theme before React mounts', () => {
+    localStorage.setItem(THEME_STORAGE_KEY, 'warm-light');
 
-    expect(initializeTheme()).toBe('warm-brown');
-    expect(document.documentElement.dataset.theme).toBe('warm-brown');
+    expect(initializeTheme()).toBe('warm-light');
+    expect(document.documentElement.dataset.theme).toBe('warm-light');
   });
 
   it('does not throw when persistence is blocked', () => {
@@ -60,6 +65,6 @@ describe('theme', () => {
       }),
     };
 
-    expect(() => persistTheme('warm-brown', storage)).not.toThrow();
+    expect(() => persistTheme('warm-light', storage)).not.toThrow();
   });
 });

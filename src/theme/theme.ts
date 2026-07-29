@@ -1,10 +1,10 @@
-export type Theme = 'dark' | 'warm-brown';
+export type Theme = 'dark' | 'warm-light';
 
 export const THEME_STORAGE_KEY = 'pe-pm:theme';
 export const DEFAULT_THEME: Theme = 'dark';
 
 function isTheme(value: string | null | undefined): value is Theme {
-  return value === 'dark' || value === 'warm-brown';
+  return value === 'dark' || value === 'warm-light';
 }
 
 export function readStoredTheme(
@@ -12,6 +12,7 @@ export function readStoredTheme(
 ): Theme {
   try {
     const value = storage.getItem(THEME_STORAGE_KEY);
+    if (value === 'warm-brown') return 'warm-light';
     return isTheme(value) ? value : DEFAULT_THEME;
   } catch {
     return DEFAULT_THEME;

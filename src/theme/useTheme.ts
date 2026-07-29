@@ -16,7 +16,7 @@ export function useTheme() {
   }, []);
 
   const toggleTheme = useCallback(() => {
-    setTheme(theme === 'dark' ? 'warm-brown' : 'dark');
+    setTheme(theme === 'dark' ? 'warm-light' : 'dark');
   }, [setTheme, theme]);
 
   return { theme, setTheme, toggleTheme };

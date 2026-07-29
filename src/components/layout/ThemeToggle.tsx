@@ -5,7 +5,7 @@ export default function ThemeToggle() {
   const { theme, toggleTheme } = useTheme();
   const isDark = theme === 'dark';
   const Icon = isDark ? SunMedium : Moon;
-  const label = isDark ? '切換暖棕' : '切換深夜';
+  const label = isDark ? '切換暖色' : '切換深夜';
 
   return (
     <button
