@@ -23,8 +23,8 @@ const TODAY_LABEL: Record<string, string> = {
   overdue: '逾期', current: '進行中', upcoming: '未開始', done: '已完成'
 };
 
-const PARALLEL_COLORS = ['#475569', '#10b981', '#3b82f6', '#f59e0b', '#a855f7', '#f43f5e'];
-function parallelColor(order: number) { return PARALLEL_COLORS[order % PARALLEL_COLORS.length] ?? '#475569'; }
+const PARALLEL_COLORS = ['rgb(var(--theme-ink-faint))', '#10b981', '#3b82f6', '#f59e0b', '#a855f7', '#f43f5e'];
+function parallelColor(order: number) { return PARALLEL_COLORS[order % PARALLEL_COLORS.length] ?? 'rgb(var(--theme-ink-faint))'; }
 
 interface Seg { order: number; items: Milestone[] }
 function buildSegments(subs: Milestone[]): Seg[] {

@@ -97,41 +97,41 @@ export default function Calendar({ tasksApi, projectsApi, onNavigate, onOpenProj
       <div className="flex items-center justify-between mb-4">
         <h1 className="text-2xl font-semibold">行事曆</h1>
         <div className="flex items-center gap-3">
-          <button onClick={prevMonth} className="text-slate-400 hover:text-slate-200 p-1">
+          <button onClick={prevMonth} className="text-ink-muted hover:text-ink p-1">
             <ChevronLeft size={20} />
           </button>
           <span className="text-lg font-medium w-32 text-center">
             {year} 年 {month + 1} 月
           </span>
-          <button onClick={nextMonth} className="text-slate-400 hover:text-slate-200 p-1">
+          <button onClick={nextMonth} className="text-ink-muted hover:text-ink p-1">
             <ChevronRight size={20} />
           </button>
         </div>
       </div>
 
-      <div className="flex items-center gap-4 mb-3 text-xs text-slate-400">
+      <div className="flex items-center gap-4 mb-3 text-xs text-ink-muted">
         <span className="flex items-center gap-1">
-          <span className="w-2 h-2 rounded-full bg-primary-400 inline-block" /> 待辦事項
+          <span className="w-2 h-2 rounded-full bg-info inline-block" /> 待辦事項
         </span>
         <span className="flex items-center gap-1">
           <span className="w-2 h-2 rounded-full bg-amber-400 inline-block" /> 專案里程碑
         </span>
       </div>
 
-      <div className="grid grid-cols-7 gap-px bg-slate-800 border border-slate-800 rounded-xl overflow-hidden">
+      <div className="grid grid-cols-7 gap-px bg-surface border border-edge rounded-xl overflow-hidden">
         {WEEKDAY_LABELS.map((w) => (
-          <div key={w} className="bg-slate-900 text-center text-xs text-slate-400 py-2">
+          <div key={w} className="bg-panel text-center text-xs text-ink-muted py-2">
             {w}
           </div>
         ))}
         {cells.map((day, i) => {
-          if (day === null) return <div key={`empty-${i}`} className="bg-slate-950 min-h-[7rem]" />;
+          if (day === null) return <div key={`empty-${i}`} className="bg-canvas min-h-[7rem]" />;
           const dateStr = toDateStr(year, month, day);
           const entries = entriesByDate.get(dateStr) ?? [];
           const isToday = dateStr === todayStr;
           return (
-            <div key={dateStr} className={`bg-slate-950 min-h-[7rem] p-1.5 ${isToday ? 'ring-1 ring-inset ring-primary-500' : ''}`}>
-              <div className={`text-xs mb-1 ${isToday ? 'text-primary-400 font-semibold' : 'text-slate-500'}`}>{day}</div>
+            <div key={dateStr} className={`bg-canvas min-h-[7rem] p-1.5 ${isToday ? 'ring-1 ring-inset ring-accent' : ''}`}>
+              <div className={`text-xs mb-1 ${isToday ? 'text-accent font-semibold' : 'text-ink-faint'}`}>{day}</div>
               <div className="space-y-0.5">
                 {entries.slice(0, 4).map((e, j) => (
                   <button
@@ -139,9 +139,9 @@ export default function Calendar({ tasksApi, projectsApi, onNavigate, onOpenProj
                     onClick={() => handleEntryClick(e)}
                     className={`w-full text-left text-[11px] leading-tight px-1 py-0.5 rounded truncate transition-opacity hover:opacity-75 ${
                       e.done
-                        ? 'text-slate-600 line-through'
+                        ? 'text-ink-faint line-through'
                         : e.kind === 'task'
-                          ? 'bg-primary-500/15 text-primary-300'
+                          ? 'bg-info/15 text-info'
                           : 'bg-amber-500/15 text-amber-300'
                     }`}
                     title={e.projectName ? `${e.projectName}：${e.label}` : e.label}
@@ -149,7 +149,7 @@ export default function Calendar({ tasksApi, projectsApi, onNavigate, onOpenProj
                     {e.label}
                   </button>
                 ))}
-                {entries.length > 4 && <div className="text-[10px] text-slate-500 px-1">+{entries.length - 4} 更多</div>}
+                {entries.length > 4 && <div className="text-[10px] text-ink-faint px-1">+{entries.length - 4} 更多</div>}
               </div>
             </div>
           );

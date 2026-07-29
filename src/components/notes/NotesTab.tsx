@@ -14,7 +14,7 @@ function formatDate(iso: string): string {
 export default function NotesTab({ note, onSave }: NotesTabProps) {
   return (
     <div>
-      <div className="bg-slate-900/60 border border-slate-800 rounded-xl overflow-hidden" style={{ minHeight: '420px' }}>
+      <div className="bg-panel/60 border border-edge rounded-xl overflow-hidden" style={{ minHeight: '420px' }}>
         <RichTextEditor
           value={note?.content ?? ''}
           onChange={onSave}
@@ -22,7 +22,7 @@ export default function NotesTab({ note, onSave }: NotesTabProps) {
           className="min-h-[380px]"
         />
       </div>
-      {note && <div className="text-xs text-slate-500 mt-2">最後更新：{formatDate(note.updatedAt)}</div>}
+      {note && <div className="text-xs text-ink-faint mt-2">最後更新：{formatDate(note.updatedAt)}</div>}
     </div>
   );
 }

@@ -32,33 +32,33 @@ export default function NewCaseModal({ categories, templates, onCancel, onCreate
 
   return (
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-      <div className="bg-slate-900 border border-slate-700 rounded-xl p-6 w-full max-w-md space-y-4">
+      <div className="bg-panel border border-edge rounded-xl p-6 w-full max-w-md space-y-4">
         <h2 className="text-lg font-semibold">新增案件</h2>
 
-        <label className="text-xs text-slate-400 space-y-1 block">
+        <label className="text-xs text-ink-muted space-y-1 block">
           案件名稱
-          <input className="w-full bg-slate-800 rounded px-2 py-1.5 text-sm" value={name} onChange={(e) => setName(e.target.value)} />
+          <input className="w-full bg-surface rounded px-2 py-1.5 text-sm" value={name} onChange={(e) => setName(e.target.value)} />
         </label>
 
         <div className="grid grid-cols-2 gap-3">
-          <label className="text-xs text-slate-400 space-y-1">
+          <label className="text-xs text-ink-muted space-y-1">
             開案日期
             <input
               type="date"
-              className="w-full bg-slate-800 rounded px-2 py-1.5 text-sm"
+              className="w-full bg-surface rounded px-2 py-1.5 text-sm"
               value={openDate}
               onChange={(e) => setOpenDate(e.target.value)}
             />
           </label>
-          <label className="text-xs text-slate-400 space-y-1">
+          <label className="text-xs text-ink-muted space-y-1">
             關聯料號（選填）
-            <input className="w-full bg-slate-800 rounded px-2 py-1.5 text-sm" value={partNumber} onChange={(e) => setPartNumber(e.target.value)} />
+            <input className="w-full bg-surface rounded px-2 py-1.5 text-sm" value={partNumber} onChange={(e) => setPartNumber(e.target.value)} />
           </label>
         </div>
 
-        <label className="text-xs text-slate-400 space-y-1 block">
+        <label className="text-xs text-ink-muted space-y-1 block">
           套用範本
-          <select className="w-full bg-slate-800 rounded px-2 py-1.5 text-sm" value={templateId} onChange={(e) => setTemplateId(e.target.value)}>
+          <select className="w-full bg-surface rounded px-2 py-1.5 text-sm" value={templateId} onChange={(e) => setTemplateId(e.target.value)}>
             {categories.map((c) => {
               const inCategory = templates.filter((t) => t.categoryId === c.id);
               if (inCategory.length === 0) return null;
@@ -76,19 +76,19 @@ export default function NewCaseModal({ categories, templates, onCancel, onCreate
           </select>
         </label>
 
-        <label className="text-xs text-slate-400 space-y-1 block">
+        <label className="text-xs text-ink-muted space-y-1 block">
           備註
-          <input className="w-full bg-slate-800 rounded px-2 py-1.5 text-sm" value={notes} onChange={(e) => setNotes(e.target.value)} />
+          <input className="w-full bg-surface rounded px-2 py-1.5 text-sm" value={notes} onChange={(e) => setNotes(e.target.value)} />
         </label>
 
         <div className="flex justify-end gap-2 pt-2">
-          <button onClick={onCancel} className="px-3 py-1.5 text-sm text-slate-400 hover:text-slate-200">
+          <button onClick={onCancel} className="px-3 py-1.5 text-sm text-ink-muted hover:text-ink">
             取消
           </button>
           <button
             onClick={handleSubmit}
             disabled={!canSubmit}
-            className="px-4 py-1.5 text-sm bg-primary-600 hover:bg-primary-500 rounded-lg disabled:opacity-40"
+            className="px-4 py-1.5 text-sm bg-accent text-canvas hover:bg-accent/80 rounded-lg disabled:opacity-40"
           >
             建立案件
           </button>

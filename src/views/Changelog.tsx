@@ -100,30 +100,30 @@ export default function Changelog() {
 
       <div className="relative">
         {/* 垂直時間線 */}
-        <div className="absolute left-[3.25rem] top-0 bottom-0 w-px bg-slate-800" />
+        <div className="absolute left-[3.25rem] top-0 bottom-0 w-px bg-surface" />
 
         <div className="space-y-8">
           {CHANGELOG.map((entry, idx) => (
             <div key={entry.version} className="flex gap-6">
               {/* 版本號 + 時間軸節點 */}
               <div className="flex flex-col items-end w-10 shrink-0 pt-0.5">
-                <span className="text-xs font-mono font-bold text-primary-400 whitespace-nowrap">
+                <span className="text-xs font-mono font-bold text-accent whitespace-nowrap">
                   {entry.version}
                 </span>
               </div>
 
               {/* 節點圓點 */}
               <div className="shrink-0 mt-1.5 relative z-10">
-                <div className={`w-2.5 h-2.5 rounded-full border-2 ${idx === 0 ? 'bg-primary-500 border-primary-400' : 'bg-slate-900 border-slate-600'}`} />
+                <div className={`w-2.5 h-2.5 rounded-full border-2 ${idx === 0 ? 'bg-accent border-accent' : 'bg-panel border-edge'}`} />
               </div>
 
               {/* 內容卡片 */}
               <div className="flex-1 pb-2">
-                <div className="text-xs text-slate-500 mb-2 font-mono">{entry.date}</div>
-                <div className="bg-slate-900 border border-slate-800 rounded-lg px-4 py-3 space-y-1.5">
+                <div className="text-xs text-ink-faint mb-2 font-mono">{entry.date}</div>
+                <div className="bg-panel border border-edge rounded-lg px-4 py-3 space-y-1.5">
                   {entry.items.map((item, i) => (
-                    <div key={i} className="flex items-start gap-2 text-sm text-slate-300">
-                      <span className="text-slate-600 mt-0.5 shrink-0">·</span>
+                    <div key={i} className="flex items-start gap-2 text-sm text-ink-subtle">
+                      <span className="text-ink-faint mt-0.5 shrink-0">·</span>
                       <span>{item}</span>
                     </div>
                   ))}

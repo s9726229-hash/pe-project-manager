@@ -28,50 +28,50 @@ export default function DocumentsTab({ documents, onAdd, onUpdate, onDelete }: D
 
   return (
     <div>
-      <div className="bg-slate-900/60 border border-slate-800 rounded-lg p-3 mb-4 space-y-2">
+      <div className="bg-panel/60 border border-edge rounded-lg p-3 mb-4 space-y-2">
         <div className="flex items-center gap-2 flex-wrap">
-          <select className="bg-slate-800 rounded px-2 py-1.5 text-sm" value={type} onChange={(e) => setType(e.target.value as ProjectDocument['type'])}>
+          <select className="bg-surface rounded px-2 py-1.5 text-sm" value={type} onChange={(e) => setType(e.target.value as ProjectDocument['type'])}>
             <option value="會議記錄">會議記錄</option>
             <option value="文件連結">文件連結</option>
           </select>
           <input
-            className="flex-1 min-w-[8rem] bg-slate-800 rounded px-2 py-1.5 text-sm"
+            className="flex-1 min-w-[8rem] bg-surface rounded px-2 py-1.5 text-sm"
             placeholder="標題"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
           />
-          <input type="date" className="bg-slate-800 rounded px-2 py-1.5 text-sm" value={date} onChange={(e) => setDate(e.target.value)} />
+          <input type="date" className="bg-surface rounded px-2 py-1.5 text-sm" value={date} onChange={(e) => setDate(e.target.value)} />
         </div>
         <textarea
-          className="w-full bg-slate-800 rounded px-2 py-1.5 text-sm resize-none"
+          className="w-full bg-surface rounded px-2 py-1.5 text-sm resize-none"
           rows={2}
           placeholder="內容/摘要（選填）"
           value={content}
           onChange={(e) => setContent(e.target.value)}
         />
-        <button onClick={handleAdd} className="flex items-center gap-1 text-sm bg-primary-600 hover:bg-primary-500 rounded-lg px-3 py-1.5">
+        <button onClick={handleAdd} className="flex items-center gap-1 text-sm bg-accent text-canvas hover:bg-accent/80 rounded-lg px-3 py-1.5">
           <Plus size={16} /> 新增
         </button>
       </div>
 
-      {documents.length === 0 && <p className="text-slate-500 text-sm">還沒有文件/會議記錄。</p>}
+      {documents.length === 0 && <p className="text-ink-faint text-sm">還沒有文件/會議記錄。</p>}
 
       <div className="space-y-2">
         {documents.map((d) => (
-          <div key={d.id} className="bg-slate-900/60 border border-slate-800 rounded-lg p-3">
+          <div key={d.id} className="bg-panel/60 border border-edge rounded-lg p-3">
             <div className="flex items-center gap-2">
-              <span className="text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">{d.type}</span>
+              <span className="text-xs px-2 py-0.5 rounded bg-surface text-ink-muted shrink-0">{d.type}</span>
               <input
                 className="flex-1 bg-transparent text-sm font-medium outline-none"
                 value={d.title}
                 onChange={(e) => onUpdate(d.id, { title: e.target.value })}
               />
-              <span className="text-xs text-slate-500 shrink-0">{d.date}</span>
-              <button onClick={() => onDelete(d.id)} className="text-slate-500 hover:text-red-400 p-1 shrink-0">
+              <span className="text-xs text-ink-faint shrink-0">{d.date}</span>
+              <button onClick={() => onDelete(d.id)} className="text-ink-faint hover:text-red-400 p-1 shrink-0">
                 <Trash2 size={14} />
               </button>
             </div>
-            {d.content && <p className="text-xs text-slate-400 mt-1 whitespace-pre-wrap">{d.content}</p>}
+            {d.content && <p className="text-xs text-ink-muted mt-1 whitespace-pre-wrap">{d.content}</p>}
           </div>
         ))}
       </div>

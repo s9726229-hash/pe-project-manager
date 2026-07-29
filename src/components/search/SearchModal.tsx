@@ -68,26 +68,26 @@ export default function SearchModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-20 bg-slate-950/80 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-20 bg-canvas/80 backdrop-blur-sm"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-xl shadow-2xl overflow-hidden"
+        className="w-full max-w-lg bg-panel border border-edge rounded-xl shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* 搜尋輸入列 */}
-        <div className="flex items-center gap-3 px-4 py-3 border-b border-slate-800">
-          <Search size={18} className="text-slate-500 shrink-0" />
+        <div className="flex items-center gap-3 px-4 py-3 border-b border-edge">
+          <Search size={18} className="text-ink-faint shrink-0" />
           <input
             ref={inputRef}
-            className="flex-1 bg-transparent outline-none text-base placeholder-slate-500"
+            className="flex-1 bg-transparent outline-none text-base placeholder:text-ink-faint"
             placeholder="搜尋專案、待辦、案件、知識庫..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
           />
           {query && (
-            <button onClick={() => setQuery('')} className="text-slate-500 hover:text-slate-300">
+            <button onClick={() => setQuery('')} className="text-ink-faint hover:text-ink-subtle">
               <X size={15} />
             </button>
           )}
@@ -96,10 +96,10 @@ export default function SearchModal({
         {/* 結果列表 */}
         <div className="max-h-80 overflow-y-auto">
           {!query.trim() && (
-            <p className="text-slate-600 text-xs text-center py-8">輸入關鍵字開始搜尋</p>
+            <p className="text-ink-faint text-xs text-center py-8">輸入關鍵字開始搜尋</p>
           )}
           {query.trim() && results.length === 0 && (
-            <p className="text-slate-500 text-sm text-center py-8">找不到「{query}」的相關結果</p>
+            <p className="text-ink-faint text-sm text-center py-8">找不到「{query}」的相關結果</p>
           )}
           {results.map((r, i) => {
             const Icon = KIND_ICON[r.kind];
@@ -108,16 +108,16 @@ export default function SearchModal({
               <button
                 key={`${r.kind}-${r.id}`}
                 ref={isActive ? activeRef : undefined}
-                className={`w-full flex items-center gap-3 px-4 py-2.5 text-left transition-colors ${isActive ? 'bg-slate-800' : 'hover:bg-slate-800/60'}`}
+                className={`w-full flex items-center gap-3 px-4 py-2.5 text-left transition-colors ${isActive ? 'bg-surface' : 'hover:bg-surface/60'}`}
                 onClick={() => handleSelect(r)}
                 onMouseEnter={() => setActiveIdx(i)}
               >
-                <Icon size={15} className="text-slate-500 shrink-0" />
+                <Icon size={15} className="text-ink-faint shrink-0" />
                 <div className="flex-1 min-w-0">
                   <p className="text-sm truncate">{r.title}</p>
-                  <p className="text-xs text-slate-500 truncate">{r.subtitle}</p>
+                  <p className="text-xs text-ink-faint truncate">{r.subtitle}</p>
                 </div>
-                <span className="text-xs text-slate-600 shrink-0 bg-slate-800 px-1.5 py-0.5 rounded">
+                <span className="text-xs text-ink-faint shrink-0 bg-surface px-1.5 py-0.5 rounded">
                   {KIND_LABEL[r.kind]}
                 </span>
               </button>
@@ -126,7 +126,7 @@ export default function SearchModal({
         </div>
 
         {/* 快捷鍵提示 */}
-        <div className="px-4 py-2 border-t border-slate-800 flex items-center gap-4 text-xs text-slate-600">
+        <div className="px-4 py-2 border-t border-edge flex items-center gap-4 text-xs text-ink-faint">
           <span>↑↓ 移動</span>
           <span>Enter 開啟</span>
           <span>Esc 關閉</span>

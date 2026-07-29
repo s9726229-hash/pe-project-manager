@@ -17,9 +17,9 @@ function removeStepAt(steps: TemplateStep[], id: string): TemplateStep[] {
   return steps.filter((s) => s.id !== id);
 }
 
-const PARALLEL_COLORS = ['#475569', '#10b981', '#3b82f6', '#f59e0b', '#a855f7', '#f43f5e'];
+const PARALLEL_COLORS = ['rgb(var(--theme-ink-faint))', '#10b981', '#3b82f6', '#f59e0b', '#a855f7', '#f43f5e'];
 function parallelColor(groupOrder: number): string {
-  return PARALLEL_COLORS[groupOrder % PARALLEL_COLORS.length] ?? '#475569';
+  return PARALLEL_COLORS[groupOrder % PARALLEL_COLORS.length] ?? 'rgb(var(--theme-ink-faint))';
 }
 
 interface Segment {

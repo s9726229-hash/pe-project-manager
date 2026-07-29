@@ -11,7 +11,7 @@ interface CaseDetailProps {
 }
 
 const STATUS_COLOR: Record<string, string> = {
-  待辦: 'text-slate-400',
+  待辦: 'text-ink-muted',
   進行中: 'text-amber-400',
   已完成: 'text-emerald-400'
 };
@@ -53,47 +53,47 @@ export default function CaseDetail({ caseItem, onBack, onUpdate, onDelete }: Cas
 
   return (
     <div>
-      <button onClick={onBack} className="flex items-center gap-1 text-sm text-slate-400 hover:text-slate-200 mb-4">
+      <button onClick={onBack} className="flex items-center gap-1 text-sm text-ink-muted hover:text-ink mb-4">
         <ArrowLeft size={16} /> 返回案件列表
       </button>
 
-      <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-4 mb-6 space-y-3">
+      <div className="bg-panel/60 border border-edge rounded-xl p-4 mb-6 space-y-3">
         <div className="flex items-center justify-between gap-3">
           <input
-            className="flex-1 bg-slate-800 rounded px-2 py-1.5 text-lg font-semibold text-slate-100"
+            className="flex-1 bg-surface rounded px-2 py-1.5 text-lg font-semibold text-ink"
             value={caseItem.name}
             onChange={(e) => field({ name: e.target.value })}
           />
-          <button onClick={handleDeleteCase} className="text-slate-500 hover:text-red-400 p-1 shrink-0" title="刪除案件">
+          <button onClick={handleDeleteCase} className="text-ink-faint hover:text-red-400 p-1 shrink-0" title="刪除案件">
             <Trash2 size={16} />
           </button>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <label className="text-xs text-slate-400 space-y-1 block">
+          <label className="text-xs text-ink-muted space-y-1 block">
             範本類型
-            <div className="w-full bg-slate-800/50 rounded px-2 py-1.5 text-sm text-slate-400">{caseItem.caseTypeLabel}</div>
+            <div className="w-full bg-surface/50 rounded px-2 py-1.5 text-sm text-ink-muted">{caseItem.caseTypeLabel}</div>
           </label>
-          <label className="text-xs text-slate-400 space-y-1 block">
+          <label className="text-xs text-ink-muted space-y-1 block">
             開案日期
             <input
               type="date"
-              className="w-full bg-slate-800 rounded px-2 py-1.5 text-sm"
+              className="w-full bg-surface rounded px-2 py-1.5 text-sm"
               value={caseItem.openDate}
               onChange={(e) => field({ openDate: e.target.value })}
             />
           </label>
-          <label className="text-xs text-slate-400 space-y-1 block">
+          <label className="text-xs text-ink-muted space-y-1 block">
             關聯料號
             <input
-              className="w-full bg-slate-800 rounded px-2 py-1.5 text-sm"
+              className="w-full bg-surface rounded px-2 py-1.5 text-sm"
               value={caseItem.partNumber ?? ''}
               onChange={(e) => field({ partNumber: e.target.value })}
             />
           </label>
-          <label className="text-xs text-slate-400 space-y-1 block">
+          <label className="text-xs text-ink-muted space-y-1 block">
             備註
             <input
-              className="w-full bg-slate-800 rounded px-2 py-1.5 text-sm"
+              className="w-full bg-surface rounded px-2 py-1.5 text-sm"
               value={caseItem.notes ?? ''}
               onChange={(e) => field({ notes: e.target.value })}
             />
@@ -108,14 +108,14 @@ export default function CaseDetail({ caseItem, onBack, onUpdate, onDelete }: Cas
             <div
               key={s.id}
               className={`flex items-center gap-2 flex-wrap py-2 px-3 rounded-lg border ${
-                isCurrent ? 'border-primary-500/60 bg-primary-500/5' : 'border-slate-800 bg-slate-900/60'
+                isCurrent ? 'border-info/60 bg-info/5' : 'border-edge bg-panel/60'
               }`}
             >
-              <label className="text-xs text-slate-500 flex items-center gap-1 shrink-0">
+              <label className="text-xs text-ink-faint flex items-center gap-1 shrink-0">
                 並行群組
                 <input
                   type="number"
-                  className="w-14 bg-slate-800 rounded px-2 py-1 text-xs"
+                  className="w-14 bg-surface rounded px-2 py-1 text-xs"
                   value={s.groupOrder}
                   onChange={(e) => updateStep(s.id, { groupOrder: Number(e.target.value) })}
                 />
@@ -126,7 +126,7 @@ export default function CaseDetail({ caseItem, onBack, onUpdate, onDelete }: Cas
                 onChange={(e) => updateStep(s.id, { name: e.target.value })}
               />
               <select
-                className={`bg-slate-800 rounded px-2 py-1 text-xs shrink-0 ${STATUS_COLOR[s.status]}`}
+                className={`bg-surface rounded px-2 py-1 text-xs shrink-0 ${STATUS_COLOR[s.status]}`}
                 value={s.status}
                 onChange={(e) => updateStep(s.id, { status: e.target.value as CaseStep['status'] })}
               >
@@ -135,20 +135,20 @@ export default function CaseDetail({ caseItem, onBack, onUpdate, onDelete }: Cas
                 <option value="已完成">已完成</option>
               </select>
               <input
-                className="bg-slate-800 rounded px-2 py-1 text-xs w-20 shrink-0"
+                className="bg-surface rounded px-2 py-1 text-xs w-20 shrink-0"
                 placeholder="負責人"
                 value={s.owner ?? ''}
                 onChange={(e) => updateStep(s.id, { owner: e.target.value })}
               />
-              <span className="text-xs text-slate-500 w-24 shrink-0">{s.completedDate ?? ''}</span>
-              <button onClick={() => deleteStep(s.id)} className="text-slate-500 hover:text-red-400 p-1 shrink-0" title="刪除步驟">
+              <span className="text-xs text-ink-faint w-24 shrink-0">{s.completedDate ?? ''}</span>
+              <button onClick={() => deleteStep(s.id)} className="text-ink-faint hover:text-red-400 p-1 shrink-0" title="刪除步驟">
                 <Trash2 size={14} />
               </button>
             </div>
           );
         })}
       </div>
-      <button onClick={addStep} className="text-sm text-primary-400 hover:text-primary-300 flex items-center gap-1">
+      <button onClick={addStep} className="text-sm text-accent hover:text-accent/80 flex items-center gap-1">
         <Plus size={14} /> 新增步驟
       </button>
     </div>

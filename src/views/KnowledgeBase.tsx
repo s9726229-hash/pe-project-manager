@@ -50,7 +50,7 @@ export default function KnowledgeBase({ knowledgeApi }: KnowledgeBaseProps) {
   return (
     <div className="flex flex-col h-full">
       <h1 className="text-2xl font-semibold mb-1">知識庫</h1>
-      <p className="text-slate-400 mb-4 text-sm">全域 SOP／注意事項，跟專案無關，分類可以自由新增。</p>
+      <p className="text-ink-muted mb-4 text-sm">全域 SOP／注意事項，跟專案無關，分類可以自由新增。</p>
 
       {/* 分類（橫向） */}
       <section className="mb-4">
@@ -60,8 +60,8 @@ export default function KnowledgeBase({ knowledgeApi }: KnowledgeBaseProps) {
               key={c.id}
               className={`group flex items-center gap-2 pl-3 pr-2 py-1.5 rounded-full text-sm cursor-pointer border ${
                 activeCategoryId === c.id
-                  ? 'bg-primary-600/20 text-primary-400 border-primary-600/40'
-                  : 'text-slate-300 border-slate-700 hover:bg-slate-800'
+                  ? 'bg-accent/20 text-accent border-accent/40'
+                  : 'text-ink-subtle border-edge hover:bg-surface'
               }`}
               onClick={() => { setSelectedCategoryId(c.id); setSelectedNoteId(null); }}
             >
@@ -73,7 +73,7 @@ export default function KnowledgeBase({ knowledgeApi }: KnowledgeBaseProps) {
                 onChange={(e) => renameCategory(c.id, e.target.value)}
               />
               <button
-                className="opacity-0 group-hover:opacity-100 text-slate-500 hover:text-red-400"
+                className="opacity-0 group-hover:opacity-100 text-ink-faint hover:text-red-400"
                 onClick={(e) => {
                   e.stopPropagation();
                   if (confirm(`刪除分類「${c.name}」？底下的筆記也會一併刪除。`)) deleteCategory(c.id);
@@ -85,13 +85,13 @@ export default function KnowledgeBase({ knowledgeApi }: KnowledgeBaseProps) {
           ))}
           <div className="flex items-center gap-1">
             <input
-              className="w-32 bg-slate-800 rounded-full px-3 py-1.5 text-xs"
+              className="w-32 bg-surface rounded-full px-3 py-1.5 text-xs"
               placeholder="新分類名稱"
               value={newCategoryName}
               onChange={(e) => setNewCategoryName(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleAddCategory()}
             />
-            <button onClick={handleAddCategory} className="text-primary-400 hover:text-primary-300 p-1">
+            <button onClick={handleAddCategory} className="text-accent hover:text-accent/80 p-1">
               <Plus size={16} />
             </button>
           </div>
@@ -101,13 +101,13 @@ export default function KnowledgeBase({ knowledgeApi }: KnowledgeBaseProps) {
       {/* Master-detail layout */}
       <div className="flex gap-4 flex-1" style={{ minHeight: '500px' }}>
         {/* Left: note list */}
-        <div className="w-60 shrink-0 flex flex-col bg-slate-900/60 border border-slate-800 rounded-xl overflow-hidden">
-          <div className="flex items-center justify-between px-3 py-2 border-b border-slate-800">
-            <span className="text-xs font-semibold text-slate-400">筆記</span>
+        <div className="w-60 shrink-0 flex flex-col bg-panel/60 border border-edge rounded-xl overflow-hidden">
+          <div className="flex items-center justify-between px-3 py-2 border-b border-edge">
+            <span className="text-xs font-semibold text-ink-muted">筆記</span>
             <button
               onClick={handleAddNote}
               disabled={!activeCategoryId}
-              className="text-primary-400 hover:text-primary-300 disabled:opacity-40 p-0.5"
+              className="text-accent hover:text-accent/80 disabled:opacity-40 p-0.5"
               title="新增筆記"
             >
               <Plus size={15} />
@@ -115,7 +115,7 @@ export default function KnowledgeBase({ knowledgeApi }: KnowledgeBaseProps) {
           </div>
           <div className="flex-1 overflow-y-auto">
             {notesInCategory.length === 0 && (
-              <p className="text-xs text-slate-600 text-center mt-6 px-3">還沒有筆記，點 + 新增</p>
+              <p className="text-xs text-ink-faint text-center mt-6 px-3">還沒有筆記，點 + 新增</p>
             )}
             {notesInCategory.map((n) => {
               const isActive = (selectedNote?.id === n.id);
@@ -123,17 +123,17 @@ export default function KnowledgeBase({ knowledgeApi }: KnowledgeBaseProps) {
                 <button
                   key={n.id}
                   onClick={() => setSelectedNoteId(n.id)}
-                  className={`w-full text-left px-3 py-3 border-b border-slate-800 hover:bg-slate-800 transition-colors ${isActive ? 'bg-slate-800 border-l-2 border-l-primary-500' : ''}`}
+                  className={`w-full text-left px-3 py-3 border-b border-edge hover:bg-surface transition-colors ${isActive ? 'bg-surface border-l-2 border-l-accent' : ''}`}
                 >
                   <div className="flex items-center gap-1.5">
-                    <span className="text-sm font-medium truncate text-slate-200 flex-1">
+                    <span className="text-sm font-medium truncate text-ink flex-1">
                       {n.title || '（無標題）'}
                     </span>
                     {(!n.title || n.title === '（新筆記）') && !n.content && (
                       <span className="text-[10px] text-amber-500 shrink-0">未填</span>
                     )}
                   </div>
-                  <div className="text-xs text-slate-500 truncate mt-0.5">
+                  <div className="text-xs text-ink-faint truncate mt-0.5">
                     {stripHtml(n.content).slice(0, 60)}
                   </div>
                 </button>
@@ -143,24 +143,24 @@ export default function KnowledgeBase({ knowledgeApi }: KnowledgeBaseProps) {
         </div>
 
         {/* Right: note editor */}
-        <div className="flex-1 flex flex-col bg-slate-900/60 border border-slate-800 rounded-xl overflow-hidden">
+        <div className="flex-1 flex flex-col bg-panel/60 border border-edge rounded-xl overflow-hidden">
           {!selectedNote ? (
-            <div className="flex-1 flex items-center justify-center text-slate-600 text-sm">
+            <div className="flex-1 flex items-center justify-center text-ink-faint text-sm">
               選擇或新增一則筆記
             </div>
           ) : (
             <>
-              <div className="flex items-center gap-2 px-4 py-2.5 border-b border-slate-800">
+              <div className="flex items-center gap-2 px-4 py-2.5 border-b border-edge">
                 <input
                   ref={titleInputRef}
-                  className="flex-1 bg-transparent text-base font-semibold outline-none text-slate-100"
+                  className="flex-1 bg-transparent text-base font-semibold outline-none text-ink"
                   value={selectedNote.title === '（新筆記）' ? '' : (selectedNote.title ?? '')}
                   placeholder="輸入標題..."
                   onChange={(e) => updateNote(selectedNote.id, { title: e.target.value })}
                 />
                 <button
                   onClick={() => handleDeleteNote(selectedNote.id)}
-                  className="text-slate-500 hover:text-red-400 p-1 shrink-0"
+                  className="text-ink-faint hover:text-red-400 p-1 shrink-0"
                   title="刪除筆記"
                 >
                   <Trash2 size={15} />
