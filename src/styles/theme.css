@@ -1,0 +1,61 @@
+:root,
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --theme-canvas: 2 6 23;
+  --theme-sidebar: 15 23 42;
+  --theme-panel: 15 23 42;
+  --theme-surface: 30 41 59;
+  --theme-raised: 51 65 85;
+  --theme-edge: 30 41 59;
+  --theme-ink: 241 245 249;
+  --theme-ink-subtle: 203 213 225;
+  --theme-ink-muted: 148 163 184;
+  --theme-ink-faint: 71 85 105;
+  --theme-accent: 56 189 248;
+  --theme-info: 14 165 233;
+}
+
+:root[data-theme='warm-brown'] {
+  color-scheme: dark;
+  --theme-canvas: 24 18 15;
+  --theme-sidebar: 33 24 20;
+  --theme-panel: 43 32 27;
+  --theme-surface: 53 39 32;
+  --theme-raised: 66 48 39;
+  --theme-edge: 74 56 47;
+  --theme-ink: 242 232 221;
+  --theme-ink-subtle: 221 207 194;
+  --theme-ink-muted: 184 165 151;
+  --theme-ink-faint: 128 110 98;
+  --theme-accent: 215 154 98;
+  --theme-info: 56 189 248;
+}
+
+:root[data-theme] * {
+  transition-duration: 150ms;
+  transition-property: background-color, border-color, color, fill, stroke;
+  transition-timing-function: ease;
+}
+
+.rich-editor {
+  color: rgb(var(--theme-ink-subtle));
+}
+
+.rich-editor:empty::before {
+  color: rgb(var(--theme-ink-faint));
+}
+
+.rich-editor td,
+.rich-editor th {
+  color: rgb(var(--theme-ink-subtle));
+}
+
+.rich-editor th {
+  background: rgb(var(--theme-ink-muted) / 0.08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme] * {
+    transition-duration: 0ms;
+  }
+}

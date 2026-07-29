@@ -56,7 +56,7 @@ export default function App() {
   }, []);
 
   return (
-    <div className="flex min-h-screen bg-slate-950">
+    <div className="flex min-h-screen bg-canvas text-ink">
       <Sidebar currentView={view} onNavigate={setView} onOpenSearch={() => setSearchOpen(true)} />
       <main className="flex-1 p-8">
         {view === 'DASHBOARD' && (

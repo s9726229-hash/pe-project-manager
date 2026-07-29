@@ -1,5 +1,6 @@
 import { BookOpen, CalendarDays, CheckSquare, ClockIcon, FileStack, FolderKanban, LayoutDashboard, Search, Settings as SettingsIcon } from 'lucide-react';
 import type { ViewState } from '../../App';
+import ThemeToggle from './ThemeToggle';
 
 interface NavItem {
   view: ViewState;
@@ -25,17 +26,17 @@ interface SidebarProps {
 
 export default function Sidebar({ currentView, onNavigate, onOpenSearch }: SidebarProps) {
   return (
-    <aside className="w-56 shrink-0 bg-slate-900 border-r border-slate-800 min-h-screen flex flex-col p-4">
+    <aside className="w-56 shrink-0 bg-sidebar border-r border-edge min-h-screen flex flex-col p-4">
       <div className="text-lg font-bold mb-4 px-2">PE Project Manager</div>
 
       {/* 搜尋 */}
       <button
         onClick={onOpenSearch}
-        className="w-full flex items-center gap-2 px-3 py-1.5 mb-4 rounded-lg bg-slate-800 text-slate-400 hover:bg-slate-700 hover:text-slate-200 text-sm transition-colors"
+        className="w-full flex items-center gap-2 px-3 py-1.5 mb-4 rounded-lg bg-surface text-ink-muted hover:bg-raised hover:text-ink text-sm transition-colors"
       >
         <Search size={14} />
         <span className="flex-1 text-left">搜尋...</span>
-        <kbd className="text-xs bg-slate-700 px-1.5 py-0.5 rounded text-slate-500">⌃K</kbd>
+        <kbd className="text-xs bg-raised px-1.5 py-0.5 rounded text-ink-faint">⌃K</kbd>
       </button>
 
       <nav className="space-y-1 flex-1">
@@ -46,7 +47,7 @@ export default function Sidebar({ currentView, onNavigate, onOpenSearch }: Sideb
               key={view}
               onClick={() => onNavigate(view)}
               className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors ${
-                active ? 'bg-primary-600/20 text-primary-400' : 'text-slate-300 hover:bg-slate-800'
+                active ? 'bg-accent/20 text-accent' : 'text-ink-subtle hover:bg-surface'
               }`}
             >
               <Icon size={18} />
@@ -57,16 +58,17 @@ export default function Sidebar({ currentView, onNavigate, onOpenSearch }: Sideb
       </nav>
 
       {/* 版本記錄 — 固定在底部 */}
-      <div className="mt-4 border-t border-slate-800 pt-3">
+      <div className="mt-4 border-t border-edge pt-3">
+        <ThemeToggle />
         <button
           onClick={() => onNavigate('CHANGELOG')}
           className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors ${
-            currentView === 'CHANGELOG' ? 'bg-primary-600/20 text-primary-400' : 'text-slate-500 hover:bg-slate-800 hover:text-slate-300'
+            currentView === 'CHANGELOG' ? 'bg-accent/20 text-accent' : 'text-ink-faint hover:bg-surface hover:text-ink-subtle'
           }`}
         >
           <ClockIcon size={16} />
           <span className="flex-1 text-left">版本記錄</span>
-          <span className="text-xs font-mono text-slate-600">v1.0</span>
+          <span className="text-xs font-mono text-ink-faint">v1.0</span>
         </button>
       </div>
     </aside>
