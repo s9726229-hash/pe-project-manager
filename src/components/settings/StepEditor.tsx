@@ -47,8 +47,18 @@ function moveGroup(steps: TemplateStep[], groupOrder: number, direction: -1 | 1)
   });
 }
 
+function stepDuration(step: TemplateStep): number {
+  const subSteps = step.subSteps ?? [];
+  if (subSteps.length === 0) return step.durationDays ?? 0;
+
+  return buildSegments(subSteps).reduce(
+    (total, segment) => total + groupDuration(segment.items),
+    0
+  );
+}
+
 function groupDuration(items: Segment['items']): number {
-  return Math.max(0, ...items.map(({ step }) => step.durationDays ?? 0));
+  return Math.max(0, ...items.map(({ step }) => stepDuration(step)));
 }
 
 export default function StepEditor({ steps, onChange, depth = 0 }: StepEditorProps) {
@@ -95,6 +105,23 @@ export default function StepEditor({ steps, onChange, depth = 0 }: StepEditorPro
 
   function addParallelStep(s: TemplateStep, siblings: TemplateStep[], onSibChange: (next: TemplateStep[]) => void) {
     onSibChange([...siblings, { id: newId(), name: '新子步驟', groupOrder: s.groupOrder }]);
+  }
+
+  function renderGroupHeader(seg: Segment, segmentIndex: number) {
+    const isParallel = seg.items.length > 1;
+    const color = parallelColor(seg.order);
+
+    return (
+      <div className="flex items-center gap-2 px-4 py-2 bg-surface/40">
+        <div className="flex-1 h-px" style={{ background: color, opacity: 0.3 }} />
+        <span className="text-xs whitespace-nowrap text-ink-subtle">第 {segmentIndex + 1} 組</span>
+        <span className="text-xs whitespace-nowrap" style={{ color, opacity: 0.9 }}>
+          {isParallel ? '並行啟動' : '依序啟動'}
+        </span>
+        <span className="text-xs whitespace-nowrap text-ink-muted">群組工期 {groupDuration(seg.items)} 天</span>
+        <div className="flex-1 h-px" style={{ background: color, opacity: 0.3 }} />
+      </div>
+    );
   }
 
   // ─── Leaf row (inside a group container) ───
@@ -259,17 +286,9 @@ export default function StepEditor({ steps, onChange, depth = 0 }: StepEditorPro
         {!isCollapsed && (
           <div className="bg-panel/60 divide-y divide-edge/60">
             {subSegs.map((seg, segmentIndex) => {
-              const isParallel = seg.items.length > 1;
-              const color = parallelColor(seg.order);
               return (
                 <div key={`pg-${seg.order}`}>
-                  <div className="flex items-center gap-2 px-4 py-2 bg-surface/40">
-                    <div className="flex-1 h-px" style={{ background: color, opacity: 0.3 }} />
-                    <span className="text-xs whitespace-nowrap text-ink-subtle">第 {segmentIndex + 1} 組</span>
-                    <span className="text-xs whitespace-nowrap" style={{ color, opacity: 0.9 }}>{isParallel ? '並行啟動' : '依序啟動'}</span>
-                    <span className="text-xs whitespace-nowrap text-ink-muted">群組工期 {groupDuration(seg.items)} 天</span>
-                    <div className="flex-1 h-px" style={{ background: color, opacity: 0.3 }} />
-                  </div>
+                  {renderGroupHeader(seg, segmentIndex)}
                   {seg.items.map(({ step: sub }) => renderLeaf(sub, subSteps, onSubChange))}
                 </div>
               );
@@ -295,23 +314,10 @@ export default function StepEditor({ steps, onChange, depth = 0 }: StepEditorPro
 
   return (
     <div className="space-y-2">
-      {topSegs.map((seg) => {
-        // Top-level usually each group has unique order; single item = render as group or leaf
-        if (seg.items.length === 1) {
-          const { step: s } = seg.items[0];
-          if (s.subSteps && s.subSteps.length > 0) return renderGroup(s);
-          // Top-level leaf (rare)
-          return renderLeaf(s, steps, onChange);
-        }
-        // Top-level parallel (very rare but supported)
-        const color = parallelColor(seg.order);
+      {topSegs.map((seg, segmentIndex) => {
         return (
-          <div key={`tpg-${seg.order}`} className="relative pl-3">
-            <div className="absolute left-0 top-0 bottom-0 w-0.5 rounded-full" style={{ background: color, opacity: 0.6 }} />
-            <div className="flex items-center gap-2 mb-1.5 text-xs" style={{ color }}>
-              <div className="w-3 h-px" style={{ background: color, opacity: 0.6 }} />
-              ⇉ 並行啟動
-            </div>
+          <div key={`tpg-${seg.order}`} className="space-y-2">
+            {renderGroupHeader(seg, segmentIndex)}
             <div className="space-y-2">
               {seg.items.map(({ step: s }) =>
                 s.subSteps && s.subSteps.length > 0 ? renderGroup(s) : renderLeaf(s, steps, onChange)

@@ -65,7 +65,7 @@ describe('StepEditor', () => {
   it('shows clear group headers and only exposes durations as numeric fields', () => {
     render(<StepEditor steps={steps} onChange={vi.fn()} />);
 
-    expect(screen.getByText('第 1 組')).toBeTruthy();
+    expect(screen.getAllByText('第 1 組')).toHaveLength(2);
     expect(screen.getByText('並行啟動')).toBeTruthy();
     expect(screen.getByText('群組工期 3 天')).toBeTruthy();
     expect(screen.getAllByRole('spinbutton')).toHaveLength(3);
@@ -73,6 +73,17 @@ describe('StepEditor', () => {
     expect(screen.getAllByRole('spinbutton')[0].className).toContain('text-sm');
     expect(screen.getAllByRole('spinbutton')[0].className).toContain('border');
     expect(screen.queryByText(/群組\s*\d/)).toBeNull();
+  });
+
+  it('uses the full group header for top-level parallel steps', () => {
+    render(<StepEditor steps={[
+      { id: 'electrical', name: '電性驗證', groupOrder: 1, durationDays: 3 },
+      { id: 'mechanical', name: '機構驗證', groupOrder: 1, durationDays: 5 },
+    ]} onChange={vi.fn()} />);
+
+    expect(screen.getByText('第 1 組')).toBeTruthy();
+    expect(screen.getByText('並行啟動')).toBeTruthy();
+    expect(screen.getByText('群組工期 5 天')).toBeTruthy();
   });
 
   it('moves a task to its next group and adds a task parallel to its group', async () => {

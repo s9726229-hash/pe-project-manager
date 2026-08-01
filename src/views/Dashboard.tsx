@@ -6,6 +6,7 @@ import type { useTasks } from '../hooks/useTasks';
 import { DEFAULT_PROJECT_ID } from '../hooks/useProjects';
 import type { Project, Task } from '../types';
 import { flattenLeaves } from '../services/milestoneUtils';
+import { getTaskOverdueDays } from '../services/taskUtils';
 import {
   getInProgressTaskLeaves,
   getDashboardTaskLeaves,
@@ -86,9 +87,7 @@ function TaskWorkbenchRow({ task, projects, overdue, today, onComplete }: {
 }) {
   const projectName = getTaskProjectName(task, projects);
   const showProjectName = task.projectId !== DEFAULT_PROJECT_ID && projectName !== '日常雜項';
-  const overdueDays = overdue && task.dueDate
-    ? Math.round((new Date(`${today}T00:00:00`).getTime() - new Date(`${task.dueDate}T00:00:00`).getTime()) / 86_400_000)
-    : 0;
+  const overdueDays = getTaskOverdueDays(task, today);
 
   return (
     <div className="flex items-start gap-3 rounded-lg border border-edge bg-panel/60 p-3">
@@ -99,7 +98,7 @@ function TaskWorkbenchRow({ task, projects, overdue, today, onComplete }: {
         <div className="flex items-start gap-2 text-xs">
           <span className="min-w-0 flex-1 break-words text-sm text-ink">{task.title}</span>
           <span className={overdue ? 'shrink-0 text-danger' : 'shrink-0 text-ink-faint'}>{task.dueDate ?? '未設定期限'}</span>
-          {overdueDays > 0 && <span className="shrink-0 text-danger">逾期 {overdueDays} 天</span>}
+          {overdueDays > 0 && <span className="shrink-0 rounded border border-danger/30 bg-danger/10 px-1.5 py-0.5 font-medium text-danger">延遲 {overdueDays} 天</span>}
           {task.urgent && <span aria-label="緊急" className="flex shrink-0 items-center gap-1 text-danger"><Flame size={12} aria-hidden="true" />緊急</span>}
         </div>
         <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-faint">
@@ -136,9 +135,7 @@ export default function Dashboard({ tasksApi, projectsApi, onOpenProject, onOpen
   const weekEnd = addDays(startOfWeek(today), 6);
   const dashboardTasks = getDashboardTaskLeaves(tasks);
   const overdueTasks = sortTasksByDueDate(getOverdueTaskLeaves(dashboardTasks, today));
-  const inProgressTasks = sortTasksByDueDate(
-    getInProgressTaskLeaves(dashboardTasks).filter((task) => !task.dueDate || task.dueDate >= today)
-  );
+  const inProgressTasks = sortTasksByDueDate(getInProgressTaskLeaves(dashboardTasks));
   const todoTasks = sortTasksByDueDate(getUpcomingTaskLeaves(dashboardTasks, today, weekEnd));
   const laterTasks = sortTasksByDueDate(getPendingTaskLeaves(dashboardTasks).filter((task) => !!task.dueDate && task.dueDate > weekEnd));
   const activeProjects = projects.filter((project) => project.id !== DEFAULT_PROJECT_ID && project.status !== '取消' && project.status !== '已完成');

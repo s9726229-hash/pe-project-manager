@@ -40,4 +40,18 @@ describe('TaskRow notes', () => {
     expect(screen.getAllByLabelText('目前進度／備註')).toHaveLength(2);
     expect(screen.getAllByPlaceholderText('記錄目前情況、阻塞點或下一步…')).toHaveLength(2);
   });
+
+  it('marks an in-progress task that is past its due date', () => {
+    render(
+      <TaskRow
+        task={{ ...child, status: '進行中', dueDate: '2000-01-01' }}
+        onChange={vi.fn()}
+        onPostpone={vi.fn()}
+        onAddSubTask={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(/延遲 \d+ 天/)).toBeTruthy();
+  });
 });

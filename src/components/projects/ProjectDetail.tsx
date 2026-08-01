@@ -1,12 +1,8 @@
 import { useState } from 'react';
 import { ArrowLeft, Trash2 } from 'lucide-react';
-import type { Case, Note, Program, Project, ProjectDocument, Task, Template, TemplateCategory } from '../../types';
+import type { Note, Program, Project, Task } from '../../types';
 import ScheduleTab from './ScheduleTab';
-import CaseList from '../cases/CaseList';
-import CaseDetail from '../cases/CaseDetail';
-import NewCaseModal from '../cases/NewCaseModal';
 import NotesTab from '../notes/NotesTab';
-import DocumentsTab from '../documents/DocumentsTab';
 import ProjectTaskList from './ProjectTaskList';
 
 interface ProjectDetailProps {
@@ -22,28 +18,16 @@ interface ProjectDetailProps {
   onPostponeTask: (id: string, newDate: string) => void;
   onAddSubTask: (parentId: string, title: string, dueDate?: string) => void;
   onDeleteTask: (id: string) => void;
-  cases: Case[];
-  templateCategories: TemplateCategory[];
-  templates: Template[];
-  onAddCase: (input: { projectId: string; name: string; openDate: string; partNumber?: string; notes?: string; template: Template }) => string;
-  onUpdateCase: (id: string, patch: Partial<Case>) => void;
-  onDeleteCase: (id: string) => void;
   notes: Note[];
   onSaveNote: (projectId: string, content: string) => void;
-  documents: ProjectDocument[];
-  onAddDocument: (input: { projectId: string; type: ProjectDocument['type']; title: string; date: string; content?: string }) => void;
-  onUpdateDocument: (id: string, patch: Partial<ProjectDocument>) => void;
-  onDeleteDocument: (id: string) => void;
 }
 
-type Tab = 'SCHEDULE' | 'TASKS' | 'NOTES' | 'CASES' | 'DOCS';
+type Tab = 'SCHEDULE' | 'TASKS' | 'NOTES';
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'SCHEDULE', label: '排程進度' },
   { id: 'TASKS', label: '任務' },
   { id: 'NOTES', label: '備忘事項' },
-  { id: 'CASES', label: '問題/ECN案件' },
-  { id: 'DOCS', label: '文件/會議記錄' }
 ];
 
 const NEW_PROGRAM_VALUE = '__new__';
@@ -61,30 +45,14 @@ export default function ProjectDetail({
   onPostponeTask,
   onAddSubTask,
   onDeleteTask,
-  cases,
-  templateCategories,
-  templates,
-  onAddCase,
-  onUpdateCase,
-  onDeleteCase,
   notes,
-  onSaveNote,
-  documents,
-  onAddDocument,
-  onUpdateDocument,
-  onDeleteDocument
+  onSaveNote
 }: ProjectDetailProps) {
   const [tab, setTab] = useState<Tab>('SCHEDULE');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [creatingProgram, setCreatingProgram] = useState(false);
   const [newProgramName, setNewProgramName] = useState('');
-  const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
-  const [showNewCase, setShowNewCase] = useState(false);
-
-  const projectCases = cases.filter((c) => c.projectId === project.id);
-  const selectedCase = projectCases.find((c) => c.id === selectedCaseId) ?? null;
   const projectNote = notes.find((n) => n.projectId === project.id);
-  const projectDocuments = documents.filter((d) => d.projectId === project.id);
 
   function field(patch: Partial<Project>) {
     onUpdateProject(project.id, patch);
@@ -245,36 +213,6 @@ export default function ProjectDetail({
         />
       )}
       {tab === 'NOTES' && <NotesTab note={projectNote} onSave={(content) => onSaveNote(project.id, content)} />}
-
-      {tab === 'CASES' &&
-        (selectedCase ? (
-          <CaseDetail caseItem={selectedCase} onBack={() => setSelectedCaseId(null)} onUpdate={onUpdateCase} onDelete={onDeleteCase} />
-        ) : (
-          <>
-            <CaseList cases={projectCases} onOpen={setSelectedCaseId} onNewCase={() => setShowNewCase(true)} />
-            {showNewCase && (
-              <NewCaseModal
-                categories={templateCategories}
-                templates={templates}
-                onCancel={() => setShowNewCase(false)}
-                onCreate={(input) => {
-                  const id = onAddCase({ ...input, projectId: project.id });
-                  setShowNewCase(false);
-                  setSelectedCaseId(id);
-                }}
-              />
-            )}
-          </>
-        ))}
-
-      {tab === 'DOCS' && (
-        <DocumentsTab
-          documents={projectDocuments}
-          onAdd={(input) => onAddDocument({ ...input, projectId: project.id })}
-          onUpdate={onUpdateDocument}
-          onDelete={onDeleteDocument}
-        />
-      )}
     </div>
   );
 }

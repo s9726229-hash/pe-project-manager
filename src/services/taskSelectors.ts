@@ -3,24 +3,47 @@ import { flattenTaskLeaves, getEffectiveDueDate, getEffectiveStatus } from './ta
 
 export type TaskPageTab = '全部' | '進行中' | '延遲' | '本週／之後' | '已完成';
 
-export function getTasksForTab(tasks: Task[], tab: TaskPageTab, today: string): Task[] {
-  return tasks.filter((task) => {
-    const status = getEffectiveStatus(task);
-    const dueDate = getEffectiveDueDate(task);
+function matchesTaskPageTab(task: Task, tab: Exclude<TaskPageTab, '全部'>, today: string): boolean {
+  const status = getEffectiveStatus(task);
+  const dueDate = getEffectiveDueDate(task);
 
-    switch (tab) {
-      case '進行中':
-        return status === '進行中';
-      case '延遲':
-        return status !== '已完成' && !!dueDate && dueDate < today;
-      case '本週／之後':
-        return status !== '已完成' && !!dueDate && dueDate >= today;
-      case '已完成':
-        return status === '已完成';
-      case '全部':
-        return true;
+  switch (tab) {
+    case '進行中':
+      return status === '進行中';
+    case '延遲':
+      return status !== '已完成' && !!dueDate && dueDate < today;
+    case '本週／之後':
+      return status !== '已完成' && !!dueDate && dueDate >= today;
+    case '已完成':
+      return status === '已完成';
+  }
+}
+
+export function getTasksForTab(tasks: Task[], tab: TaskPageTab, today: string): Task[] {
+  if (tab === '全部') return tasks;
+
+  return tasks.flatMap((task) => {
+    if (task.subTasks?.length) {
+      const subTasks = task.subTasks.filter((subTask) => matchesTaskPageTab(subTask, tab, today));
+      return subTasks.length > 0 ? [{ ...task, subTasks }] : [];
     }
+
+    return matchesTaskPageTab(task, tab, today) ? [task] : [];
   });
+}
+
+export function countTaskLeaves(tasks: Task[]): number {
+  return flattenTaskLeaves(tasks).length;
+}
+
+export function mergeFilteredTaskUpdate(source: Task, filteredUpdate: Task): Task {
+  if (!source.subTasks?.length || !filteredUpdate.subTasks) return filteredUpdate;
+
+  const visibleUpdates = new Map(filteredUpdate.subTasks.map((task) => [task.id, task]));
+  return {
+    ...filteredUpdate,
+    subTasks: source.subTasks.map((task) => visibleUpdates.get(task.id) ?? task),
+  };
 }
 
 export function limitTaskPreview(tasks: Task[], limit = 5): Task[] {

@@ -19,6 +19,16 @@ export function getEffectiveDueDate(t: Task): string | undefined {
   return dates.length ? dates.reduce((a, b) => (a < b ? a : b)) : undefined;
 }
 
+export function getTaskOverdueDays(t: Task, today: string): number {
+  const dueDate = getEffectiveDueDate(t);
+  if (!dueDate || getEffectiveStatus(t) === '已完成' || dueDate >= today) return 0;
+
+  const millisecondsPerDay = 86_400_000;
+  return Math.round(
+    (new Date(`${today}T00:00:00`).getTime() - new Date(`${dueDate}T00:00:00`).getTime()) / millisecondsPerDay
+  );
+}
+
 export function getEffectiveStatus(t: Task): Task['status'] {
   if (!isParentTask(t)) return t.status ?? '待辦';
   if (isTaskDone(t)) return '已完成';

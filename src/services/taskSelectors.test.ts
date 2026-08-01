@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { Project, Task } from '../types';
 import {
+  countTaskLeaves,
   getTasksForTab,
   getInProgressTaskLeaves,
+  mergeFilteredTaskUpdate,
   getPendingTaskLeaves,
   getTaskProjectName,
   getOverdueTaskLeaves,
@@ -53,6 +55,70 @@ describe('taskSelectors', () => {
     expect(getTasksForTab(tasks, '本週／之後', today)).toEqual([upcoming]);
     expect(getTasksForTab(tasks, '已完成', today)).toEqual([completedParent]);
     expect(getTasksForTab(tasks, '全部', today)).toEqual(tasks);
+  });
+
+  it('keeps only child tasks that match a non-all task-page tab', () => {
+    const today = '2026-07-20';
+    const completed = task({ id: 'completed', status: '已完成', dueDate: '2026-07-18' });
+    const inProgress = task({ id: 'in-progress', status: '進行中', dueDate: '2026-07-22' });
+    const overdue = task({ id: 'overdue-child', status: '待辦', dueDate: '2026-07-19' });
+    const upcoming = task({ id: 'upcoming-child', status: '待辦', dueDate: '2026-07-21' });
+    const parent = task({
+      id: 'parent',
+      subTasks: [completed, inProgress, overdue, upcoming],
+    });
+
+    expect(getTasksForTab([parent], '進行中', today)[0].subTasks?.map(({ id }) => id))
+      .toEqual(['in-progress']);
+    expect(getTasksForTab([parent], '延遲', today)[0].subTasks?.map(({ id }) => id))
+      .toEqual(['overdue-child']);
+    expect(getTasksForTab([parent], '本週／之後', today)[0].subTasks?.map(({ id }) => id))
+      .toEqual(['in-progress', 'upcoming-child']);
+    expect(getTasksForTab([parent], '已完成', today)[0].subTasks?.map(({ id }) => id))
+      .toEqual(['completed']);
+    expect(parent.subTasks?.map(({ id }) => id))
+      .toEqual(['completed', 'in-progress', 'overdue-child', 'upcoming-child']);
+  });
+
+  it('does not let an old completed child make future open work appear overdue', () => {
+    const parent = task({
+      id: 'parent',
+      subTasks: [
+        task({ id: 'completed-old', status: '已完成', dueDate: '2026-07-18' }),
+        task({ id: 'future-open', status: '待辦', dueDate: '2026-07-22' }),
+      ],
+    });
+
+    expect(getTasksForTab([parent], '延遲', '2026-07-20')).toEqual([]);
+    expect(getTasksForTab([parent], '本週／之後', '2026-07-20')[0].subTasks?.map(({ id }) => id))
+      .toEqual(['future-open']);
+  });
+
+  it('counts visible leaf tasks instead of parent containers', () => {
+    const tasks = [
+      task({
+        id: 'parent',
+        subTasks: [task({ id: 'child-1' }), task({ id: 'child-2' })],
+      }),
+      task({ id: 'standalone' }),
+    ];
+
+    expect(countTaskLeaves(tasks)).toBe(3);
+  });
+
+  it('merges edits from a filtered parent without deleting hidden child tasks', () => {
+    const hiddenCompleted = task({ id: 'hidden-completed', status: '已完成' });
+    const visibleOriginal = task({ id: 'visible', title: 'Before', status: '進行中' });
+    const source = task({ id: 'parent', subTasks: [hiddenCompleted, visibleOriginal] });
+    const filteredUpdate = task({
+      id: 'parent',
+      subTasks: [{ ...visibleOriginal, title: 'After' }],
+    });
+
+    expect(mergeFilteredTaskUpdate(source, filteredUpdate).subTasks).toEqual([
+      hiddenCompleted,
+      { ...visibleOriginal, title: 'After' },
+    ]);
   });
 
   it('limits dashboard category previews without changing the source list', () => {

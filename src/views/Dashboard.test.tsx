@@ -126,7 +126,7 @@ describe('Dashboard workbench', () => {
     expect(screen.getByText('Later task')).toBeTruthy();
   });
 
-  it('puts overdue in-progress work only in the overdue tab', () => {
+  it('keeps overdue in-progress work visible in both priority tabs with a delay marker', () => {
     vi.setSystemTime(new Date('2026-07-20T12:00:00Z'));
 
     render(
@@ -148,9 +148,11 @@ describe('Dashboard workbench', () => {
     );
 
     expect(screen.getByText('Overdue in-progress task')).toBeTruthy();
+    expect(screen.getByText('延遲 1 天')).toBeTruthy();
     fireEvent.click(screen.getByRole('tab', { name: /進行中/ }));
     expect(screen.getByText('Current in-progress task')).toBeTruthy();
-    expect(screen.queryByText('Overdue in-progress task')).toBeNull();
+    expect(screen.getByText('Overdue in-progress task')).toBeTruthy();
+    expect(screen.getByText('延遲 1 天')).toBeTruthy();
   });
 
   it('shows parent context, compact due metadata, and overdue-day detail for every overdue leaf', () => {
@@ -186,9 +188,9 @@ describe('Dashboard workbench', () => {
     expect(screen.getByText('Parent task－Child task')).toBeTruthy();
     expect(screen.getByText('Parent task－Second child')).toBeTruthy();
     expect(screen.getByText('Standalone task')).toBeTruthy();
-    expect(screen.getByText('逾期 2 天')).toBeTruthy();
-    expect(screen.getByText('逾期 1 天')).toBeTruthy();
-    expect(screen.getByText('逾期 3 天')).toBeTruthy();
+    expect(screen.getByText('延遲 2 天')).toBeTruthy();
+    expect(screen.getByText('延遲 1 天')).toBeTruthy();
+    expect(screen.getByText('延遲 3 天')).toBeTruthy();
     expect(screen.getAllByLabelText('緊急')).toHaveLength(2);
   });
 });

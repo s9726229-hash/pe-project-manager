@@ -3,7 +3,12 @@ import type { useTasks } from '../hooks/useTasks';
 import type { useProjects } from '../hooks/useProjects';
 import type { Task } from '../types';
 import { getEffectiveDueDate } from '../services/taskUtils';
-import { getTasksForTab, type TaskPageTab } from '../services/taskSelectors';
+import {
+  countTaskLeaves,
+  getTasksForTab,
+  mergeFilteredTaskUpdate,
+  type TaskPageTab,
+} from '../services/taskSelectors';
 import TaskRow from '../components/tasks/TaskRow';
 import NewTaskForm from '../components/tasks/NewTaskForm';
 
@@ -85,7 +90,9 @@ export default function Tasks({ tasksApi, projectsApi }: TasksProps) {
                 : 'text-ink-muted hover:bg-surface hover:text-ink'} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas`}
             >
               {tab}
-              <span className="ml-1.5 text-xs text-ink-faint">{getTasksForTab(tasks, tab, today).length}</span>
+              <span className="ml-1.5 text-xs text-ink-faint">
+                {countTaskLeaves(getTasksForTab(tasks, tab, today))}
+              </span>
             </button>
           );
         })}
@@ -98,7 +105,7 @@ export default function Tasks({ tasksApi, projectsApi }: TasksProps) {
           <section key={bucket}>
             <div className="mb-3 flex items-center gap-3">
               <span className={`text-xs font-semibold ${BUCKET_META[bucket].color}`}>{BUCKET_META[bucket].label}</span>
-              <span className="text-xs text-ink-faint">{buckets[bucket].length} 項</span>
+              <span className="text-xs text-ink-faint">{countTaskLeaves(buckets[bucket])} 項</span>
               <div className="h-px flex-1 bg-surface" />
             </div>
             <div className="space-y-2">
@@ -106,7 +113,10 @@ export default function Tasks({ tasksApi, projectsApi }: TasksProps) {
                 <TaskRow
                   key={task.id}
                   task={task}
-                  onChange={(updated) => updateTask(updated.id, updated)}
+                  onChange={(updated) => {
+                    const source = tasks.find((task) => task.id === updated.id);
+                    updateTask(updated.id, source ? mergeFilteredTaskUpdate(source, updated) : updated);
+                  }}
                   onPostpone={postponeTask}
                   onAddSubTask={addSubTask}
                   onDelete={deleteTask}

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronRight, Flame, MessageSquare, Plus, Trash2 } from 'lucide-react';
 import type { Task } from '../../types';
-import { getEffectiveDueDate, getEffectiveStatus, isParentTask, isTaskUrgent } from '../../services/taskUtils';
+import { getEffectiveDueDate, getEffectiveStatus, getTaskOverdueDays, isParentTask, isTaskUrgent } from '../../services/taskUtils';
 
 interface TaskRowProps {
   task: Task;
@@ -30,6 +30,7 @@ export default function TaskRow({ task, onChange, onPostpone, onAddSubTask, onDe
   const effectiveDueDate = getEffectiveDueDate(task);
   const urgent = isTaskUrgent(task);
   const done = effectiveStatus === '已完成';
+  const overdueDays = getTaskOverdueDays(task, new Date().toISOString().slice(0, 10));
 
   function updateField(patch: Partial<Task>) { onChange({ ...task, ...patch }); }
 
@@ -58,6 +59,11 @@ export default function TaskRow({ task, onChange, onPostpone, onAddSubTask, onDe
           <span className={`text-xs px-2 py-0.5 rounded-full border shrink-0 font-medium ${STATUS_COLOR[effectiveStatus ?? '待辦']}`}>
             {effectiveStatus ?? '待辦'}
           </span>
+          {overdueDays > 0 && (
+            <span className="shrink-0 rounded border border-danger/30 bg-danger/10 px-2 py-0.5 text-xs font-medium text-danger">
+              延遲 {overdueDays} 天
+            </span>
+          )}
           <input
             className={`flex-1 min-w-0 font-semibold bg-transparent outline-none text-ink text-sm cursor-text ${done ? 'line-through text-ink-faint' : ''}`}
             value={task.title}
@@ -176,6 +182,11 @@ export default function TaskRow({ task, onChange, onPostpone, onAddSubTask, onDe
             value={task.dueDate ?? ''}
             onChange={(e) => onPostpone(task.id, e.target.value)}
           />
+          {overdueDays > 0 && (
+            <span className="shrink-0 rounded border border-danger/30 bg-danger/10 px-2 py-0.5 text-xs font-medium text-danger">
+              延遲 {overdueDays} 天
+            </span>
+          )}
           <button
             onClick={() => updateField({ urgent: !task.urgent })}
             className={`px-2 py-0.5 rounded border text-xs ${urgent ? 'bg-danger/10 text-danger border-danger/30' : 'bg-surface text-ink-faint border-edge'}`}

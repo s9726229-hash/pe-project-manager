@@ -37,9 +37,9 @@ export default function Projects({
   const { tasks, updateTask, postponeTask, addSubTask, deleteTask } = tasksApi;
   const { categories, templates } = templatesApi;
   const { programs, addProgram } = programsApi;
-  const { cases, addCase, updateCase, deleteCase, deleteCasesByProject } = casesApi;
+  const { deleteCasesByProject } = casesApi;
   const { notes, saveNote, deleteNotesByProject } = notesApi;
-  const { documents, addDocument, updateDocument, deleteDocument, deleteDocumentsByProject } = documentsApi;
+  const { deleteDocumentsByProject } = documentsApi;
 
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [showNewProject, setShowNewProject] = useState(false);
@@ -94,18 +94,8 @@ export default function Projects({
         onPostponeTask={postponeTask}
         onAddSubTask={addSubTask}
         onDeleteTask={deleteTask}
-        cases={cases}
-        templateCategories={categories}
-        templates={templates}
-        onAddCase={addCase}
-        onUpdateCase={updateCase}
-        onDeleteCase={deleteCase}
         notes={notes}
         onSaveNote={saveNote}
-        documents={documents}
-        onAddDocument={addDocument}
-        onUpdateDocument={updateDocument}
-        onDeleteDocument={deleteDocument}
       />
     );
   }
