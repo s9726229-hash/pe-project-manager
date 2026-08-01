@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronDown, ChevronRight, Flame, MessageSquare, Plus, Trash2 } from 'lucide-react';
+import { CalendarDays, ChevronDown, ChevronRight, Flame, Plus, Trash2 } from 'lucide-react';
 import type { Task } from '../../types';
 import { getEffectiveDueDate, getEffectiveStatus, getTaskOverdueDays, isParentTask, isTaskUrgent } from '../../services/taskUtils';
 
@@ -18,11 +18,15 @@ const STATUS_COLOR: Record<string, string> = {
   已完成: 'text-success bg-success/10 border-success/30'
 };
 
+const STATE_BUTTON_BASE = 'h-7 w-full rounded-md border px-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent';
+const TOOL_BUTTON_BASE = 'flex h-7 w-7 items-center justify-center rounded-md border border-edge/70 bg-transparent text-ink-faint transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent';
+
 export default function TaskRow({ task, onChange, onPostpone, onAddSubTask, onDelete, depth = 0 }: TaskRowProps) {
   const [addingSub, setAddingSub] = useState(false);
   const [newSubTitle, setNewSubTitle] = useState('');
   const [newSubDate, setNewSubDate] = useState('');
   const [notesOpen, setNotesOpen] = useState(false);
+  const [blockerOpen, setBlockerOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
 
   const isParent = isParentTask(task);
@@ -48,41 +52,84 @@ export default function TaskRow({ task, onChange, onPostpone, onAddSubTask, onDe
       <div className="rounded-lg overflow-hidden border border-edge/60">
         {/* Header */}
         <div
-          className="flex items-center gap-2 px-3 py-2.5 bg-surface group/hdr cursor-pointer select-none"
+          className="flex min-w-[46rem] items-center gap-2 px-3 py-2.5 bg-surface group/hdr cursor-pointer select-none"
           onClick={() => setCollapsed((v) => !v)}
         >
           <button className="text-ink-muted hover:text-ink shrink-0"
             onClick={(e) => { e.stopPropagation(); setCollapsed((v) => !v); }}>
             {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
           </button>
-          {urgent && <Flame size={14} className="text-danger shrink-0" />}
-          <span className={`text-xs px-2 py-0.5 rounded-full border shrink-0 font-medium ${STATUS_COLOR[effectiveStatus ?? '待辦']}`}>
-            {effectiveStatus ?? '待辦'}
-          </span>
-          {overdueDays > 0 && (
-            <span className="shrink-0 rounded border border-danger/30 bg-danger/10 px-2 py-0.5 text-xs font-medium text-danger">
-              延遲 {overdueDays} 天
+          <div className="flex w-20 shrink-0 items-center gap-1">
+            {urgent && <Flame size={14} className="text-danger shrink-0" />}
+            <span className={`text-xs px-2 py-0.5 rounded-full border shrink-0 font-medium ${STATUS_COLOR[effectiveStatus ?? '待辦']}`}>
+              {effectiveStatus ?? '待辦'}
             </span>
-          )}
+          </div>
           <input
             className={`flex-1 min-w-0 font-semibold bg-transparent outline-none text-ink text-sm cursor-text ${done ? 'line-through text-ink-faint' : ''}`}
             value={task.title}
             onClick={(e) => e.stopPropagation()}
             onChange={(e) => updateField({ title: e.target.value })}
           />
-          <div className="flex items-center gap-2 shrink-0 text-xs text-ink-faint"
-            onClick={(e) => e.stopPropagation()}>
+          <div
+            data-testid="task-due-slot"
+            aria-label="推算到期日"
+            className="flex h-7 w-32 shrink-0 items-center gap-1.5 rounded border border-edge/70 bg-panel/50 px-2 text-xs text-ink-muted"
+          >
             <span>{effectiveDueDate ?? '—'}</span>
+            <CalendarDays size={13} className="ml-auto shrink-0 text-ink-faint" />
+          </div>
+          <div className="w-20 shrink-0">
+            {overdueDays > 0 && (
+              <span className="inline-flex rounded border border-danger/30 bg-danger/10 px-2 py-0.5 text-xs font-medium text-danger">
+                延遲 {overdueDays} 天
+              </span>
+            )}
+          </div>
+          <div data-testid="task-action-slot" className="grid w-56 shrink-0 grid-cols-[repeat(3,minmax(0,3rem))_1fr_1.75rem] items-center gap-1"
+            onClick={(e) => e.stopPropagation()}>
+            <span aria-hidden="true" />
             <button onClick={() => setNotesOpen((v) => !v)}
               title="目前進度／備註"
-              className={`p-1 ${notesOpen || task.notes ? 'text-accent' : 'text-ink-faint hover:text-ink-muted'}`}>
-              <MessageSquare size={13} />
+              className={`${STATE_BUTTON_BASE} ${notesOpen || task.notes || task.followUpDate ? 'border-accent/40 bg-accent/10 text-accent' : 'border-edge/70 bg-transparent text-ink-faint hover:border-accent/40 hover:text-ink-muted'}`}>
+              備註
             </button>
-            <button onClick={() => onDelete(task.id)} className="text-ink-faint hover:text-danger opacity-0 group-hover/hdr:opacity-100 transition-opacity p-0.5">
+            <button
+              type="button"
+              onClick={() => setBlockerOpen((v) => !v)}
+              className={`${STATE_BUTTON_BASE} ${task.blocker ? 'border-warning/40 bg-warning/15 text-warning' : 'border-edge/70 bg-transparent text-ink-faint hover:border-warning/40 hover:text-warning'}`}
+            >
+              受阻
+            </button>
+            <button
+              type="button"
+              title="新增子任務"
+              onClick={() => setAddingSub(true)}
+              className={`${TOOL_BUTTON_BASE} justify-self-end hover:border-accent/40 hover:text-accent`}
+            >
+              <Plus size={13} />
+            </button>
+            <button type="button" title="刪除任務" onClick={() => onDelete(task.id)} className={`${TOOL_BUTTON_BASE} hover:border-danger/40 hover:text-danger`}>
               <Trash2 size={14} />
             </button>
           </div>
         </div>
+
+        {blockerOpen && (
+          <div className="bg-warning/5 px-3 pt-2">
+            <label className="flex items-center gap-1.5 pb-2 text-xs text-ink-faint">
+              阻塞／等待原因
+              <input
+                autoFocus
+                aria-label="阻塞／等待原因"
+                className="min-w-0 flex-1 rounded border border-warning/30 bg-surface px-2 py-1 text-xs text-ink outline-none"
+                placeholder="例如：等樣品到貨"
+                value={task.blocker ?? ''}
+                onChange={(e) => updateField({ blocker: e.target.value })}
+              />
+            </label>
+          </div>
+        )}
 
         {/* Notes */}
         {notesOpen && (
@@ -92,10 +139,22 @@ export default function TaskRow({ task, onChange, onPostpone, onAddSubTask, onDe
               className="w-full bg-surface border border-edge rounded px-3 py-2 text-xs text-ink-subtle outline-none resize-none"
               rows={2}
               aria-label="目前進度／備註"
-              placeholder="記錄目前情況、阻塞點或下一步…"
+              placeholder="記錄目前情況、阻塞點或補充說明…"
               value={task.notes ?? ''}
               onChange={(e) => updateField({ notes: e.target.value })}
             />
+            <div className="mt-2 flex flex-wrap items-center gap-2 pb-2">
+              <label className="flex items-center gap-1.5 text-xs text-ink-faint">
+                下次追蹤
+                <input
+                  aria-label="下次追蹤日"
+                  type="date"
+                  className="w-36 rounded border border-edge bg-surface px-2 py-1 text-xs text-ink outline-none"
+                  value={task.followUpDate ?? ''}
+                  onChange={(e) => updateField({ followUpDate: e.target.value })}
+                />
+              </label>
+            </div>
           </div>
         )}
 
@@ -152,7 +211,7 @@ export default function TaskRow({ task, onChange, onPostpone, onAddSubTask, onDe
   const isStandalone = depth === 0;
   return (
     <div className={isStandalone ? 'rounded-lg border border-edge bg-panel/60' : ''}>
-      <div className={`flex items-center gap-2 py-2.5 px-3 group/row ${isStandalone ? '' : 'hover:bg-surface/30 transition-colors'}`}>
+      <div className={`flex min-w-[46rem] items-center gap-2 py-2.5 px-3 group/row ${isStandalone ? '' : 'hover:bg-surface/30 transition-colors'}`}>
         <div className="w-4 shrink-0 flex justify-center">
           {urgent && <Flame size={13} className="text-danger" />}
         </div>
@@ -175,46 +234,75 @@ export default function TaskRow({ task, onChange, onPostpone, onAddSubTask, onDe
           onChange={(e) => updateField({ title: e.target.value })}
         />
 
-        <div className="flex items-center gap-2 shrink-0 text-xs text-ink-faint">
+        <div data-testid="task-due-slot" className="w-32 shrink-0">
           <input
             type="date"
-            className="bg-surface rounded px-1.5 py-0.5 text-xs outline-none"
+            className="w-full bg-surface rounded px-1.5 py-0.5 text-xs outline-none"
             value={task.dueDate ?? ''}
             onChange={(e) => onPostpone(task.id, e.target.value)}
           />
+        </div>
+        <div className="w-20 shrink-0">
           {overdueDays > 0 && (
-            <span className="shrink-0 rounded border border-danger/30 bg-danger/10 px-2 py-0.5 text-xs font-medium text-danger">
+            <span className="inline-flex rounded border border-danger/30 bg-danger/10 px-2 py-0.5 text-xs font-medium text-danger">
               延遲 {overdueDays} 天
             </span>
           )}
+        </div>
+        <div data-testid="task-action-slot" className="grid w-56 shrink-0 grid-cols-[repeat(3,minmax(0,3rem))_1fr_1.75rem] items-center gap-1">
           <button
             onClick={() => updateField({ urgent: !task.urgent })}
-            className={`px-2 py-0.5 rounded border text-xs ${urgent ? 'bg-danger/10 text-danger border-danger/30' : 'bg-surface text-ink-faint border-edge'}`}
+            className={`${STATE_BUTTON_BASE} ${urgent ? 'border-danger/30 bg-danger/10 text-danger' : 'border-edge/70 bg-transparent text-ink-faint hover:border-danger/40 hover:text-danger'}`}
           >
             急件
           </button>
           <button
             onClick={() => setNotesOpen((v) => !v)}
             title="目前進度／備註"
-            className={`p-1 ${notesOpen || task.notes ? 'text-accent' : 'text-ink-faint hover:text-ink-muted'}`}
+            className={`${STATE_BUTTON_BASE} ${notesOpen || task.notes || task.followUpDate ? 'border-accent/40 bg-accent/10 text-accent' : 'border-edge/70 bg-transparent text-ink-faint hover:border-accent/40 hover:text-ink-muted'}`}
           >
-            <MessageSquare size={13} />
+            備註
           </button>
-          {isStandalone && (
+          <button
+            type="button"
+            onClick={() => setBlockerOpen((v) => !v)}
+            className={`${STATE_BUTTON_BASE} ${task.blocker ? 'border-warning/40 bg-warning/15 text-warning' : 'border-edge/70 bg-transparent text-ink-faint hover:border-warning/40 hover:text-warning'}`}
+          >
+            受阻
+          </button>
+          {isStandalone ? (
             <button
               onClick={() => setAddingSub(true)}
-              className="opacity-0 group-hover/row:opacity-100 transition-opacity text-ink-faint hover:text-accent/80 p-0.5"
+              className={`${TOOL_BUTTON_BASE} hover:border-accent/40 hover:text-accent`}
               title="新增子任務"
             >
               <Plus size={13} />
             </button>
+          ) : (
+            <span aria-hidden="true" />
           )}
-          <button onClick={() => onDelete(task.id)}
-            className="opacity-0 group-hover/row:opacity-100 transition-opacity text-ink-faint hover:text-danger p-0.5">
+          <button type="button" title="刪除任務" onClick={() => onDelete(task.id)}
+            className={`${TOOL_BUTTON_BASE} hover:border-danger/40 hover:text-danger`}>
             <Trash2 size={14} />
           </button>
         </div>
       </div>
+
+      {blockerOpen && (
+        <div className="border-t border-warning/20 bg-warning/5 px-3 py-2">
+          <label className="flex items-center gap-1.5 text-xs text-ink-faint">
+            阻塞／等待原因
+            <input
+              autoFocus
+              aria-label="阻塞／等待原因"
+              className="min-w-0 flex-1 rounded border border-warning/30 bg-surface px-2 py-1 text-xs text-ink outline-none"
+              placeholder="例如：等樣品到貨"
+              value={task.blocker ?? ''}
+              onChange={(e) => updateField({ blocker: e.target.value })}
+            />
+          </label>
+        </div>
+      )}
 
       {notesOpen && (
         <div className="px-3 pb-2">
@@ -223,10 +311,22 @@ export default function TaskRow({ task, onChange, onPostpone, onAddSubTask, onDe
             className="w-full bg-surface/60 border border-edge rounded px-3 py-2 text-xs text-ink-subtle outline-none resize-none"
             rows={2}
             aria-label="目前進度／備註"
-            placeholder="記錄目前情況、阻塞點或下一步…"
+            placeholder="記錄目前情況、阻塞點或補充說明…"
             value={task.notes ?? ''}
             onChange={(e) => updateField({ notes: e.target.value })}
           />
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-1.5 text-xs text-ink-faint">
+              下次追蹤
+              <input
+                aria-label="下次追蹤日"
+                type="date"
+                className="w-36 rounded border border-edge bg-surface px-2 py-1 text-xs text-ink outline-none"
+                value={task.followUpDate ?? ''}
+                onChange={(e) => updateField({ followUpDate: e.target.value })}
+              />
+            </label>
+          </div>
         </div>
       )}
 

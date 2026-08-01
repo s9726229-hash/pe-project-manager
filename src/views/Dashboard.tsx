@@ -88,6 +88,8 @@ function TaskWorkbenchRow({ task, projects, overdue, today, onComplete }: {
   const projectName = getTaskProjectName(task, projects);
   const showProjectName = task.projectId !== DEFAULT_PROJECT_ID && projectName !== '日常雜項';
   const overdueDays = getTaskOverdueDays(task, today);
+  const showFollowUp = showProjectName && overdueDays > 0 && !!task.followUpDate;
+  const showBlocker = showProjectName && !!task.blocker;
 
   return (
     <div className="flex items-start gap-3 rounded-lg border border-edge bg-panel/60 p-3">
@@ -103,6 +105,8 @@ function TaskWorkbenchRow({ task, projects, overdue, today, onComplete }: {
         </div>
         <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-faint">
           {showProjectName && <span>{projectName}</span>}
+          {showFollowUp && task.followUpDate && <span className="shrink-0">追蹤 {task.followUpDate}</span>}
+          {showBlocker && <span className="min-w-0 truncate font-medium text-warning">受阻：{task.blocker}</span>}
         </div>
       </div>
     </div>

@@ -54,18 +54,20 @@ export function getInProgressTaskLeaves(tasks: Task[]): Task[] {
   return flattenTaskLeaves(tasks).filter((task) => getEffectiveStatus(task) === '進行中');
 }
 
-export function getDashboardTaskLeaves(tasks: Task[], parent?: Task, parentUrgent = false): Task[] {
+export function getDashboardTaskLeaves(tasks: Task[], parent?: Task, parentUrgent = false, parentBlocker?: string): Task[] {
   return tasks.flatMap((task) => {
     const urgent = parentUrgent || !!task.urgent;
+    const blocker = task.blocker ?? parentBlocker;
 
     if (task.subTasks?.length) {
-      return getDashboardTaskLeaves(task.subTasks, task, urgent);
+      return getDashboardTaskLeaves(task.subTasks, task, urgent, blocker);
     }
 
     return [{
       ...task,
       title: parent ? `${parent.title}－${task.title}` : task.title,
       urgent,
+      blocker,
     }];
   });
 }

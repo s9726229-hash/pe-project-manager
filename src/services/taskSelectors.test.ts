@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Project, Task } from '../types';
 import {
   countTaskLeaves,
+  getDashboardTaskLeaves,
   getTasksForTab,
   getInProgressTaskLeaves,
   mergeFilteredTaskUpdate,
@@ -137,6 +138,22 @@ describe('taskSelectors', () => {
     ];
 
     expect(getInProgressTaskLeaves(tasks)).toEqual([childInProgress]);
+  });
+
+  it('inherits a parent blocker for dashboard leaves while keeping a child override', () => {
+    const tasks = [task({
+      id: 'parent',
+      blocker: '等樣品到貨',
+      subTasks: [
+        task({ id: 'inherits-parent' }),
+        task({ id: 'child-override', blocker: '等 RD 回覆' }),
+      ],
+    })];
+
+    expect(getDashboardTaskLeaves(tasks).map(({ id, blocker }) => ({ id, blocker }))).toEqual([
+      { id: 'inherits-parent', blocker: '等樣品到貨' },
+      { id: 'child-override', blocker: '等 RD 回覆' },
+    ]);
   });
 
   it('keeps waiting and todo leaves pending while excluding in-progress and completed leaves', () => {

@@ -193,4 +193,74 @@ describe('Dashboard workbench', () => {
     expect(screen.getByText('延遲 3 天')).toBeTruthy();
     expect(screen.getAllByLabelText('緊急')).toHaveLength(2);
   });
+
+  it('shows a delayed project follow-up date but hides daily-misc details', () => {
+    vi.setSystemTime(new Date('2026-07-20T12:00:00Z'));
+
+    render(
+      <Dashboard
+        tasksApi={{
+          tasks: [
+            task({
+              id: 'project-delayed',
+              title: 'Project delayed task',
+              dueDate: '2026-07-19',
+              followUpDate: '2026-07-22',
+            }),
+            task({
+              id: 'misc-delayed',
+              title: 'Misc delayed task',
+              projectId: 'default-misc-project',
+              dueDate: '2026-07-19',
+              followUpDate: '2026-07-22',
+            }),
+          ],
+          setStatus: vi.fn(),
+          addTask: vi.fn(),
+        } as never}
+        projectsApi={{ projects: [project, { ...project, id: 'default-misc-project', name: '日常雜項' }] } as never}
+        casesApi={{}}
+        programsApi={{ programs: [] } as never}
+        onOpenProject={vi.fn()}
+        onOpenTasks={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('追蹤 2026-07-22')).toBeTruthy();
+    expect(screen.getAllByText('追蹤 2026-07-22')).toHaveLength(1);
+  });
+
+  it('shows blocker details in every project task tab but hides daily misc', () => {
+    vi.setSystemTime(new Date('2026-07-20T12:00:00Z'));
+
+    render(
+      <Dashboard
+        tasksApi={{
+          tasks: [
+            task({ id: 'delayed-project', title: 'Delayed project', dueDate: '2026-07-19', blocker: '等樣品到貨' }),
+            task({ id: 'in-progress-project', title: 'In-progress project', status: '進行中', dueDate: '2026-07-25', blocker: '等 RD 回覆' }),
+            task({ id: 'future-project', title: 'Future project', dueDate: '2026-07-20', blocker: '不應顯示的未啟動原因' }),
+            task({ id: 'later-project', title: 'Later project', dueDate: '2026-08-01', blocker: '等專案啟動' }),
+            task({ id: 'misc-delayed', title: 'Misc delayed', projectId: 'default-misc-project', dueDate: '2026-07-19', blocker: '不應顯示的日常原因' }),
+          ],
+          setStatus: vi.fn(),
+          addTask: vi.fn(),
+        } as never}
+        projectsApi={{ projects: [project, { ...project, id: 'default-misc-project', name: '日常雜項' }] } as never}
+        casesApi={{}}
+        programsApi={{ programs: [] } as never}
+        onOpenProject={vi.fn()}
+        onOpenTasks={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('受阻：等樣品到貨')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: /進行中/ }));
+    expect(screen.getByText('受阻：等 RD 回覆')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: /待辦/ }));
+    expect(screen.getByText('受阻：不應顯示的未啟動原因')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: /尚未啟動/ }));
+    expect(screen.getByText('受阻：等專案啟動')).toBeTruthy();
+    expect(screen.queryByText('不應顯示的日常原因')).toBeNull();
+  });
 });

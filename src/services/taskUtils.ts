@@ -12,10 +12,17 @@ export function isTaskDone(t: Task): boolean {
   return t.status === '已完成';
 }
 
-// 父項目沒有自己的到期日，取子任務裡最早的到期日（最急迫的那個）代表整組。
+// 父項目沒有自己的到期日，取尚未完成子任務裡最早的到期日（最急迫的那個）代表整組。
+// 若整組都完成，才回退顯示原本最早的歷史日期。
 export function getEffectiveDueDate(t: Task): string | undefined {
   if (!isParentTask(t)) return t.dueDate;
-  const dates = t.subTasks!.map(getEffectiveDueDate).filter((d): d is string => !!d);
+  const incompleteDates = t.subTasks!
+    .filter((subTask) => getEffectiveStatus(subTask) !== '已完成')
+    .map(getEffectiveDueDate)
+    .filter((d): d is string => !!d);
+  const dates = incompleteDates.length > 0
+    ? incompleteDates
+    : t.subTasks!.map(getEffectiveDueDate).filter((d): d is string => !!d);
   return dates.length ? dates.reduce((a, b) => (a < b ? a : b)) : undefined;
 }
 

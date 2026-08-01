@@ -67,6 +67,8 @@ export interface Task {
   projectId: string;
   title: string;
   notes?: string;
+  followUpDate?: string;
+  blocker?: string;
   dueDate?: string;
   status?: TaskStatus;
   urgent?: boolean;
