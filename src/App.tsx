@@ -9,6 +9,8 @@ import KnowledgeBase from './views/KnowledgeBase';
 import Settings from './views/Settings';
 import TemplateManager from './views/TemplateManager';
 import Changelog from './views/Changelog';
+import SpecFields from './views/SpecFields';
+import SpecMatrix from './views/SpecMatrix';
 import { useProjects } from './hooks/useProjects';
 import { useTemplates } from './hooks/useTemplates';
 import { usePrograms } from './hooks/usePrograms';
@@ -17,9 +19,10 @@ import { useCases } from './hooks/useCases';
 import { useNotes } from './hooks/useNotes';
 import { useDocuments } from './hooks/useDocuments';
 import { useKnowledge } from './hooks/useKnowledge';
+import { useSpecFields } from './hooks/useSpecFields';
 import { initAutoBackup } from './services/autoBackup';
 
-export type ViewState = 'DASHBOARD' | 'PROJECTS' | 'TASKS' | 'CALENDAR' | 'KNOWLEDGE_BASE' | 'TEMPLATE_MANAGER' | 'CHANGELOG' | 'SETTINGS';
+export type ViewState = 'DASHBOARD' | 'PROJECTS' | 'TASKS' | 'CALENDAR' | 'KNOWLEDGE_BASE' | 'TEMPLATE_MANAGER' | 'SPEC_FIELDS' | 'SPEC_MATRIX' | 'CHANGELOG' | 'SETTINGS';
 
 export default function App() {
   const [view, setView] = useState<ViewState>('DASHBOARD');
@@ -34,6 +37,7 @@ export default function App() {
   const notesApi = useNotes();
   const documentsApi = useDocuments();
   const knowledgeApi = useKnowledge();
+  const specFieldsApi = useSpecFields();
 
   function openProject(projectId: string) {
     setFocusProjectId(projectId);
@@ -78,6 +82,7 @@ export default function App() {
             casesApi={casesApi}
             notesApi={notesApi}
             documentsApi={documentsApi}
+            specFieldsApi={specFieldsApi}
             focusProjectId={focusProjectId}
             onFocusConsumed={() => setFocusProjectId(null)}
           />
@@ -86,6 +91,15 @@ export default function App() {
         {view === 'CALENDAR' && <Calendar tasksApi={tasksApi} projectsApi={projectsApi} onNavigate={setView} onOpenProject={openProject} />}
         {view === 'KNOWLEDGE_BASE' && <KnowledgeBase knowledgeApi={knowledgeApi} />}
         {view === 'TEMPLATE_MANAGER' && <TemplateManager templatesApi={templatesApi} />}
+        {view === 'SPEC_FIELDS' && <SpecFields specFieldsApi={specFieldsApi} />}
+        {view === 'SPEC_MATRIX' && (
+          <SpecMatrix
+            projectsApi={projectsApi}
+            specFieldsApi={specFieldsApi}
+            programsApi={programsApi}
+            onOpenProject={openProject}
+          />
+        )}
         {view === 'CHANGELOG' && <Changelog />}
         {view === 'SETTINGS' && <Settings />}
       </main>

@@ -67,7 +67,7 @@ export default function NewProjectModal({ categories, templates, programs, onAdd
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
       <div className="bg-panel border border-edge rounded-xl p-6 w-full max-w-md space-y-4">
         <h2 className="text-lg font-semibold">新增專案</h2>
-        <p className="text-xs text-ink-faint -mt-2">命名參考：大專案名稱 － 小專案名稱 － 產品線 － 產品等級 － 備註（例：E28－M.2 2280－XXXXX－商－DELL）</p>
+        <p className="text-xs text-ink-faint -mt-2">命名參考：主控/Other － 機種 － PCB板號 － 產品等級 － 備註（例：E28－M.2 2280－XXXXX－商－DELL）</p>
 
         <label className="text-xs text-ink-muted space-y-1 block">
           大專案名稱（選填）
@@ -88,7 +88,7 @@ export default function NewProjectModal({ categories, templates, programs, onAdd
 
         {creatingProgram && (
           <label className="text-xs text-ink-muted space-y-1 block">
-            新大專案名稱
+            主控/Other
             <input
               className="w-full bg-surface rounded px-2 py-1.5 text-sm"
               value={newProgramName}
@@ -98,13 +98,13 @@ export default function NewProjectModal({ categories, templates, programs, onAdd
         )}
 
         <label className="text-xs text-ink-muted space-y-1 block">
-          小專案名稱
+          機種
           <input className="w-full bg-surface rounded px-2 py-1.5 text-sm" value={name} onChange={(e) => setName(e.target.value)} />
         </label>
 
         <div className="grid grid-cols-2 gap-3">
           <label className="text-xs text-ink-muted space-y-1">
-            產品線
+            PCB板號
             <input className="w-full bg-surface rounded px-2 py-1.5 text-sm" value={productLine} onChange={(e) => setProductLine(e.target.value)} />
           </label>
           <label className="text-xs text-ink-muted space-y-1">

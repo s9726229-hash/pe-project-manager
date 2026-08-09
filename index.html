@@ -5,46 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>PE Project Manager</title>
 
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-      const themeColor = (name) => `rgb(var(--theme-${name}) / <alpha-value>)`;
-
-      tailwind.config = {
-        theme: {
-          extend: {
-            colors: {
-              slate: {
-                850: '#151F32',
-                900: '#0f172a',
-                950: '#020617'
-              },
-              primary: {
-                400: '#38bdf8',
-                500: '#0ea5e9',
-                600: '#0284c7'
-              },
-              canvas: themeColor('canvas'),
-              sidebar: themeColor('sidebar'),
-              panel: themeColor('panel'),
-              surface: themeColor('surface'),
-              raised: themeColor('raised'),
-              edge: themeColor('edge'),
-              ink: {
-                DEFAULT: themeColor('ink'),
-                subtle: themeColor('ink-subtle'),
-                muted: themeColor('ink-muted'),
-                faint: themeColor('ink-faint')
-              },
-              accent: themeColor('accent'),
-              danger: themeColor('danger'),
-              warning: themeColor('warning'),
-              info: themeColor('info'),
-              success: themeColor('success')
-            }
-          }
-        }
-      };
-    </script>
     <style>
       .rich-editor { padding: 0.75rem 1rem; font-size: 0.875rem; line-height: 1.7; white-space: pre-wrap; }
       .rich-editor:empty:before { content: attr(data-placeholder); }

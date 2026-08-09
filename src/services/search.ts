@@ -47,7 +47,7 @@ export function globalSearch(
         kind: 'project',
         id: p.id,
         title: p.name,
-        subtitle: program ? `大專案：${program.name}` : (p.productLine || '獨立專案'),
+        subtitle: program ? `主控/Other：${program.name}` : (p.productLine || '獨立專案'),
       });
     }
   }

@@ -56,7 +56,7 @@ interface ProjectTableProps {
 
 function ProjectTable({ projects, colWidths, onResizeCol, onOpen, onDelete }: ProjectTableProps) {
   const [confirmId, setConfirmId] = useState<string | null>(null);
-  const headers = ['小專案名稱', '產品線', '產品等級', '備註', '狀態', '目前階段', '進度%'];
+  const headers = ['機種', 'PCB板號', '產品等級', '備註', '狀態', '目前階段', '進度%'];
 
   function handleDelete(event: React.MouseEvent, id: string) {
     event.stopPropagation();
@@ -194,7 +194,7 @@ export default function ProjectList({ projects, programs, onOpen, onNewProject, 
         })}
         {ungrouped.length > 0 && (
           <div>
-            {grouped.length > 0 && <h2 className="text-sm font-semibold text-ink-faint mb-2">未歸屬大專案</h2>}
+            {grouped.length > 0 && <h2 className="text-sm font-semibold text-ink-faint mb-2">未歸屬主控/Other</h2>}
             <div className="border border-edge rounded-xl overflow-hidden"><ProjectTable projects={ungrouped} colWidths={colWidths} onResizeCol={resizeCol} onOpen={onOpen} onDelete={onDelete} /></div>
           </div>
         )}

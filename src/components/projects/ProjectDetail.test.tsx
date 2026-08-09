@@ -34,6 +34,7 @@ describe('ProjectDetail', () => {
         onDeleteTask={vi.fn()}
         notes={[]}
         onSaveNote={vi.fn()}
+        specFields={[]}
       />,
     );
 

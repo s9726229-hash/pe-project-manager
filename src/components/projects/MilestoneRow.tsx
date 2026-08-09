@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronRight, Plus, Trash2, X } from 'lucide-react';
 import type { Milestone } from '../../types';
-import { getMilestoneDateRange, getMilestoneTodayStatus, isGroupMilestone } from '../../services/milestoneUtils';
+import { getMilestoneDateRange, getMilestoneTodayStatus, isGroupMilestone, isMilestoneDone } from '../../services/milestoneUtils';
 import { newId } from '../../services/storage';
 
 interface MilestoneRowProps {
@@ -45,8 +45,9 @@ function markAllDone(m: Milestone): Milestone {
 }
 
 export default function MilestoneRow({ milestone, onChange, onEndDateChange, onAddSubItem, onDelete, depth = 0 }: MilestoneRowProps) {
-  const [collapsed, setCollapsed] = useState(false);
   const isGroup = isGroupMilestone(milestone);
+  // 一進專案就把已經全數完成的群組先收起來，減少要往下滑的雜訊；使用者仍可手動展開。
+  const [collapsed, setCollapsed] = useState(() => isGroup && isMilestoneDone(milestone));
   const range = getMilestoneDateRange(milestone);
   const todayStatus = getMilestoneTodayStatus(milestone);
   const subList = milestone.subMilestones ?? [];

@@ -23,6 +23,20 @@ export interface Project {
   notes: string;
   milestones: Milestone[];
   programId?: string;
+  // 專案總表併入的規格資料，key 對應 SpecFieldDef.id；清單型別存字串陣列，其餘存字串。
+  specValues?: Record<string, string | string[]>;
+}
+
+// 規格欄位是使用者自訂的（比照範本管理），型別本身不限制輸入——
+// 「選項」只是提供常見值建議（datalist），仍然可以自由輸入清單以外的文字。
+export type SpecFieldType = '文字' | '長文字' | '選項' | '人員' | '驗證狀態' | '清單';
+
+export interface SpecFieldDef {
+  id: string;
+  label: string;
+  type: SpecFieldType;
+  order: number;
+  options?: string[]; // 僅「選項」型別使用，作為建議清單
 }
 
 export interface ChecklistItem {

@@ -34,7 +34,8 @@ export const STORAGE_KEYS = {
   notes: 'notes',
   documents: 'documents',
   knowledgeCategories: 'knowledgeCategories',
-  knowledgeNotes: 'knowledgeNotes'
+  knowledgeNotes: 'knowledgeNotes',
+  specFields: 'specFields'
 } as const;
 
 export function newId(): string {

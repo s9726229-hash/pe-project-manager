@@ -1,4 +1,4 @@
-import { BookOpen, CalendarDays, CheckSquare, ClockIcon, FileStack, FolderKanban, LayoutDashboard, Search, Settings as SettingsIcon } from 'lucide-react';
+import { BookOpen, CalendarDays, CheckSquare, ClockIcon, FileStack, FolderKanban, LayoutDashboard, Search, Settings as SettingsIcon, Table, Table2 } from 'lucide-react';
 import type { ViewState } from '../../App';
 import ThemeToggle from './ThemeToggle';
 
@@ -11,10 +11,12 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { view: 'DASHBOARD',        label: 'Dashboard', icon: LayoutDashboard },
   { view: 'PROJECTS',         label: '專案',       icon: FolderKanban },
+  { view: 'SPEC_MATRIX',      label: '專案總表',    icon: Table },
   { view: 'TASKS',            label: '待辦事項',    icon: CheckSquare },
   { view: 'CALENDAR',         label: '行事曆',      icon: CalendarDays },
   { view: 'KNOWLEDGE_BASE',   label: '知識庫',      icon: BookOpen },
   { view: 'TEMPLATE_MANAGER', label: '範本管理',    icon: FileStack },
+  { view: 'SPEC_FIELDS',      label: '規格欄位',    icon: Table2 },
   { view: 'SETTINGS',         label: '設定',        icon: SettingsIcon },
 ];
 
@@ -26,7 +28,7 @@ interface SidebarProps {
 
 export default function Sidebar({ currentView, onNavigate, onOpenSearch }: SidebarProps) {
   return (
-    <aside className="w-56 shrink-0 bg-sidebar border-r border-edge min-h-screen flex flex-col p-4">
+    <aside className="w-56 shrink-0 bg-sidebar border-r border-edge h-screen sticky top-0 flex flex-col p-4">
       <div className="text-lg font-bold mb-4 px-2">PE Project Manager</div>
 
       {/* 搜尋 */}
@@ -39,7 +41,7 @@ export default function Sidebar({ currentView, onNavigate, onOpenSearch }: Sideb
         <kbd className="text-xs bg-raised px-1.5 py-0.5 rounded text-ink-faint">⌃K</kbd>
       </button>
 
-      <nav className="space-y-1 flex-1">
+      <nav className="space-y-1 flex-1 overflow-y-auto">
         {NAV_ITEMS.map(({ view, label, icon: Icon }) => {
           const active = currentView === view;
           return (
@@ -68,7 +70,7 @@ export default function Sidebar({ currentView, onNavigate, onOpenSearch }: Sideb
         >
           <ClockIcon size={16} />
           <span className="flex-1 text-left">版本記錄</span>
-          <span className="text-xs font-mono text-ink-faint">v1.0</span>
+          <span className="text-xs font-mono text-ink-faint">v1.5</span>
         </button>
       </div>
     </aside>

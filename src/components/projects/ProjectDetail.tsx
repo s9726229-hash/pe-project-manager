@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { ArrowLeft, Trash2 } from 'lucide-react';
-import type { Note, Program, Project, Task } from '../../types';
+import type { Note, Program, Project, SpecFieldDef, Task } from '../../types';
 import ScheduleTab from './ScheduleTab';
 import NotesTab from '../notes/NotesTab';
 import ProjectTaskList from './ProjectTaskList';
+import SpecTab from './SpecTab';
 
 interface ProjectDetailProps {
   project: Project;
@@ -20,14 +21,16 @@ interface ProjectDetailProps {
   onDeleteTask: (id: string) => void;
   notes: Note[];
   onSaveNote: (projectId: string, content: string) => void;
+  specFields: SpecFieldDef[];
 }
 
-type Tab = 'SCHEDULE' | 'TASKS' | 'NOTES';
+type Tab = 'SCHEDULE' | 'TASKS' | 'NOTES' | 'SPEC';
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'SCHEDULE', label: '排程進度' },
   { id: 'TASKS', label: '任務' },
   { id: 'NOTES', label: '備忘事項' },
+  { id: 'SPEC', label: '規格' },
 ];
 
 const NEW_PROGRAM_VALUE = '__new__';
@@ -46,7 +49,8 @@ export default function ProjectDetail({
   onAddSubTask,
   onDeleteTask,
   notes,
-  onSaveNote
+  onSaveNote,
+  specFields
 }: ProjectDetailProps) {
   const [tab, setTab] = useState<Tab>('SCHEDULE');
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -109,7 +113,7 @@ export default function ProjectDetail({
         {/* 第二行：Metadata chips */}
         <div className="flex items-center gap-x-3 gap-y-1 flex-wrap text-xs text-ink-faint">
           <span className="flex items-center gap-1">
-            大專案
+            主控/Other
             <select
               className="bg-transparent text-ink-subtle outline-none cursor-pointer hover:text-ink transition-colors"
               value={project.programId ?? ''}
@@ -124,7 +128,7 @@ export default function ProjectDetail({
           </span>
           <span className="text-ink-faint">·</span>
           <span className="flex items-center gap-1">
-            產品線
+            PCB板號
             <input
               className="bg-transparent text-ink-subtle outline-none w-24 border-b border-transparent hover:border-edge focus:border-accent transition-colors"
               value={project.productLine}
@@ -161,7 +165,7 @@ export default function ProjectDetail({
             <input
               autoFocus
               className="bg-surface rounded px-2 py-1 text-xs w-40"
-              placeholder="新大專案名稱"
+              placeholder="新主控/Other名稱"
               value={newProgramName}
               onChange={(e) => setNewProgramName(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleConfirmNewProgram()}
@@ -213,6 +217,13 @@ export default function ProjectDetail({
         />
       )}
       {tab === 'NOTES' && <NotesTab note={projectNote} onSave={(content) => onSaveNote(project.id, content)} />}
+      {tab === 'SPEC' && (
+        <SpecTab
+          specFields={specFields}
+          values={project.specValues ?? {}}
+          onChange={(specValues) => field({ specValues })}
+        />
+      )}
     </div>
   );
 }

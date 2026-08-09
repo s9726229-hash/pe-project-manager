@@ -6,6 +6,7 @@ import type { usePrograms } from '../hooks/usePrograms';
 import type { useCases } from '../hooks/useCases';
 import type { useNotes } from '../hooks/useNotes';
 import type { useDocuments } from '../hooks/useDocuments';
+import type { useSpecFields } from '../hooks/useSpecFields';
 import ProjectList from '../components/projects/ProjectList';
 import ProjectDetail from '../components/projects/ProjectDetail';
 import NewProjectModal, { buildMilestonesForTemplate } from '../components/projects/NewProjectModal';
@@ -18,6 +19,7 @@ interface ProjectsProps {
   casesApi: ReturnType<typeof useCases>;
   notesApi: ReturnType<typeof useNotes>;
   documentsApi: ReturnType<typeof useDocuments>;
+  specFieldsApi: ReturnType<typeof useSpecFields>;
   focusProjectId?: string | null;
   onFocusConsumed?: () => void;
 }
@@ -30,6 +32,7 @@ export default function Projects({
   casesApi,
   notesApi,
   documentsApi,
+  specFieldsApi,
   focusProjectId,
   onFocusConsumed
 }: ProjectsProps) {
@@ -96,6 +99,7 @@ export default function Projects({
         onDeleteTask={deleteTask}
         notes={notes}
         onSaveNote={saveNote}
+        specFields={specFieldsApi.fields}
       />
     );
   }
