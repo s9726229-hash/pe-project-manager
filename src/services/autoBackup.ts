@@ -4,8 +4,9 @@
 // 2) App 內每日快照 — 存 localStorage，每天第一次打開留一份，保留最近 5 份，
 //    誤刪/改壞資料時可一鍵還原，不需要任何授權。
 
-import { applyBackupData, collectBackupData } from './backup';
+import { applyBackupData, collectBackupData, summarizeBackupData, type BackupCountSummary } from './backup';
 import { setStorageChangeListener } from './storage';
+import { localTodayIso } from './dateUtils';
 
 const SNAPSHOTS_KEY = 'pe-pm:snapshots';
 const META_KEY = 'pe-pm:backupMeta';
@@ -126,7 +127,7 @@ export async function writeFolderBackup(): Promise<boolean> {
     if (!handle) return false;
     if ((await handle.queryPermission({ mode: 'readwrite' })) !== 'granted') return false;
 
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localTodayIso();
     const fileHandle = await handle.getFileHandle(`pe-pm-backup-${today}.json`, { create: true });
     const writable = await fileHandle.createWritable();
     await writable.write(JSON.stringify(collectBackupData(), null, 2));
@@ -158,7 +159,7 @@ interface Snapshot {
 export interface SnapshotInfo {
   date: string;
   savedAt: string;
-  counts: { label: string; value: number }[];
+  counts: BackupCountSummary[];
 }
 
 function loadSnapshots(): Snapshot[] {
@@ -183,21 +184,11 @@ function saveSnapshots(snapshots: Snapshot[]): void {
   }
 }
 
-function countOf(data: Record<string, unknown>, key: string): number {
-  const v = data[key];
-  return Array.isArray(v) ? v.length : 0;
-}
-
 function toInfo(s: Snapshot): SnapshotInfo {
   return {
     date: s.date,
     savedAt: s.savedAt,
-    counts: [
-      { label: '專案', value: Math.max(0, countOf(s.data, 'projects') - 1) }, // 扣掉虛擬「日常行政」專案
-      { label: '待辦', value: countOf(s.data, 'tasks') },
-      { label: '案件', value: countOf(s.data, 'cases') },
-      { label: '知識庫', value: countOf(s.data, 'knowledgeNotes') },
-    ],
+    counts: summarizeBackupData(s.data),
   };
 }
 
@@ -208,13 +199,27 @@ export function getSnapshots(): SnapshotInfo[] {
 /** 每天第一次打開 App 時留一份快照。 */
 function takeDailySnapshot(): void {
   try {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localTodayIso();
     const snapshots = loadSnapshots();
     if (snapshots.some((s) => s.date === today)) return;
     snapshots.push({ date: today, savedAt: new Date().toISOString(), data: collectBackupData() });
     while (snapshots.length > KEEP_SNAPSHOTS) snapshots.shift();
     saveSnapshots(snapshots);
   } catch { /* 快照失敗不影響 App */ }
+}
+
+/** 將目前資料覆蓋存為今日快照（供還原或手動匯入前先留底反悔）。 */
+export function saveSafetySnapshotNow(): void {
+  try {
+    const today = localTodayIso();
+    const snapshots = loadSnapshots();
+    const current: Snapshot = { date: today, savedAt: new Date().toISOString(), data: collectBackupData() };
+    const kept = snapshots.filter((s) => s.date !== today);
+    kept.push(current);
+    kept.sort((a, b) => (a.date < b.date ? -1 : 1));
+    while (kept.length > KEEP_SNAPSHOTS) kept.shift();
+    saveSnapshots(kept);
+  } catch { /* 快照失敗不阻擋後續操作 */ }
 }
 
 /** 還原到某天的快照。還原前會把「現在」的資料先蓋存成今日快照，讓還原本身也可以反悔。 */
@@ -224,13 +229,7 @@ export function restoreSnapshot(date: string): boolean {
     const target = snapshots.find((s) => s.date === date);
     if (!target) return false;
 
-    const today = new Date().toISOString().slice(0, 10);
-    const current: Snapshot = { date: today, savedAt: new Date().toISOString(), data: collectBackupData() };
-    const kept = snapshots.filter((s) => s.date !== today);
-    kept.push(current);
-    kept.sort((a, b) => (a.date < b.date ? -1 : 1));
-    saveSnapshots(kept);
-
+    saveSafetySnapshotNow();
     applyBackupData(target.data);
     return true;
   } catch {
@@ -240,14 +239,19 @@ export function restoreSnapshot(date: string): boolean {
 
 // ── 初始化 ────────────────────────────────────────────────────────────────────
 let debounceTimer: number | undefined;
+const INITIAL_SNAPSHOT_DELAY_MS = 500;
 
-export function initAutoBackup(): void {
-  takeDailySnapshot();
+export function initAutoBackup(): () => void {
+  // 延遲一小段時間再拍首日快照，確保各 hook 初次載入的 seed 資料都已寫入 localStorage。
+  const snapshotTimer = window.setTimeout(() => {
+    takeDailySnapshot();
+  }, INITIAL_SNAPSHOT_DELAY_MS);
 
   // 當日還沒寫過備份檔的話，開 App 就先寫一份（已授權才會成功，失敗靜默略過）
   const lastBackupAt = readMeta().lastBackupAt;
-  const today = new Date().toISOString().slice(0, 10);
-  if (!lastBackupAt || lastBackupAt.slice(0, 10) !== today) {
+  const today = localTodayIso();
+  const lastBackupDay = lastBackupAt ? localTodayIso(new Date(lastBackupAt)) : undefined;
+  if (!lastBackupDay || lastBackupDay !== today) {
     void writeFolderBackup();
   }
 
@@ -256,4 +260,10 @@ export function initAutoBackup(): void {
     window.clearTimeout(debounceTimer);
     debounceTimer = window.setTimeout(() => { void writeFolderBackup(); }, DEBOUNCE_MS);
   });
+
+  return () => {
+    window.clearTimeout(snapshotTimer);
+    window.clearTimeout(debounceTimer);
+    setStorageChangeListener(null);
+  };
 }

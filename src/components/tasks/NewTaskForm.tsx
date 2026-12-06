@@ -2,19 +2,16 @@ import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { DEFAULT_PROJECT_ID } from '../../hooks/useProjects';
 import type { Project } from '../../types';
+import { localTodayIso } from '../../services/dateUtils';
 
 interface NewTaskFormProps {
   projects: Project[];
   onCreate: (input: { title: string; projectId: string; dueDate?: string; urgent?: boolean }) => void;
 }
 
-function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
 export default function NewTaskForm({ projects, onCreate }: NewTaskFormProps) {
   const [title, setTitle] = useState('');
-  const [dueDate, setDueDate] = useState(todayIso());
+  const [dueDate, setDueDate] = useState(localTodayIso());
   const [urgent, setUrgent] = useState(false);
   const [projectId, setProjectId] = useState(DEFAULT_PROJECT_ID);
 
@@ -42,7 +39,7 @@ export default function NewTaskForm({ projects, onCreate }: NewTaskFormProps) {
       >
         <option value={DEFAULT_PROJECT_ID}>日常行政/雜項</option>
         {projects
-          .filter((project) => project.id !== DEFAULT_PROJECT_ID && project.status === '進行中')
+          .filter((project) => project.id !== DEFAULT_PROJECT_ID && project.status !== '取消' && project.status !== '已完成')
           .map((project) => (
             <option key={project.id} value={project.id}>
               {project.name}

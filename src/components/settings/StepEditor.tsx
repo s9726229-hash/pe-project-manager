@@ -17,7 +17,14 @@ function removeStepAt(steps: TemplateStep[], id: string): TemplateStep[] {
   return steps.filter((s) => s.id !== id);
 }
 
-const PARALLEL_COLORS = ['rgb(var(--theme-ink-faint))', '#10b981', '#3b82f6', '#f59e0b', '#a855f7', '#f43f5e'];
+const PARALLEL_COLORS = [
+  'rgb(var(--theme-ink-faint))',
+  'rgb(var(--theme-success))',
+  'rgb(var(--theme-info))',
+  'rgb(var(--theme-warning))',
+  'rgb(var(--theme-accent))',
+  'rgb(var(--theme-danger))',
+];
 function parallelColor(groupOrder: number): string {
   return PARALLEL_COLORS[groupOrder % PARALLEL_COLORS.length] ?? 'rgb(var(--theme-ink-faint))';
 }
@@ -186,11 +193,12 @@ export default function StepEditor({ steps, onChange, depth = 0 }: StepEditorPro
                   onSibChange(updateStepAt(siblings, s.id, { durationDays: e.target.value === '' ? undefined : Number(e.target.value) }))
                 }
               />
-              天]
+              天
             </span>
             <button
+              aria-label={`刪除步驟 ${s.name}`}
               onClick={() => onSibChange(removeStepAt(siblings, s.id))}
-              className="opacity-0 group-hover/row:opacity-100 transition-opacity text-ink-faint hover:text-danger p-0.5"
+              className="opacity-0 group-hover/row:opacity-100 focus:opacity-100 transition-opacity text-ink-faint hover:text-danger p-0.5"
             >
               <Trash2 size={13} />
             </button>

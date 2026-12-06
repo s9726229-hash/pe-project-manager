@@ -21,7 +21,10 @@ export default function TemplateManager({ templatesApi }: TemplateManagerProps) 
   const [newCategoryName, setNewCategoryName] = useState('');
   const [newTemplateName, setNewTemplateName] = useState('');
 
-  const catId = activeCategoryId ?? categories[0]?.id ?? null;
+  const catId =
+    (activeCategoryId && categories.some((c) => c.id === activeCategoryId) ? activeCategoryId : null)
+    ?? categories[0]?.id
+    ?? null;
   const templatesInCat = templates.filter((t) => t.categoryId === catId);
   const activeTemplate = templates.find((t) => t.id === selectedTemplateId) ?? null;
 
@@ -73,7 +76,13 @@ export default function TemplateManager({ templatesApi }: TemplateManagerProps) 
                 className="opacity-0 group-hover:opacity-100 text-ink-faint hover:text-danger"
                 onClick={(e) => {
                   e.stopPropagation();
-                  if (confirm(`刪除分類「${c.name}」？底下的範本也會一併刪除。`)) deleteCategory(c.id);
+                  if (confirm(`刪除分類「${c.name}」？底下的範本也會一併刪除。`)) {
+                    deleteCategory(c.id);
+                    if (activeCategoryId === c.id) {
+                      setActiveCategoryId(null);
+                      setSelectedTemplateId(null);
+                    }
+                  }
                 }}
               >
                 <Trash2 size={13} />
@@ -170,7 +179,10 @@ export default function TemplateManager({ templatesApi }: TemplateManagerProps) 
                 </button>
                 <button
                   title="複製範本"
-                  onClick={() => duplicateTemplate(activeTemplate.id)}
+                  onClick={() => {
+                    const clonedId = duplicateTemplate(activeTemplate.id);
+                    if (clonedId) setSelectedTemplateId(clonedId);
+                  }}
                   className="text-ink-muted hover:text-accent/80 p-1.5"
                 >
                   <Copy size={15} />

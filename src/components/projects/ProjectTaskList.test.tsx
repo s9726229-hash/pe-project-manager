@@ -1,5 +1,5 @@
-import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Task } from '../../types';
 import ProjectTaskList from './ProjectTaskList';
 
@@ -41,5 +41,36 @@ describe('ProjectTaskList', () => {
     render(<ProjectTaskList projectId="alpha" tasks={[task({ projectId: 'beta' })]} />);
 
     expect(screen.getByText('此專案尚未連結任何任務。')).toBeTruthy();
+  });
+
+  it('sorts parent tasks by their earliest incomplete subtask due date and supports inline task creation', () => {
+    const onAddTask = vi.fn();
+    render(
+      <ProjectTaskList
+        projectId="alpha"
+        onAddTask={onAddTask}
+        tasks={[
+          task({ id: 'later', title: 'Later Leaf', dueDate: '2026-08-10' }),
+          task({
+            id: 'parent',
+            title: 'Earlier Parent',
+            dueDate: undefined,
+            subTasks: [task({ id: 'sub-1', title: 'Sub 1', dueDate: '2026-07-05' })],
+          }),
+        ]}
+      />,
+    );
+
+    const taskInputs = screen.getAllByRole('textbox').map((el) => (el as HTMLInputElement).value);
+    // Index 0 is the inline quick-add input (''), followed by parent then child then later leaf
+    expect(taskInputs[1]).toBe('Earlier Parent');
+    expect(taskInputs[taskInputs.length - 1]).toBe('Later Leaf');
+
+    fireEvent.change(screen.getByLabelText('新增此專案任務'), { target: { value: 'New Project Task' } });
+    fireEvent.click(screen.getByRole('button', { name: '新增' }));
+    expect(onAddTask).toHaveBeenCalledWith(expect.objectContaining({
+      projectId: 'alpha',
+      title: 'New Project Task',
+    }));
   });
 });

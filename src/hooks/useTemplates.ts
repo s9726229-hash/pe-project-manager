@@ -1,26 +1,30 @@
 import { useEffect, useState } from 'react';
 import type { Template, TemplateCategory, TemplateStep } from '../types';
-import { loadFromStorage, newId, saveToStorage, STORAGE_KEYS } from '../services/storage';
+import { hasStorageKey, loadFromStorage, newId, saveToStorage, STORAGE_KEYS } from '../services/storage';
 import { buildSeedCategories, buildSeedTemplates } from '../services/seedTemplates';
 
-export function useTemplates() {
-  const [categories, setCategories] = useState<TemplateCategory[]>(() =>
-    loadFromStorage(STORAGE_KEYS.templateCategories, [] as TemplateCategory[])
-  );
-  const [templates, setTemplates] = useState<Template[]>(() =>
-    loadFromStorage(STORAGE_KEYS.templates, [] as Template[])
-  );
+function cloneStepsWithNewIds(steps: TemplateStep[]): TemplateStep[] {
+  return steps.map((step) => ({
+    ...step,
+    id: newId(),
+    checklistItems: step.checklistItems ? [...step.checklistItems] : undefined,
+    subSteps: step.subSteps ? cloneStepsWithNewIds(step.subSteps) : undefined,
+  }));
+}
 
-  // 第一次載入且尚未有任何分類資料時，寫入種子資料。
-  useEffect(() => {
-    if (categories.length === 0 && templates.length === 0) {
-      const seedCategories = buildSeedCategories();
-      const seedTemplates = buildSeedTemplates();
-      setCategories(seedCategories);
-      setTemplates(seedTemplates);
+export function useTemplates() {
+  const [categories, setCategories] = useState<TemplateCategory[]>(() => {
+    if (!hasStorageKey(STORAGE_KEYS.templateCategories) && !hasStorageKey(STORAGE_KEYS.templates)) {
+      return buildSeedCategories();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    return loadFromStorage(STORAGE_KEYS.templateCategories, [] as TemplateCategory[]);
+  });
+  const [templates, setTemplates] = useState<Template[]>(() => {
+    if (!hasStorageKey(STORAGE_KEYS.templateCategories) && !hasStorageKey(STORAGE_KEYS.templates)) {
+      return buildSeedTemplates();
+    }
+    return loadFromStorage(STORAGE_KEYS.templates, [] as Template[]);
+  });
 
   useEffect(() => {
     saveToStorage(STORAGE_KEYS.templateCategories, categories);
@@ -49,18 +53,19 @@ export function useTemplates() {
     return newTemplate.id;
   }
 
-  function duplicateTemplate(templateId: string) {
-    setTemplates((prev) => {
-      const source = prev.find((t) => t.id === templateId);
-      if (!source) return prev;
-      const clone: Template = {
-        ...structuredClone(source),
-        id: newId(),
-        name: source.name + '（複製）',
-        isDefault: false
-      };
-      return [...prev, clone];
-    });
+  function duplicateTemplate(templateId: string): string | null {
+    const source = templates.find((t) => t.id === templateId);
+    if (!source) return null;
+    const clonedId = newId();
+    const clone: Template = {
+      ...source,
+      id: clonedId,
+      name: source.name + '（複製）',
+      isDefault: false,
+      steps: cloneStepsWithNewIds(source.steps)
+    };
+    setTemplates((prev) => [...prev, clone]);
+    return clonedId;
   }
 
   function deleteTemplate(templateId: string) {

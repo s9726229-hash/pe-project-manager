@@ -1,26 +1,25 @@
 import { useEffect, useRef, useState } from 'react';
 import { BookOpen, CheckSquare, FileText, FolderKanban, Search, X } from 'lucide-react';
-import type { Case, KnowledgeCategory, KnowledgeNote, Note, Program, Project, Task } from '../../types';
+import type { KnowledgeCategory, KnowledgeNote, Note, Program, Project, Task } from '../../types';
 import { globalSearch, type SearchResult, type SearchResultKind } from '../../services/search';
 import type { ViewState } from '../../App';
+import type { ProjectDetailTab } from '../projects/ProjectDetail';
 
 interface SearchModalProps {
   projects: Project[];
   programs: Program[];
   tasks: Task[];
-  cases: Case[];
   notes: Note[];
   knowledgeNotes: KnowledgeNote[];
   knowledgeCategories: KnowledgeCategory[];
   onClose: () => void;
   onNavigate: (view: ViewState) => void;
-  onOpenProject: (id: string) => void;
+  onOpenProject: (id: string, tab?: ProjectDetailTab) => void;
 }
 
 const KIND_ICON: Record<SearchResultKind, typeof FolderKanban> = {
   project: FolderKanban,
   task: CheckSquare,
-  case: FileText,
   note: FileText,
   knowledge: BookOpen,
 };
@@ -28,13 +27,12 @@ const KIND_ICON: Record<SearchResultKind, typeof FolderKanban> = {
 const KIND_LABEL: Record<SearchResultKind, string> = {
   project: '專案',
   task: '待辦',
-  case: '案件',
   note: '備忘',
   knowledge: '知識庫',
 };
 
 export default function SearchModal({
-  projects, programs, tasks, cases, notes, knowledgeNotes, knowledgeCategories,
+  projects, programs, tasks, notes, knowledgeNotes, knowledgeCategories,
   onClose, onNavigate, onOpenProject,
 }: SearchModalProps) {
   const [query, setQuery] = useState('');
@@ -42,7 +40,7 @@ export default function SearchModal({
   const inputRef = useRef<HTMLInputElement>(null);
   const activeRef = useRef<HTMLButtonElement>(null);
 
-  const results = globalSearch(query, { projects, programs, tasks, cases, notes, knowledgeNotes, knowledgeCategories });
+  const results = globalSearch(query, { projects, programs, tasks, notes, knowledgeNotes, knowledgeCategories });
 
   useEffect(() => { inputRef.current?.focus(); }, []);
   useEffect(() => { setActiveIdx(0); }, [query]);
@@ -53,14 +51,14 @@ export default function SearchModal({
     switch (r.kind) {
       case 'project': onOpenProject(r.id); break;
       case 'task':    onNavigate('TASKS'); break;
-      case 'case':
-      case 'note':    if (r.projectId) onOpenProject(r.projectId); break;
+      case 'note':    if (r.projectId) onOpenProject(r.projectId, 'NOTES'); break;
       case 'knowledge': onNavigate('KNOWLEDGE_BASE'); break;
     }
   }
 
   function handleKeyDown(e: React.KeyboardEvent) {
     if (e.key === 'Escape') { onClose(); return; }
+    if (results.length === 0) return;
     if (e.key === 'ArrowDown') { e.preventDefault(); setActiveIdx((i) => Math.min(i + 1, results.length - 1)); }
     if (e.key === 'ArrowUp')   { e.preventDefault(); setActiveIdx((i) => Math.max(i - 1, 0)); }
     if (e.key === 'Enter' && results[activeIdx]) handleSelect(results[activeIdx]);
@@ -81,7 +79,7 @@ export default function SearchModal({
           <input
             ref={inputRef}
             className="flex-1 bg-transparent outline-none text-base placeholder:text-ink-faint"
-            placeholder="搜尋專案、待辦、案件、知識庫..."
+            placeholder="搜尋專案、待辦、備忘、知識庫..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}

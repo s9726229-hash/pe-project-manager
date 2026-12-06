@@ -1,49 +1,14 @@
 import type { ChecklistItem, Milestone, TemplateStep } from '../types';
 import { newId } from './storage';
 import { updateMilestoneById } from './milestoneUtils';
+import { addCalendarDaysIso, calendarDaysBetweenIso, formatLocalDate, isValidIsoDate } from './dateUtils';
 
-// 只跳過週六日，不排除國定假日（已跟使用者確認過）。
-export function addWorkingDays(start: Date, days: number): Date {
-  const d = new Date(start);
-  if (days <= 0) return d;
-  let remaining = days;
-  while (remaining > 0) {
-    d.setDate(d.getDate() + 1);
-    const day = d.getDay();
-    if (day !== 0 && day !== 6) remaining--;
-  }
-  return d;
-}
-
-function addCalendarDays(start: Date, days: number): Date {
-  const date = new Date(start);
-  date.setDate(date.getDate() + Math.max(0, days));
-  return date;
-}
-
-// addWorkingDays 的反運算：兩個日期之間間隔幾個工作天（跳過週六日）。
-export function businessDaysBetween(startStr: string, endStr: string): number {
-  const start = new Date(startStr);
-  const end = new Date(endStr);
-  if (end <= start) return 0;
-  let count = 0;
-  const d = new Date(start);
-  while (d < end) {
-    d.setDate(d.getDate() + 1);
-    const day = d.getDay();
-    if (day !== 0 && day !== 6) count++;
-  }
-  return count;
-}
-
-function calendarDaysBetween(startStr: string, endStr: string): number {
-  const start = new Date(startStr);
-  const end = new Date(endStr);
-  return Math.max(0, Math.round((end.getTime() - start.getTime()) / 86_400_000));
+function addCalendarDaysSafe(startIso: string, days: number): string {
+  return addCalendarDaysIso(startIso, Math.max(0, days)) ?? startIso;
 }
 
 export function toDateOnlyString(d: Date): string {
-  return d.toISOString().slice(0, 10);
+  return formatLocalDate(d);
 }
 
 function toChecklist(labels: string[] | undefined): ChecklistItem[] | undefined {
@@ -53,24 +18,24 @@ function toChecklist(labels: string[] | undefined): ChecklistItem[] | undefined 
 
 interface ScheduleResult {
   milestones: Milestone[];
-  endDate: Date;
+  endDate: string;
 }
 
 // 依 groupOrder 分組，同組平行、全部完成才進下一組；遞迴處理巢狀子步驟。
-function scheduleSteps(steps: TemplateStep[], start: Date): ScheduleResult {
+function scheduleSteps(steps: TemplateStep[], startIso: string): ScheduleResult {
   const groupOrders = [...new Set(steps.map((s) => s.groupOrder))].sort((a, b) => a - b);
-  let cursor = new Date(start);
+  let cursor = startIso;
   const byId = new Map<string, Milestone>();
 
   for (const g of groupOrders) {
     const groupSteps = steps.filter((s) => s.groupOrder === g);
-    let groupEnd = new Date(cursor);
+    let groupEnd = cursor;
 
     for (const step of groupSteps) {
       if (step.subSteps && step.subSteps.length > 0) {
         const sub = scheduleSteps(step.subSteps, cursor);
         byId.set(step.id, {
-          id: step.id,
+          id: newId(),
           name: step.name,
           groupOrder: step.groupOrder,
           subMilestones: sub.milestones
@@ -78,13 +43,13 @@ function scheduleSteps(steps: TemplateStep[], start: Date): ScheduleResult {
         if (sub.endDate > groupEnd) groupEnd = sub.endDate;
       } else {
         const duration = step.durationDays ?? 0;
-        const end = addCalendarDays(cursor, duration);
+        const end = addCalendarDaysSafe(cursor, duration);
         byId.set(step.id, {
-          id: step.id,
+          id: newId(),
           name: step.name,
           groupOrder: step.groupOrder,
-          plannedStartDate: toDateOnlyString(cursor),
-          plannedDate: toDateOnlyString(end),
+          plannedStartDate: cursor,
+          plannedDate: end,
           durationDays: duration,
           status: '待辦',
           checklistItems: toChecklist(step.checklistItems)
@@ -101,26 +66,33 @@ function scheduleSteps(steps: TemplateStep[], start: Date): ScheduleResult {
 
 // 套用範本：從專案啟動日開始，依範本步驟自動排出整組 Milestone 時程。
 export function applyTemplateSteps(steps: TemplateStep[], startDate: string): Milestone[] {
-  const { milestones } = scheduleSteps(steps, new Date(startDate));
+  if (!isValidIsoDate(startDate)) {
+    return steps.map((step) =>
+      step.subSteps && step.subSteps.length > 0
+        ? { id: newId(), name: step.name, groupOrder: step.groupOrder, subMilestones: applyTemplateSteps(step.subSteps, startDate) }
+        : { id: newId(), name: step.name, groupOrder: step.groupOrder, durationDays: step.durationDays ?? 0, status: '待辦', checklistItems: toChecklist(step.checklistItems) }
+    );
+  }
+  const { milestones } = scheduleSteps(steps, startDate);
   return milestones;
 }
 
 interface MilestoneScheduleResult {
   milestones: Milestone[];
-  endDate: Date;
+  endDate: string;
 }
 
 // 跟 scheduleSteps 邏輯一樣，但輸入輸出都是 Milestone（不是 TemplateStep）——
 // 用來在使用者手動調整某個項目的工期後，把後面所有項目的時間重新往下順推。
 // 只重算日期，名稱/狀態/負責人/checklist 等其他欄位原封不動保留。
-function rescheduleMilestoneList(milestones: Milestone[], start: Date): MilestoneScheduleResult {
+function rescheduleMilestoneList(milestones: Milestone[], startIso: string): MilestoneScheduleResult {
   const groupOrders = [...new Set(milestones.map((m) => m.groupOrder))].sort((a, b) => a - b);
-  let cursor = new Date(start);
+  let cursor = startIso;
   const byId = new Map<string, Milestone>();
 
   for (const g of groupOrders) {
     const groupMilestones = milestones.filter((m) => m.groupOrder === g);
-    let groupEnd = new Date(cursor);
+    let groupEnd = cursor;
 
     for (const m of groupMilestones) {
       if (m.subMilestones && m.subMilestones.length > 0) {
@@ -129,11 +101,11 @@ function rescheduleMilestoneList(milestones: Milestone[], start: Date): Mileston
         if (sub.endDate > groupEnd) groupEnd = sub.endDate;
       } else {
         const duration = m.durationDays ?? 0;
-        const end = addCalendarDays(cursor, duration);
+        const end = addCalendarDaysSafe(cursor, duration);
         byId.set(m.id, {
           ...m,
-          plannedStartDate: toDateOnlyString(cursor),
-          plannedDate: toDateOnlyString(end)
+          plannedStartDate: cursor,
+          plannedDate: end
         });
         if (end > groupEnd) groupEnd = end;
       }
@@ -146,22 +118,59 @@ function rescheduleMilestoneList(milestones: Milestone[], start: Date): Mileston
 }
 
 export function rescheduleFromStart(milestones: Milestone[], projectStartDate: string): Milestone[] {
-  return rescheduleMilestoneList(milestones, new Date(projectStartDate)).milestones;
+  if (!isValidIsoDate(projectStartDate)) return milestones;
+  return rescheduleMilestoneList(milestones, projectStartDate).milestones;
 }
 
 // 使用者手動改某個葉節點的結束時間：反推出新工期，存回那個節點，
 // 然後從專案啟動日整條重新排程，讓後面所有項目跟著順延/提前。
+// 若使用者清空日期（空字串或無效日期），僅清除該節點的 plannedDate 而不重算，避免拋錯崩潰。
 export function rescheduleAfterEndDateEdit(
   milestones: Milestone[],
   leafId: string,
   newEndDate: string,
   projectStartDate: string
 ): Milestone[] {
+  if (!isValidIsoDate(newEndDate)) {
+    return updateMilestoneById(milestones, leafId, (m) => ({
+      ...m,
+      plannedDate: undefined
+    }));
+  }
+
   const updated = updateMilestoneById(milestones, leafId, (m) => {
-    const duration = calendarDaysBetween(m.plannedStartDate ?? projectStartDate, newEndDate);
+    const baseStart = isValidIsoDate(m.plannedStartDate) ? m.plannedStartDate : projectStartDate;
+    const duration = calendarDaysBetweenIso(baseStart, newEndDate) ?? (m.durationDays ?? 0);
     return { ...m, plannedDate: newEndDate, durationDays: duration };
   });
   return rescheduleFromStart(updated, projectStartDate);
+}
+
+// 使用者手動調整某個葉節點的開始時間：同步更新工期（或往後順推該節點結束日），
+// 避免後續重算時把剛調過的開始／工期默默蓋回舊值。
+export function updateLeafStartDate(
+  milestones: Milestone[],
+  leafId: string,
+  newStartDate: string
+): Milestone[] {
+  if (!isValidIsoDate(newStartDate)) {
+    return updateMilestoneById(milestones, leafId, (m) => ({
+      ...m,
+      plannedStartDate: undefined
+    }));
+  }
+
+  return updateMilestoneById(milestones, leafId, (m) => {
+    if (isValidIsoDate(m.plannedDate)) {
+      if (newStartDate <= m.plannedDate) {
+        const duration = calendarDaysBetweenIso(newStartDate, m.plannedDate) ?? (m.durationDays ?? 0);
+        return { ...m, plannedStartDate: newStartDate, durationDays: duration };
+      }
+      const shiftedEnd = addCalendarDaysSafe(newStartDate, m.durationDays ?? 0);
+      return { ...m, plannedStartDate: newStartDate, plannedDate: shiftedEnd };
+    }
+    return { ...m, plannedStartDate: newStartDate };
+  });
 }
 
 // 專案套完範本後，臨時新增的葉節點/群組——預設工期 1 天，實際日期由後續 reschedule 算出來。

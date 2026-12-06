@@ -1,28 +1,27 @@
 import { useEffect, useState } from 'react';
 import type { SpecFieldDef, SpecFieldType } from '../types';
-import { loadFromStorage, newId, saveToStorage, STORAGE_KEYS } from '../services/storage';
+import { hasStorageKey, loadFromStorage, newId, saveToStorage, STORAGE_KEYS } from '../services/storage';
 import { buildSeedSpecFields } from '../services/seedSpecFields';
 
 export function useSpecFields() {
   const [fields, setFields] = useState<SpecFieldDef[]>(() =>
-    loadFromStorage(STORAGE_KEYS.specFields, [] as SpecFieldDef[])
+    hasStorageKey(STORAGE_KEYS.specFields)
+      ? loadFromStorage(STORAGE_KEYS.specFields, [] as SpecFieldDef[])
+      : buildSeedSpecFields()
   );
-
-  // 第一次載入且尚未有任何規格欄位資料時，寫入種子資料（跟範本/知識庫分類同一套邏輯）。
-  useEffect(() => {
-    if (fields.length === 0) setFields(buildSeedSpecFields());
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   useEffect(() => {
     saveToStorage(STORAGE_KEYS.specFields, fields);
   }, [fields]);
 
   function addField(label: string, type: SpecFieldType) {
-    const order = fields.length ? Math.max(...fields.map((f) => f.order)) + 1 : 0;
-    const field: SpecFieldDef = { id: newId(), label, type, order, options: type === '選項' ? [] : undefined };
-    setFields((prev) => [...prev, field]);
-    return field.id;
+    const id = newId();
+    setFields((prev) => {
+      const order = prev.length ? Math.max(...prev.map((f) => f.order)) + 1 : 0;
+      const field: SpecFieldDef = { id, label, type, order, options: type === '選項' ? [] : undefined };
+      return [...prev, field];
+    });
+    return id;
   }
 
   function renameField(id: string, label: string) {

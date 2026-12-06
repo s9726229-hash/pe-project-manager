@@ -53,12 +53,12 @@ describe('StepEditor', () => {
 
     const scheduled = applyTemplateSteps(movedSteps, '2026-07-03');
     expect(scheduled.map((milestone) => ({
-      id: milestone.id,
+      name: milestone.name,
       plannedStartDate: milestone.subMilestones?.[0]?.plannedStartDate,
     }))).toEqual([
-      { id: 'design', plannedStartDate: '2026-07-05' },
-      { id: 'review', plannedStartDate: '2026-07-05' },
-      { id: 'release', plannedStartDate: '2026-07-03' },
+      { name: 'Design', plannedStartDate: '2026-07-05' },
+      { name: 'Review', plannedStartDate: '2026-07-05' },
+      { name: 'Release', plannedStartDate: '2026-07-03' },
     ]);
   });
 

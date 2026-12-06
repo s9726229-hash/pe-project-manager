@@ -47,7 +47,6 @@ describe('Dashboard workbench', () => {
           addTask: vi.fn(),
         } as never}
         projectsApi={{ projects: [project] } as never}
-        casesApi={{}}
         programsApi={{ programs: [] } as never}
         onOpenProject={vi.fn()}
         onOpenTasks={vi.fn()}
@@ -73,7 +72,6 @@ describe('Dashboard workbench', () => {
       <Dashboard
         tasksApi={{ tasks: [task({ dueDate: '2026-08-01' })], setStatus: vi.fn(), addTask: vi.fn() } as never}
         projectsApi={{ projects: [project] } as never}
-        casesApi={{}}
         programsApi={{ programs: [] } as never}
         onOpenProject={vi.fn()}
         onOpenTasks={onOpenTasks}
@@ -101,7 +99,6 @@ describe('Dashboard workbench', () => {
           addTask: vi.fn(),
         } as never}
         projectsApi={{ projects: [project, { ...project, id: 'default-misc-project', name: '日常雜項' }] } as never}
-        casesApi={{}}
         programsApi={{ programs: [] } as never}
         onOpenProject={vi.fn()}
         onOpenTasks={vi.fn()}
@@ -140,7 +137,6 @@ describe('Dashboard workbench', () => {
           addTask: vi.fn(),
         } as never}
         projectsApi={{ projects: [project] } as never}
-        casesApi={{}}
         programsApi={{ programs: [] } as never}
         onOpenProject={vi.fn()}
         onOpenTasks={vi.fn()}
@@ -177,7 +173,6 @@ describe('Dashboard workbench', () => {
           addTask: vi.fn(),
         } as never}
         projectsApi={{ projects: [project] } as never}
-        casesApi={{}}
         programsApi={{ programs: [] } as never}
         onOpenProject={vi.fn()}
         onOpenTasks={vi.fn()}
@@ -219,7 +214,6 @@ describe('Dashboard workbench', () => {
           addTask: vi.fn(),
         } as never}
         projectsApi={{ projects: [project, { ...project, id: 'default-misc-project', name: '日常雜項' }] } as never}
-        casesApi={{}}
         programsApi={{ programs: [] } as never}
         onOpenProject={vi.fn()}
         onOpenTasks={vi.fn()}
@@ -247,7 +241,6 @@ describe('Dashboard workbench', () => {
           addTask: vi.fn(),
         } as never}
         projectsApi={{ projects: [project, { ...project, id: 'default-misc-project', name: '日常雜項' }] } as never}
-        casesApi={{}}
         programsApi={{ programs: [] } as never}
         onOpenProject={vi.fn()}
         onOpenTasks={vi.fn()}
@@ -262,5 +255,61 @@ describe('Dashboard workbench', () => {
     fireEvent.click(screen.getByRole('tab', { name: /尚未啟動/ }));
     expect(screen.getByText('受阻：等專案啟動')).toBeTruthy();
     expect(screen.queryByText('不應顯示的日常原因')).toBeNull();
+  });
+
+  it('includes Sunday tasks of the current week in the todo tab regardless of timezone', () => {
+    // 2026-07-20 is Monday; 2026-07-26 is Sunday of the same week
+    vi.setSystemTime(new Date(2026, 6, 20, 0, 30, 0));
+
+    render(
+      <Dashboard
+        tasksApi={{
+          tasks: [
+            task({ id: 'sun-task', title: 'Sunday task', dueDate: '2026-07-26' }),
+            task({ id: 'next-mon-task', title: 'Next Monday task', dueDate: '2026-07-27' }),
+          ],
+          setStatus: vi.fn(),
+          addTask: vi.fn(),
+        } as never}
+        projectsApi={{ projects: [project] } as never}
+        programsApi={{ programs: [] } as never}
+        onOpenProject={vi.fn()}
+        onOpenTasks={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: /待辦/ }));
+    expect(screen.getByText('Sunday task')).toBeTruthy();
+    expect(screen.queryByText('Next Monday task')).toBeNull();
+
+    fireEvent.click(screen.getByRole('tab', { name: /尚未啟動/ }));
+    expect(screen.getByText('Next Monday task')).toBeTruthy();
+  });
+
+  it('shows undated pending tasks in the later tab and lets users start a task inline', () => {
+    vi.setSystemTime(new Date(2026, 6, 20, 9, 0, 0));
+    const setStatus = vi.fn();
+
+    render(
+      <Dashboard
+        tasksApi={{
+          tasks: [
+            task({ id: 'undated', title: 'Undated task', dueDate: undefined }),
+          ],
+          setStatus,
+          addTask: vi.fn(),
+        } as never}
+        projectsApi={{ projects: [project] } as never}
+        programsApi={{ programs: [] } as never}
+        onOpenProject={vi.fn()}
+        onOpenTasks={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: /尚未啟動/ }));
+    expect(screen.getByText('Undated task')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: '開始進行 Undated task' }));
+    expect(setStatus).toHaveBeenCalledWith('undated', '進行中');
   });
 });

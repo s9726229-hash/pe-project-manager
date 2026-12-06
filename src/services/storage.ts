@@ -3,6 +3,14 @@
 
 const PREFIX = 'pe-pm:';
 
+export function hasStorageKey(key: string): boolean {
+  try {
+    return localStorage.getItem(PREFIX + key) !== null;
+  } catch {
+    return false;
+  }
+}
+
 export function loadFromStorage<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(PREFIX + key);
@@ -19,10 +27,21 @@ export function setStorageChangeListener(cb: (() => void) | null): void {
   changeListener = cb;
 }
 
-export function saveToStorage<T>(key: string, value: T): void {
-  localStorage.setItem(PREFIX + key, JSON.stringify(value));
-  changeListener?.();
+export function saveToStorage<T>(key: string, value: T): boolean {
+  try {
+    localStorage.setItem(PREFIX + key, JSON.stringify(value));
+    changeListener?.();
+    return true;
+  } catch (err) {
+    console.warn(`[storage] Failed to persist "${key}"`, err);
+    return false;
+  }
 }
+
+export const PREFERENCE_KEYS = {
+  theme: 'pe-pm:theme',
+  projectListColWidths: 'pe-pm:projectListColWidths:v2',
+} as const;
 
 export const STORAGE_KEYS = {
   templateCategories: 'templateCategories',
@@ -30,9 +49,7 @@ export const STORAGE_KEYS = {
   programs: 'programs',
   projects: 'projects',
   tasks: 'tasks',
-  cases: 'cases',
   notes: 'notes',
-  documents: 'documents',
   knowledgeCategories: 'knowledgeCategories',
   knowledgeNotes: 'knowledgeNotes',
   specFields: 'specFields'

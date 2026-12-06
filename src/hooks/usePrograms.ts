@@ -15,9 +15,13 @@ export function usePrograms() {
     return program.id;
   }
 
+  function renameProgram(id: string, name: string) {
+    setPrograms((prev) => prev.map((p) => (p.id === id ? { ...p, name } : p)));
+  }
+
   function deleteProgram(id: string) {
     setPrograms((prev) => prev.filter((p) => p.id !== id));
   }
 
-  return { programs, addProgram, deleteProgram };
+  return { programs, addProgram, renameProgram, deleteProgram };
 }

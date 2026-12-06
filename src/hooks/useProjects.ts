@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Milestone, Project, ProjectStatus } from '../types';
 import { loadFromStorage, newId, saveToStorage, STORAGE_KEYS } from '../services/storage';
 import { isProjectFullyDone } from '../services/milestoneUtils';
+import { localTodayIso } from '../services/dateUtils';
 
 // 固定 id 的虛擬專案，讓沒有對應真實 NPI 專案的雜項待辦事項有地方掛。
 // 不算「真的」專案，Project 列表頁會把它濾掉，但 Task 建立時的專案選單看得到。
@@ -13,7 +14,7 @@ function buildDefaultProject(): Project {
     name: '日常行政/雜項',
     productLine: '',
     grade: '',
-    startDate: new Date().toISOString().slice(0, 10),
+    startDate: localTodayIso(),
     appliedTemplateId: '',
     status: '進行中',
     owner: '',
@@ -35,17 +36,14 @@ export interface NewProjectInput {
 }
 
 export function useProjects() {
-  const [projects, setProjects] = useState<Project[]>(() => loadFromStorage(STORAGE_KEYS.projects, [] as Project[]));
+  const [projects, setProjects] = useState<Project[]>(() => {
+    const stored = loadFromStorage(STORAGE_KEYS.projects, [] as Project[]);
+    return stored.some((p) => p.id === DEFAULT_PROJECT_ID) ? stored : [buildDefaultProject(), ...stored];
+  });
 
   useEffect(() => {
     saveToStorage(STORAGE_KEYS.projects, projects);
   }, [projects]);
-
-  // 確保虛擬的「日常行政/雜項」專案一定存在，不管其他真實專案有沒有建過。
-  useEffect(() => {
-    setProjects((prev) => (prev.some((p) => p.id === DEFAULT_PROJECT_ID) ? prev : [buildDefaultProject(), ...prev]));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   function addProject(input: NewProjectInput) {
     const project: Project = {
@@ -90,8 +88,51 @@ export function useProjects() {
   }
 
   function deleteProject(id: string) {
+    if (id === DEFAULT_PROJECT_ID) return;
     setProjects((prev) => prev.filter((p) => p.id !== id));
   }
 
-  return { projects, addProject, updateProject, setStatus, updateMilestones, deleteProject };
+  function clearProgramFromProjects(programId: string) {
+    setProjects((prev) => prev.map((p) => (p.programId === programId ? { ...p, programId: undefined } : p)));
+  }
+
+  // 規格欄位在「清單 ↔ 文字」間切換型別時，自動把既有專案的欄位值轉成對應型別，避免資料隱形。
+  function convertSpecFieldValues(fieldId: string, toList: boolean) {
+    setProjects((prev) =>
+      prev.map((p) => {
+        if (!p.specValues || !(fieldId in p.specValues)) return p;
+        const current = p.specValues[fieldId];
+        if (toList) {
+          if (Array.isArray(current)) return p;
+          const items = current.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
+          return { ...p, specValues: { ...p.specValues, [fieldId]: items } };
+        }
+        if (typeof current === 'string') return p;
+        return { ...p, specValues: { ...p.specValues, [fieldId]: current.filter(Boolean).join(', ') } };
+      })
+    );
+  }
+
+  function removeSpecFieldFromProjects(fieldId: string) {
+    setProjects((prev) =>
+      prev.map((p) => {
+        if (!p.specValues || !(fieldId in p.specValues)) return p;
+        const nextSpec = { ...p.specValues };
+        delete nextSpec[fieldId];
+        return { ...p, specValues: nextSpec };
+      })
+    );
+  }
+
+  return {
+    projects,
+    addProject,
+    updateProject,
+    setStatus,
+    updateMilestones,
+    deleteProject,
+    clearProgramFromProjects,
+    convertSpecFieldValues,
+    removeSpecFieldFromProjects,
+  };
 }

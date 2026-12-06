@@ -93,7 +93,7 @@ export function getUpcomingTaskLeaves(tasks: Task[], today: string, weekEnd: str
 
 export function sortTasksByDueDate(tasks: Task[]): Task[] {
   return [...tasks].sort((a, b) =>
-    (a.dueDate ?? '9999-99-99').localeCompare(b.dueDate ?? '9999-99-99')
+    (getEffectiveDueDate(a) ?? '9999-99-99').localeCompare(getEffectiveDueDate(b) ?? '9999-99-99')
   );
 }
 

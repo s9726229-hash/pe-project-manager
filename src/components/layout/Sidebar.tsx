@@ -70,7 +70,7 @@ export default function Sidebar({ currentView, onNavigate, onOpenSearch }: Sideb
         >
           <ClockIcon size={16} />
           <span className="flex-1 text-left">版本記錄</span>
-          <span className="text-xs font-mono text-ink-faint">v1.5</span>
+          <span className="text-xs font-mono text-ink-faint">v1.6</span>
         </button>
       </div>
     </aside>

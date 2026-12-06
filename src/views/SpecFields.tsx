@@ -5,16 +5,19 @@ import type { useSpecFields } from '../hooks/useSpecFields';
 
 interface SpecFieldsProps {
   specFieldsApi: ReturnType<typeof useSpecFields>;
+  onConvertFieldValues?: (fieldId: string, toList: boolean) => void;
+  onRemoveFieldValues?: (fieldId: string) => void;
 }
 
 const TYPE_OPTIONS: SpecFieldType[] = ['文字', '長文字', '選項', '人員', '驗證狀態', '清單'];
 
-export default function SpecFields({ specFieldsApi }: SpecFieldsProps) {
+export default function SpecFields({ specFieldsApi, onConvertFieldValues, onRemoveFieldValues }: SpecFieldsProps) {
   const { fields, addField, renameField, changeFieldType, setFieldOptions, deleteField, moveField } = specFieldsApi;
 
   const [newLabel, setNewLabel] = useState('');
   const [newType, setNewType] = useState<SpecFieldType>('文字');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [optionDrafts, setOptionDrafts] = useState<Record<string, string>>({});
 
   function handleAdd() {
     if (!newLabel.trim()) return;
@@ -22,12 +25,26 @@ export default function SpecFields({ specFieldsApi }: SpecFieldsProps) {
     setNewLabel('');
   }
 
-  function handleOptionsChange(id: string, raw: string) {
+  function handleOptionsInput(id: string, raw: string) {
+    setOptionDrafts((prev) => ({ ...prev, [id]: raw }));
     const options = raw
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean);
     setFieldOptions(id, options);
+  }
+
+  function handleTypeChange(id: string, prevType: SpecFieldType, nextType: SpecFieldType) {
+    changeFieldType(id, nextType);
+    if ((prevType === '清單') !== (nextType === '清單')) {
+      onConvertFieldValues?.(id, nextType === '清單');
+    }
+  }
+
+  function handleConfirmDelete(id: string) {
+    deleteField(id);
+    onRemoveFieldValues?.(id);
+    setConfirmDeleteId(null);
   }
 
   return (
@@ -70,7 +87,7 @@ export default function SpecFields({ specFieldsApi }: SpecFieldsProps) {
               <select
                 className="bg-surface rounded px-2 py-1.5 text-sm shrink-0"
                 value={f.type}
-                onChange={(e) => changeFieldType(f.id, e.target.value as SpecFieldType)}
+                onChange={(e) => handleTypeChange(f.id, f.type, e.target.value as SpecFieldType)}
               >
                 {TYPE_OPTIONS.map((t) => (
                   <option key={t} value={t}>
@@ -82,7 +99,7 @@ export default function SpecFields({ specFieldsApi }: SpecFieldsProps) {
               {confirmDeleteId === f.id ? (
                 <div className="flex items-center gap-1 text-xs shrink-0">
                   <span className="text-ink-muted">確認刪除？</span>
-                  <button onClick={() => deleteField(f.id)} className="text-danger hover:text-danger">
+                  <button onClick={() => handleConfirmDelete(f.id)} className="text-danger hover:text-danger">
                     確認
                   </button>
                   <button onClick={() => setConfirmDeleteId(null)} className="text-ink-faint hover:text-ink-subtle">
@@ -105,8 +122,8 @@ export default function SpecFields({ specFieldsApi }: SpecFieldsProps) {
                 <input
                   className="w-full bg-surface rounded px-2 py-1 text-xs"
                   placeholder="建議選項，用逗號分隔（例：BGA152, BGA154, BGA178）"
-                  defaultValue={(f.options ?? []).join(', ')}
-                  onBlur={(e) => handleOptionsChange(f.id, e.target.value)}
+                  value={optionDrafts[f.id] ?? (f.options ?? []).join(', ')}
+                  onChange={(e) => handleOptionsInput(f.id, e.target.value)}
                 />
               </div>
             )}

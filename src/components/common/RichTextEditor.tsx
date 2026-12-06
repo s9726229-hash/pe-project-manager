@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Table2 } from 'lucide-react';
-import { buildTableHtml, extractExcelTable } from '../../services/richText';
+import { buildTableHtml, extractExcelTable, sanitizeRichHtml } from '../../services/richText';
 
 interface RichTextEditorProps {
   value: string;
@@ -17,16 +17,22 @@ export default function RichTextEditor({ value, onChange, placeholder, className
   const [rows, setRows] = useState(3);
   const [cols, setCols] = useState(3);
   const savedRange = useRef<Range | null>(null);
+  const lastEmittedRef = useRef<string | null>(null);
 
-  // 只有「外部換了一則不同的筆記」才整段覆寫 DOM，避免每次打字（onChange 回流）洗掉游標位置。
+  // 只有「外部換了一則不同的筆記或載入存檔」才淨化並覆寫 DOM，避免每次打字（onChange 回流）洗掉游標位置。
   useEffect(() => {
-    if (ref.current && ref.current.innerHTML !== value) {
-      ref.current.innerHTML = value || '';
+    if (!ref.current) return;
+    if (value === lastEmittedRef.current) return;
+    const clean = sanitizeRichHtml(value || '');
+    if (ref.current.innerHTML !== clean) {
+      ref.current.innerHTML = clean;
     }
   }, [value]);
 
   function emitChange() {
-    onChange(ref.current?.innerHTML ?? '');
+    const html = ref.current?.innerHTML ?? '';
+    lastEmittedRef.current = html;
+    onChange(html);
   }
 
   function insertHtmlAtCursor(html: string) {
@@ -36,19 +42,28 @@ export default function RichTextEditor({ value, onChange, placeholder, className
   }
 
   function handlePaste(e: React.ClipboardEvent<HTMLDivElement>) {
+    e.preventDefault();
     const html = e.clipboardData.getData('text/html');
     if (html && /<table/i.test(html)) {
       const table = extractExcelTable(html);
       if (table) {
-        e.preventDefault();
         insertHtmlAtCursor(table + '<p><br></p>');
         return;
       }
     }
-    // 一般貼上：只留純文字，不帶入外部網頁/文件的樣式
+    // 一般貼上：只留純文字，不帶入外部網頁/文件的樣式與未淨化 HTML
     const text = e.clipboardData.getData('text/plain');
     if (text) {
-      e.preventDefault();
+      document.execCommand('insertText', false, text);
+      emitChange();
+    }
+  }
+
+  function handleDrop(e: React.DragEvent<HTMLDivElement>) {
+    e.preventDefault();
+    const text = e.dataTransfer.getData('text/plain');
+    if (text) {
+      ref.current?.focus();
       document.execCommand('insertText', false, text);
       emitChange();
     }
@@ -116,6 +131,7 @@ export default function RichTextEditor({ value, onChange, placeholder, className
         suppressContentEditableWarning
         onInput={emitChange}
         onPaste={handlePaste}
+        onDrop={handleDrop}
         onBlur={emitChange}
         data-placeholder={placeholder}
         className={`rich-editor flex-1 outline-none overflow-auto ${className ?? ''}`}

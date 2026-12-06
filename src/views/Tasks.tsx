@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import type { useTasks } from '../hooks/useTasks';
 import type { useProjects } from '../hooks/useProjects';
+import { DEFAULT_PROJECT_ID } from '../hooks/useProjects';
 import type { Task } from '../types';
-import { getEffectiveDueDate } from '../services/taskUtils';
+import { getEffectiveDueDate, getEffectiveStatus } from '../services/taskUtils';
 import {
   countTaskLeaves,
   getTasksForTab,
   mergeFilteredTaskUpdate,
   type TaskPageTab,
 } from '../services/taskSelectors';
+import { addCalendarDaysIso, localTodayIso, startOfWeekIso } from '../services/dateUtils';
 import TaskRow from '../components/tasks/TaskRow';
 import NewTaskForm from '../components/tasks/NewTaskForm';
 
@@ -17,34 +19,22 @@ interface TasksProps {
   projectsApi: ReturnType<typeof useProjects>;
 }
 
-type Bucket = 'overdue' | 'today' | 'week' | 'later' | 'none';
+type Bucket = 'overdue' | 'today' | 'week' | 'later' | 'none' | 'done';
 
 const TABS: TaskPageTab[] = ['全部', '進行中', '延遲', '本週／之後', '已完成'];
-const BUCKET_ORDER: Bucket[] = ['overdue', 'today', 'week', 'later', 'none'];
+const BUCKET_ORDER: Bucket[] = ['overdue', 'today', 'week', 'later', 'none', 'done'];
 const BUCKET_META: Record<Bucket, { label: string; color: string }> = {
   overdue: { label: '延遲', color: 'text-danger' },
   today: { label: '今天', color: 'text-warning' },
   week: { label: '本週', color: 'text-info' },
   later: { label: '之後', color: 'text-ink-muted' },
   none: { label: '未排期限', color: 'text-ink-faint' },
+  done: { label: '已完成', color: 'text-success' },
 };
 
-function todayIso() { return new Date().toISOString().slice(0, 10); }
-
-function addDays(iso: string, n: number) {
-  const date = new Date(iso);
-  date.setDate(date.getDate() + n);
-  return date.toISOString().slice(0, 10);
-}
-
-function startOfWeek(iso: string) {
-  const date = new Date(iso);
-  const day = date.getDay();
-  date.setDate(date.getDate() - day + (day === 0 ? -6 : 1));
-  return date.toISOString().slice(0, 10);
-}
-
-function getBucket(dueDate: string | undefined, today: string, weekEnd: string): Bucket {
+function getBucket(task: Task, today: string, weekEnd: string): Bucket {
+  if (getEffectiveStatus(task) === '已完成') return 'done';
+  const dueDate = getEffectiveDueDate(task);
   if (!dueDate) return 'none';
   if (dueDate < today) return 'overdue';
   if (dueDate === today) return 'today';
@@ -55,20 +45,40 @@ function getBucket(dueDate: string | undefined, today: string, weekEnd: string):
 export default function Tasks({ tasksApi, projectsApi }: TasksProps) {
   const { tasks, addTask, updateTask, postponeTask, addSubTask, deleteTask } = tasksApi;
   const [activeTab, setActiveTab] = useState<TaskPageTab>('全部');
-  const today = todayIso();
-  const weekEnd = addDays(startOfWeek(today), 6);
-  const visibleTasks = getTasksForTab(tasks, activeTab, today)
+  const [filterProjectId, setFilterProjectId] = useState<string>('ALL');
+  const today = localTodayIso();
+  const weekEnd = addCalendarDaysIso(startOfWeekIso(today), 6) ?? today;
+  const projectScopedTasks = filterProjectId === 'ALL'
+    ? tasks
+    : tasks.filter((task) => task.projectId === filterProjectId);
+  const visibleTasks = getTasksForTab(projectScopedTasks, activeTab, today)
     .sort((a, b) => (getEffectiveDueDate(a) ?? '9999-99-99').localeCompare(getEffectiveDueDate(b) ?? '9999-99-99'));
-  const buckets: Record<Bucket, Task[]> = { overdue: [], today: [], week: [], later: [], none: [] };
+  const buckets: Record<Bucket, Task[]> = { overdue: [], today: [], week: [], later: [], none: [], done: [] };
+  const selectableProjects = projectsApi.projects.filter((p) => p.id !== DEFAULT_PROJECT_ID);
 
   for (const task of visibleTasks) {
-    buckets[getBucket(getEffectiveDueDate(task), today, weekEnd)].push(task);
+    buckets[getBucket(task, today, weekEnd)].push(task);
   }
 
   return (
     <div>
-      <div className="mb-4 flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">任務清單</h1>
+      <div className="mb-4 flex items-center justify-between gap-3 flex-wrap">
+        <h1 className="text-2xl font-semibold">待辦事項</h1>
+        <label className="flex items-center gap-2 text-xs text-ink-muted">
+          專案篩選
+          <select
+            aria-label="依專案篩選任務"
+            value={filterProjectId}
+            onChange={(e) => setFilterProjectId(e.target.value)}
+            className="bg-surface border border-edge rounded-lg px-2.5 py-1.5 text-xs text-ink outline-none"
+          >
+            <option value="ALL">全部專案</option>
+            <option value={DEFAULT_PROJECT_ID}>日常行政/雜項</option>
+            {selectableProjects.map((p) => (
+              <option key={p.id} value={p.id}>{p.name}</option>
+            ))}
+          </select>
+        </label>
       </div>
 
       <NewTaskForm projects={projectsApi.projects} onCreate={addTask} />
@@ -91,7 +101,7 @@ export default function Tasks({ tasksApi, projectsApi }: TasksProps) {
             >
               {tab}
               <span className="ml-1.5 text-xs text-ink-faint">
-                {countTaskLeaves(getTasksForTab(tasks, tab, today))}
+                {countTaskLeaves(getTasksForTab(projectScopedTasks, tab, today))}
               </span>
             </button>
           );
@@ -108,20 +118,43 @@ export default function Tasks({ tasksApi, projectsApi }: TasksProps) {
               <span className="text-xs text-ink-faint">{countTaskLeaves(buckets[bucket])} 項</span>
               <div className="h-px flex-1 bg-surface" />
             </div>
-            <div className="space-y-2">
-              {buckets[bucket].map((task) => (
-                <TaskRow
-                  key={task.id}
-                  task={task}
-                  onChange={(updated) => {
-                    const source = tasks.find((task) => task.id === updated.id);
-                    updateTask(updated.id, source ? mergeFilteredTaskUpdate(source, updated) : updated);
-                  }}
-                  onPostpone={postponeTask}
-                  onAddSubTask={addSubTask}
-                  onDelete={deleteTask}
-                />
-              ))}
+            <div className="space-y-2 overflow-x-auto">
+              {buckets[bucket].map((task) => {
+                const project = projectsApi.projects.find((p) => p.id === task.projectId);
+                return (
+                  <div key={task.id} className="space-y-1">
+                    {filterProjectId === 'ALL' && (
+                      <div className="flex items-center gap-2 px-1 text-[11px] text-ink-faint">
+                        <span>歸屬：</span>
+                        <select
+                          aria-label={`調整 ${task.title} 所屬專案`}
+                          value={task.projectId}
+                          onChange={(e) => updateTask(task.id, { projectId: e.target.value })}
+                          className="bg-transparent text-ink-muted hover:text-ink outline-none cursor-pointer"
+                        >
+                          <option value={DEFAULT_PROJECT_ID} className="bg-panel text-ink">日常行政/雜項</option>
+                          {selectableProjects.map((p) => (
+                            <option key={p.id} value={p.id} className="bg-panel text-ink">{p.name}</option>
+                          ))}
+                          {!project && task.projectId !== DEFAULT_PROJECT_ID && (
+                            <option value={task.projectId} className="bg-panel text-ink">未歸屬專案</option>
+                          )}
+                        </select>
+                      </div>
+                    )}
+                    <TaskRow
+                      task={task}
+                      onChange={(updated) => {
+                        const source = tasks.find((t) => t.id === updated.id);
+                        updateTask(updated.id, source ? mergeFilteredTaskUpdate(source, updated) : updated);
+                      }}
+                      onPostpone={postponeTask}
+                      onAddSubTask={addSubTask}
+                      onDelete={deleteTask}
+                    />
+                  </div>
+                );
+              })}
             </div>
           </section>
         ))}

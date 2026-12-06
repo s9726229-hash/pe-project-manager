@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Program, Template, TemplateCategory } from '../../types';
 import { applyTemplateSteps } from '../../services/scheduling';
+import { localTodayIso } from '../../services/dateUtils';
 
 interface NewProjectModalProps {
   categories: TemplateCategory[];
@@ -22,10 +23,6 @@ interface NewProjectModalProps {
 
 const NEW_PROGRAM_VALUE = '__new__';
 
-function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
 export default function NewProjectModal({ categories, templates, programs, onAddProgram, onCancel, onCreate }: NewProjectModalProps) {
   // 範本不限分類，各種範本都能選——只是預設優先選「專案階段範本」分類底下的預設範本，比較符合多數情況。
   const stageCategory = categories.find((c) => c.name === '專案階段範本');
@@ -38,12 +35,20 @@ export default function NewProjectModal({ categories, templates, programs, onAdd
   const [productLine, setProductLine] = useState('');
   const [grade, setGrade] = useState('');
   const [notes, setNotes] = useState('');
-  const [startDate, setStartDate] = useState(todayIso());
+  const [startDate, setStartDate] = useState(localTodayIso());
   const [owner, setOwner] = useState('');
   const [templateId, setTemplateId] = useState(defaultTemplate?.id ?? '');
 
   const creatingProgram = programId === NEW_PROGRAM_VALUE;
-  const canSubmit = name.trim() && startDate && templateId && (!creatingProgram || newProgramName.trim());
+  const canSubmit = !!(name.trim() && startDate && (!creatingProgram || newProgramName.trim()));
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') onCancel();
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onCancel]);
 
   function handleSubmit() {
     if (!canSubmit) return;
@@ -64,13 +69,19 @@ export default function NewProjectModal({ categories, templates, programs, onAdd
   }
 
   return (
-    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-      <div className="bg-panel border border-edge rounded-xl p-6 w-full max-w-md space-y-4">
+    <div
+      className="fixed inset-0 bg-canvas/80 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+      onClick={onCancel}
+    >
+      <div
+        className="bg-panel border border-edge rounded-xl p-6 w-full max-w-md space-y-4 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
         <h2 className="text-lg font-semibold">新增專案</h2>
         <p className="text-xs text-ink-faint -mt-2">命名參考：主控/Other － 機種 － PCB板號 － 產品等級 － 備註（例：E28－M.2 2280－XXXXX－商－DELL）</p>
 
         <label className="text-xs text-ink-muted space-y-1 block">
-          大專案名稱（選填）
+          主控/Other（選填）
           <select
             className="w-full bg-surface rounded px-2 py-1.5 text-sm"
             value={programId}
@@ -82,7 +93,7 @@ export default function NewProjectModal({ categories, templates, programs, onAdd
                 {p.name}
               </option>
             ))}
-            <option value={NEW_PROGRAM_VALUE}>＋ 新增大專案...</option>
+            <option value={NEW_PROGRAM_VALUE}>＋ 新增主控/Other...</option>
           </select>
         </label>
 
@@ -163,11 +174,15 @@ export default function NewProjectModal({ categories, templates, programs, onAdd
           </select>
         </label>
 
-        {templateId && (
+        {templates.length === 0 ? (
+          <p className="text-xs text-warning">
+            目前尚未建立任何範本，將建立空白排程專案（之後可在專案排程頁手動新增項目，或先到「範本管理」建立範本）。
+          </p>
+        ) : templateId ? (
           <p className="text-xs text-ink-faint">
             套用後會依範本自動排出完整里程碑時程，套用完仍可在專案裡自由調整。
           </p>
-        )}
+        ) : null}
 
         <div className="flex justify-end gap-2 pt-2">
           <button onClick={onCancel} className="px-3 py-1.5 text-sm text-ink-muted hover:text-ink">

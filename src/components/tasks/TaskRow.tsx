@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { CalendarDays, ChevronDown, ChevronRight, Flame, Plus, Trash2 } from 'lucide-react';
 import type { Task } from '../../types';
 import { getEffectiveDueDate, getEffectiveStatus, getTaskOverdueDays, isParentTask, isTaskUrgent } from '../../services/taskUtils';
+import { localTodayIso } from '../../services/dateUtils';
 
 interface TaskRowProps {
   task: Task;
@@ -28,13 +29,14 @@ export default function TaskRow({ task, onChange, onPostpone, onAddSubTask, onDe
   const [notesOpen, setNotesOpen] = useState(false);
   const [blockerOpen, setBlockerOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [confirmDeleteParent, setConfirmDeleteParent] = useState(false);
 
   const isParent = isParentTask(task);
   const effectiveStatus = getEffectiveStatus(task);
   const effectiveDueDate = getEffectiveDueDate(task);
   const urgent = isTaskUrgent(task);
   const done = effectiveStatus === '已完成';
-  const overdueDays = getTaskOverdueDays(task, new Date().toISOString().slice(0, 10));
+  const overdueDays = getTaskOverdueDays(task, localTodayIso());
 
   function updateField(patch: Partial<Task>) { onChange({ ...task, ...patch }); }
 
@@ -109,11 +111,21 @@ export default function TaskRow({ task, onChange, onPostpone, onAddSubTask, onDe
             >
               <Plus size={13} />
             </button>
-            <button type="button" title="刪除任務" onClick={() => onDelete(task.id)} className={`${TOOL_BUTTON_BASE} hover:border-danger/40 hover:text-danger`}>
+            <button type="button" title="刪除任務" onClick={() => setConfirmDeleteParent((v) => !v)} className={`${TOOL_BUTTON_BASE} hover:border-danger/40 hover:text-danger`}>
               <Trash2 size={14} />
             </button>
           </div>
         </div>
+
+        {confirmDeleteParent && (
+          <div className="flex items-center justify-between gap-2 bg-danger/10 border-t border-danger/30 px-3 py-1.5 text-xs">
+            <span className="text-danger">確認刪除此父任務與底下 {task.subTasks?.length ?? 0} 個子任務？</span>
+            <div className="flex items-center gap-2 shrink-0">
+              <button type="button" onClick={() => onDelete(task.id)} className="text-danger font-medium hover:underline">確認刪除</button>
+              <button type="button" onClick={() => setConfirmDeleteParent(false)} className="text-ink-faint hover:text-ink-subtle">取消</button>
+            </div>
+          </div>
+        )}
 
         {blockerOpen && (
           <div className="bg-warning/5 px-3 pt-2">

@@ -1,4 +1,5 @@
-import type { Milestone } from '../types';
+import type { Milestone, Project } from '../types';
+import { formatLocalDate } from './dateUtils';
 
 // 大類（有 subMilestones 的節點）不記錄自己的日期/狀態，一律由子項目推算——
 // 這裡集中處理這些「推算」邏輯，其他地方（列表頁、Dashboard、排程進度頁）都共用。
@@ -42,9 +43,11 @@ export function computeProgressPercent(milestones: Milestone[]): number {
   return Math.round((done / leaves.length) * 100);
 }
 
-// 「目前階段」：第一個還沒全部完成的頂層項目（大類或葉節點）。
+// 「目前階段」：依 groupOrder 排序後，第一個還沒全部完成的頂層項目（大類或葉節點）。
 export function getCurrentStage(milestones: Milestone[]): Milestone | undefined {
-  return milestones.find((m) => !isMilestoneDone(m)) ?? milestones[milestones.length - 1];
+  if (milestones.length === 0) return undefined;
+  const ordered = [...milestones].sort((a, b) => a.groupOrder - b.groupOrder);
+  return ordered.find((m) => !isMilestoneDone(m)) ?? ordered[ordered.length - 1];
 }
 
 export type TodayRelativeStatus = 'done' | 'overdue' | 'current' | 'upcoming';
@@ -54,21 +57,31 @@ export type TodayRelativeStatus = 'done' | 'overdue' | 'current' | 'upcoming';
 export function getTodayRelativeStatus(m: Milestone, today: Date = new Date()): TodayRelativeStatus {
   if (m.status === '已完成') return 'done';
   if (m.status === '進行中') return 'current';
-  const todayStr = today.toISOString().slice(0, 10);
+  const todayStr = formatLocalDate(today);
   if (m.plannedDate && todayStr > m.plannedDate) return 'overdue';
   if (m.plannedStartDate && todayStr >= m.plannedStartDate) return 'current';
   return 'upcoming';
 }
 
-// 大類/葉節點都適用：大類沒有自己的日期，改用推算出來的日期範圍判斷。
+// 大類/葉節點都適用：大類沒有自己的日期，改用推算出來的日期範圍與子項狀態判斷。
 export function getMilestoneTodayStatus(m: Milestone, today: Date = new Date()): TodayRelativeStatus {
   if (isMilestoneDone(m)) return 'done';
   if (!isGroupMilestone(m)) return getTodayRelativeStatus(m, today);
   const { start, end } = getMilestoneDateRange(m);
-  const todayStr = today.toISOString().slice(0, 10);
+  const todayStr = formatLocalDate(today);
   if (end && todayStr > end) return 'overdue';
+  if (flattenLeaves(m.subMilestones!).some((leaf) => leaf.status === '進行中')) return 'current';
   if (start && todayStr >= start) return 'current';
   return 'upcoming';
+}
+
+// 專案是否有近期／逾期風險（與 Dashboard、專案列表共用同一套判定標準）：
+// 僅針對未取消、未完成的專案，檢查是否有未完成葉節點的預計完成日 <= 本週日。
+export function isProjectAtRisk(project: Project, weekEnd: string): boolean {
+  if (project.status === '取消' || project.status === '已完成') return false;
+  return flattenLeaves(project.milestones).some(
+    (milestone) => milestone.status !== '已完成' && !!milestone.plannedDate && milestone.plannedDate <= weekEnd
+  );
 }
 
 export function getNextMilestoneDate(milestones: Milestone[]): string | undefined {
@@ -124,6 +137,9 @@ export function addSubMilestone(milestones: Milestone[], parentId: string, newLe
         plannedStartDate: undefined,
         plannedDate: undefined,
         durationDays: undefined,
+        actualDate: undefined,
+        owner: undefined,
+        status: undefined,
         checklistItems: undefined
       };
     }

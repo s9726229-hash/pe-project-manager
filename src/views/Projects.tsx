@@ -1,14 +1,13 @@
 import { useEffect, useState } from 'react';
 import type { useProjects } from '../hooks/useProjects';
+import { DEFAULT_PROJECT_ID } from '../hooks/useProjects';
 import type { useTasks } from '../hooks/useTasks';
 import type { useTemplates } from '../hooks/useTemplates';
 import type { usePrograms } from '../hooks/usePrograms';
-import type { useCases } from '../hooks/useCases';
 import type { useNotes } from '../hooks/useNotes';
-import type { useDocuments } from '../hooks/useDocuments';
 import type { useSpecFields } from '../hooks/useSpecFields';
 import ProjectList from '../components/projects/ProjectList';
-import ProjectDetail from '../components/projects/ProjectDetail';
+import ProjectDetail, { type ProjectDetailTab } from '../components/projects/ProjectDetail';
 import NewProjectModal, { buildMilestonesForTemplate } from '../components/projects/NewProjectModal';
 
 interface ProjectsProps {
@@ -16,11 +15,10 @@ interface ProjectsProps {
   tasksApi: ReturnType<typeof useTasks>;
   templatesApi: ReturnType<typeof useTemplates>;
   programsApi: ReturnType<typeof usePrograms>;
-  casesApi: ReturnType<typeof useCases>;
   notesApi: ReturnType<typeof useNotes>;
-  documentsApi: ReturnType<typeof useDocuments>;
   specFieldsApi: ReturnType<typeof useSpecFields>;
   focusProjectId?: string | null;
+  focusProjectTab?: ProjectDetailTab | null;
   onFocusConsumed?: () => void;
 }
 
@@ -29,39 +27,43 @@ export default function Projects({
   tasksApi,
   templatesApi,
   programsApi,
-  casesApi,
   notesApi,
-  documentsApi,
   specFieldsApi,
   focusProjectId,
+  focusProjectTab,
   onFocusConsumed
 }: ProjectsProps) {
-  const { projects, addProject, updateProject, updateMilestones, deleteProject } = projectsApi;
-  const { tasks, updateTask, postponeTask, addSubTask, deleteTask } = tasksApi;
+  const { projects, addProject, updateProject, updateMilestones, deleteProject, clearProgramFromProjects } = projectsApi;
+  const { tasks, addTask, updateTask, postponeTask, addSubTask, deleteTask, reassignTasksByProject } = tasksApi;
   const { categories, templates } = templatesApi;
-  const { programs, addProgram } = programsApi;
-  const { deleteCasesByProject } = casesApi;
+  const { programs, addProgram, renameProgram, deleteProgram } = programsApi;
   const { notes, saveNote, deleteNotesByProject } = notesApi;
-  const { deleteDocumentsByProject } = documentsApi;
 
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
+  const [detailInitialTab, setDetailInitialTab] = useState<ProjectDetailTab | undefined>(undefined);
   const [showNewProject, setShowNewProject] = useState(false);
 
-  // 從 Dashboard 點卡片跳進來時，直接打開對應專案的詳情頁。
+  // 從 Dashboard / 專案總表 / 搜尋跳進來時，直接打開對應專案與指定分頁。
   useEffect(() => {
     if (focusProjectId) {
       setSelectedProjectId(focusProjectId);
+      setDetailInitialTab(focusProjectTab ?? 'SCHEDULE');
       onFocusConsumed?.();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusProjectId]);
+  }, [focusProjectId, focusProjectTab]);
 
   const selectedProject = projects.find((p) => p.id === selectedProjectId) ?? null;
 
+  function handleDeleteProgram(programId: string) {
+    clearProgramFromProjects(programId);
+    deleteProgram(programId);
+  }
+
   function handleDeleteProject(id: string) {
-    deleteCasesByProject(id);
+    if (id === DEFAULT_PROJECT_ID) return;
+    reassignTasksByProject(id, DEFAULT_PROJECT_ID);
     deleteNotesByProject(id);
-    deleteDocumentsByProject(id);
     deleteProject(id);
     setSelectedProjectId(null);
   }
@@ -93,6 +95,7 @@ export default function Projects({
         onUpdateProject={updateProject}
         onUpdateMilestones={updateMilestones}
         tasks={tasks}
+        onAddTask={addTask}
         onChangeTask={(task) => updateTask(task.id, task)}
         onPostponeTask={postponeTask}
         onAddSubTask={addSubTask}
@@ -100,13 +103,23 @@ export default function Projects({
         notes={notes}
         onSaveNote={saveNote}
         specFields={specFieldsApi.fields}
+        initialTab={detailInitialTab}
       />
     );
   }
 
   return (
     <>
-      <ProjectList projects={projects} programs={programs} onOpen={setSelectedProjectId} onNewProject={() => setShowNewProject(true)} onDelete={handleDeleteProject} />
+      <ProjectList
+        projects={projects}
+        programs={programs}
+        onOpen={(id) => { setDetailInitialTab('SCHEDULE'); setSelectedProjectId(id); }}
+        onNewProject={() => setShowNewProject(true)}
+        onDelete={handleDeleteProject}
+        onAddProgram={addProgram}
+        onRenameProgram={renameProgram}
+        onDeleteProgram={handleDeleteProgram}
+      />
       {showNewProject && (
         <NewProjectModal
           categories={categories}

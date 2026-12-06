@@ -1,10 +1,6 @@
 import type { Template, TemplateCategory, TemplateStep } from '../types';
 import { newId } from './storage';
 
-function step(name: string, groupOrder: number, opts: Partial<TemplateStep> = {}): TemplateStep {
-  return { id: newId(), name, groupOrder, ...opts };
-}
-
 function stageGroup(name: string, groupOrder: number, subSteps: TemplateStep[]): TemplateStep {
   return { id: newId(), name, groupOrder, subSteps };
 }
@@ -15,8 +11,7 @@ function subItem(name: string, groupOrder: number, durationDays: number): Templa
 
 export function buildSeedCategories(): TemplateCategory[] {
   return [
-    { id: 'cat-project-stage', name: '專案階段範本' },
-    { id: 'cat-case-workflow', name: '案件流程範本' }
+    { id: 'cat-project-stage', name: '專案階段範本' }
   ];
 }
 
@@ -95,37 +90,5 @@ export function buildSeedTemplates(): Template[] {
     ]
   };
 
-  const ecnTemplate: Template = {
-    id: newId(),
-    categoryId: 'cat-case-workflow',
-    name: 'ECN',
-    isDefault: true,
-    steps: [
-      step('變更提出', 1),
-      step('影響評估', 2),
-      step('相關單位會簽', 3),
-      step('核准', 4),
-      step('文件/圖面更新', 5),
-      step('生產導入', 6),
-      step('結案', 7)
-    ]
-  };
-
-  const altMaterialTemplate: Template = {
-    id: newId(),
-    categoryId: 'cat-case-workflow',
-    name: '替代料',
-    steps: [
-      step('提出申請', 1),
-      step('工程評估', 2),
-      step('樣品驗證', 3),
-      step('品保/可靠性測試', 4),
-      step('簽核核准', 5),
-      step('BOM/文件更新', 6),
-      step('導入量產', 7),
-      step('結案', 8)
-    ]
-  };
-
-  return [projectStageTemplate, ecnTemplate, altMaterialTemplate];
+  return [projectStageTemplate];
 }

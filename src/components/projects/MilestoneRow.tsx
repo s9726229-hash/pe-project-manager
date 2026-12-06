@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronRight, Plus, Trash2, X } from 'lucide-react';
 import type { Milestone } from '../../types';
-import { getMilestoneDateRange, getMilestoneTodayStatus, isGroupMilestone, isMilestoneDone } from '../../services/milestoneUtils';
+import { computeProgressPercent, getMilestoneDateRange, getMilestoneTodayStatus, isGroupMilestone, isMilestoneDone } from '../../services/milestoneUtils';
+import { localTodayIso } from '../../services/dateUtils';
 import { newId } from '../../services/storage';
 
 interface MilestoneRowProps {
   milestone: Milestone;
   onChange: (milestone: Milestone) => void;
+  onStartDateChange: (leafId: string, newValue: string) => void;
   onEndDateChange: (leafId: string, newValue: string) => void;
   onAddSubItem: (parentId: string) => void;
   onDelete: (id: string) => void;
@@ -23,7 +25,14 @@ const TODAY_LABEL: Record<string, string> = {
   overdue: '逾期', current: '進行中', upcoming: '未開始', done: '已完成'
 };
 
-const PARALLEL_COLORS = ['rgb(var(--theme-ink-faint))', '#10b981', '#3b82f6', '#f59e0b', '#a855f7', '#f43f5e'];
+const PARALLEL_COLORS = [
+  'rgb(var(--theme-ink-faint))',
+  'rgb(var(--theme-success))',
+  'rgb(var(--theme-info))',
+  'rgb(var(--theme-warning))',
+  'rgb(var(--theme-accent))',
+  'rgb(var(--theme-danger))',
+];
 function parallelColor(order: number) { return PARALLEL_COLORS[order % PARALLEL_COLORS.length] ?? 'rgb(var(--theme-ink-faint))'; }
 
 interface Seg { order: number; items: Milestone[] }
@@ -39,20 +48,20 @@ function buildSegments(subs: Milestone[]): Seg[] {
   return segs;
 }
 
-function markAllDone(m: Milestone): Milestone {
-  if (isGroupMilestone(m)) return { ...m, subMilestones: m.subMilestones!.map(markAllDone) };
-  return { ...m, status: '已完成' };
+function markAllDone(m: Milestone, today: string): Milestone {
+  if (isGroupMilestone(m)) return { ...m, subMilestones: m.subMilestones!.map((sub) => markAllDone(sub, today)) };
+  return { ...m, status: '已完成', actualDate: m.actualDate ?? today };
 }
 
-export default function MilestoneRow({ milestone, onChange, onEndDateChange, onAddSubItem, onDelete, depth = 0 }: MilestoneRowProps) {
+export default function MilestoneRow({ milestone, onChange, onStartDateChange, onEndDateChange, onAddSubItem, onDelete, depth = 0 }: MilestoneRowProps) {
   const isGroup = isGroupMilestone(milestone);
   // 一進專案就把已經全數完成的群組先收起來，減少要往下滑的雜訊；使用者仍可手動展開。
   const [collapsed, setCollapsed] = useState(() => isGroup && isMilestoneDone(milestone));
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const range = getMilestoneDateRange(milestone);
   const todayStatus = getMilestoneTodayStatus(milestone);
   const subList = milestone.subMilestones ?? [];
-  const doneCount = subList.filter((s) => s.status === '已完成').length;
-  const progressPct = subList.length > 0 ? Math.round((doneCount / subList.length) * 100) : 0;
+  const progressPct = isGroup ? computeProgressPercent([milestone]) : 0;
 
   function updateField(patch: Partial<Milestone>) { onChange({ ...milestone, ...patch }); }
 
@@ -127,14 +136,25 @@ export default function MilestoneRow({ milestone, onChange, onEndDateChange, onA
               </div>
             )}
             <button
-              onClick={() => onChange(markAllDone(milestone))}
-              className="text-xs px-2 py-1 rounded border border-success/50 bg-success/20 text-success hover:bg-success/50 whitespace-nowrap opacity-0 group-hover/hdr:opacity-100 transition-opacity"
+              onClick={() => onChange(markAllDone(milestone, localTodayIso()))}
+              className="text-xs px-2 py-1 rounded border border-success/50 bg-success/20 text-success hover:bg-success/50 whitespace-nowrap opacity-0 group-hover/hdr:opacity-100 focus:opacity-100 transition-opacity"
             >
               全數完成
             </button>
-            <button onClick={() => onDelete(milestone.id)} className="text-ink-faint hover:text-danger p-0.5 opacity-0 group-hover/hdr:opacity-100 transition-opacity">
-              <Trash2 size={14} />
-            </button>
+            {confirmDelete ? (
+              <div className="flex items-center gap-1.5 text-xs">
+                <button onClick={() => onDelete(milestone.id)} className="text-danger hover:underline whitespace-nowrap">確認刪除</button>
+                <button onClick={() => setConfirmDelete(false)} className="text-ink-faint hover:text-ink-subtle whitespace-nowrap">取消</button>
+              </div>
+            ) : (
+              <button
+                aria-label={`刪除群組 ${milestone.name}`}
+                onClick={() => setConfirmDelete(true)}
+                className="text-ink-faint hover:text-danger p-0.5 opacity-0 group-hover/hdr:opacity-100 focus:opacity-100 transition-opacity"
+              >
+                <Trash2 size={14} />
+              </button>
+            )}
           </div>
         </div>
 
@@ -147,7 +167,7 @@ export default function MilestoneRow({ milestone, onChange, onEndDateChange, onA
               if (!isParallel) {
                 return (
                   <MilestoneRow key={seg.items[0].id} milestone={seg.items[0]} depth={1}
-                    onChange={handleSubChange} onEndDateChange={onEndDateChange}
+                    onChange={handleSubChange} onStartDateChange={onStartDateChange} onEndDateChange={onEndDateChange}
                     onAddSubItem={onAddSubItem} onDelete={onDelete} />
                 );
               }
@@ -160,7 +180,7 @@ export default function MilestoneRow({ milestone, onChange, onEndDateChange, onA
                   </div>
                   {seg.items.map((sub) => (
                     <MilestoneRow key={sub.id} milestone={sub} depth={1}
-                      onChange={handleSubChange} onEndDateChange={onEndDateChange}
+                      onChange={handleSubChange} onStartDateChange={onStartDateChange} onEndDateChange={onEndDateChange}
                       onAddSubItem={onAddSubItem} onDelete={onDelete} />
                   ))}
                 </div>
@@ -196,7 +216,7 @@ export default function MilestoneRow({ milestone, onChange, onEndDateChange, onA
           <label className="flex items-center gap-1 whitespace-nowrap">
             開始
             <input type="date" className="bg-surface rounded px-1.5 py-0.5 text-xs outline-none"
-              value={milestone.plannedStartDate ?? ''} onChange={(e) => updateField({ plannedStartDate: e.target.value })} />
+              value={milestone.plannedStartDate ?? ''} onChange={(e) => onStartDateChange(milestone.id, e.target.value)} />
           </label>
           <label className="flex items-center gap-1 whitespace-nowrap">
             結束
@@ -205,15 +225,25 @@ export default function MilestoneRow({ milestone, onChange, onEndDateChange, onA
               title="改結束時間會反推工期，後面項目跟著順延" />
           </label>
           <select className="bg-surface rounded px-1.5 py-0.5 text-xs shrink-0 outline-none"
-            value={milestone.status ?? '待辦'} onChange={(e) => updateField({ status: e.target.value as Milestone['status'] })}>
+            value={milestone.status ?? '待辦'}
+            onChange={(e) => {
+              const nextStatus = e.target.value as Milestone['status'];
+              updateField({
+                status: nextStatus,
+                actualDate: nextStatus === '已完成' ? (milestone.actualDate ?? localTodayIso()) : undefined
+              });
+            }}>
             <option value="待辦">待辦</option>
             <option value="進行中">進行中</option>
             <option value="已完成">已完成</option>
           </select>
           <input className="bg-surface rounded px-1.5 py-0.5 text-xs w-16 shrink-0 outline-none"
             placeholder="負責人" value={milestone.owner ?? ''} onChange={(e) => updateField({ owner: e.target.value })} />
-          <button onClick={() => onDelete(milestone.id)}
-            className="opacity-0 group-hover/row:opacity-100 transition-opacity text-ink-faint hover:text-danger p-0.5">
+          <button
+            aria-label={`刪除項目 ${milestone.name}`}
+            onClick={() => onDelete(milestone.id)}
+            className="opacity-0 group-hover/row:opacity-100 focus:opacity-100 transition-opacity text-ink-faint hover:text-danger p-0.5"
+          >
             <Trash2 size={14} />
           </button>
         </div>

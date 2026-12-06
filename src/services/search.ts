@@ -1,7 +1,8 @@
-import type { Case, KnowledgeCategory, KnowledgeNote, Note, Program, Project, Task } from '../types';
+import type { KnowledgeCategory, KnowledgeNote, Milestone, Note, Program, Project, Task } from '../types';
+import { DEFAULT_PROJECT_ID } from '../hooks/useProjects';
 import { stripHtml } from './richText';
 
-export type SearchResultKind = 'project' | 'task' | 'case' | 'note' | 'knowledge';
+export type SearchResultKind = 'project' | 'task' | 'note' | 'knowledge';
 
 export interface SearchResult {
   kind: SearchResultKind;
@@ -23,13 +24,32 @@ function flattenTasks(tasks: Task[]): Task[] {
   return out;
 }
 
+function collectMilestoneTexts(milestones: Milestone[]): string[] {
+  const out: string[] = [];
+  for (const m of milestones) {
+    out.push(m.name);
+    if (m.owner) out.push(m.owner);
+    if (m.subMilestones?.length) out.push(...collectMilestoneTexts(m.subMilestones));
+  }
+  return out;
+}
+
+function collectSpecTexts(specValues: Project['specValues']): string[] {
+  if (!specValues) return [];
+  const out: string[] = [];
+  for (const val of Object.values(specValues)) {
+    if (typeof val === 'string') out.push(val);
+    else if (Array.isArray(val)) out.push(...val);
+  }
+  return out;
+}
+
 export function globalSearch(
   query: string,
   data: {
     projects: Project[];
     programs: Program[];
     tasks: Task[];
-    cases: Case[];
     notes: Note[];
     knowledgeNotes: KnowledgeNote[];
     knowledgeCategories: KnowledgeCategory[];
@@ -39,10 +59,23 @@ export function globalSearch(
   if (!q) return [];
   const results: SearchResult[] = [];
 
-  // 專案
+  // 專案（排除系統虛擬的「日常行政/雜項」專案；同時比對主控名稱、規格值與里程碑）
   for (const p of data.projects) {
-    if (hit(q, p.name, p.productLine, p.grade, p.owner, p.notes)) {
-      const program = data.programs.find((pg) => pg.id === p.programId);
+    if (p.id === DEFAULT_PROJECT_ID) continue;
+    const program = data.programs.find((pg) => pg.id === p.programId);
+    if (
+      hit(
+        q,
+        p.name,
+        p.productLine,
+        p.grade,
+        p.owner,
+        p.notes,
+        program?.name,
+        ...collectSpecTexts(p.specValues),
+        ...collectMilestoneTexts(p.milestones),
+      )
+    ) {
       results.push({
         kind: 'project',
         id: p.id,
@@ -52,9 +85,9 @@ export function globalSearch(
     }
   }
 
-  // 待辦（含子任務）
+  // 待辦（含子任務、備註與受阻原因）
   for (const t of flattenTasks(data.tasks)) {
-    if (hit(q, t.title)) {
+    if (hit(q, t.title, t.notes, t.blocker)) {
       const project = data.projects.find((p) => p.id === t.projectId);
       results.push({
         kind: 'task',
@@ -65,25 +98,11 @@ export function globalSearch(
     }
   }
 
-  // 案件（含步驟名）
-  for (const c of data.cases) {
-    if (hit(q, c.name, c.partNumber, c.notes, c.caseTypeLabel, ...c.steps.map((s) => s.name))) {
-      const project = data.projects.find((p) => p.id === c.projectId);
-      results.push({
-        kind: 'case',
-        id: c.id,
-        title: c.name,
-        subtitle: `${c.caseTypeLabel} · ${project?.name ?? ''}`,
-        projectId: c.projectId,
-      });
-    }
-  }
-
   // 備忘事項
   for (const n of data.notes) {
-    if (hit(q, stripHtml(n.content))) {
+    const text = stripHtml(n.content);
+    if (hit(q, text)) {
       const project = data.projects.find((p) => p.id === n.projectId);
-      const text = stripHtml(n.content);
       results.push({
         kind: 'note',
         id: n.id,

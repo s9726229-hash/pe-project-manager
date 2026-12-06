@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import Sidebar from './components/layout/Sidebar';
 import SearchModal from './components/search/SearchModal';
+import type { ProjectDetailTab } from './components/projects/ProjectDetail';
 import Dashboard from './views/Dashboard';
 import Projects from './views/Projects';
 import Tasks from './views/Tasks';
@@ -15,9 +16,7 @@ import { useProjects } from './hooks/useProjects';
 import { useTemplates } from './hooks/useTemplates';
 import { usePrograms } from './hooks/usePrograms';
 import { useTasks } from './hooks/useTasks';
-import { useCases } from './hooks/useCases';
 import { useNotes } from './hooks/useNotes';
-import { useDocuments } from './hooks/useDocuments';
 import { useKnowledge } from './hooks/useKnowledge';
 import { useSpecFields } from './hooks/useSpecFields';
 import { initAutoBackup } from './services/autoBackup';
@@ -27,25 +26,25 @@ export type ViewState = 'DASHBOARD' | 'PROJECTS' | 'TASKS' | 'CALENDAR' | 'KNOWL
 export default function App() {
   const [view, setView] = useState<ViewState>('DASHBOARD');
   const [focusProjectId, setFocusProjectId] = useState<string | null>(null);
+  const [focusProjectTab, setFocusProjectTab] = useState<ProjectDetailTab | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
 
   const projectsApi = useProjects();
   const templatesApi = useTemplates();
   const programsApi = usePrograms();
   const tasksApi = useTasks();
-  const casesApi = useCases();
   const notesApi = useNotes();
-  const documentsApi = useDocuments();
   const knowledgeApi = useKnowledge();
   const specFieldsApi = useSpecFields();
 
-  function openProject(projectId: string) {
+  function openProject(projectId: string, initialTab?: ProjectDetailTab) {
     setFocusProjectId(projectId);
+    setFocusProjectTab(initialTab ?? 'SCHEDULE');
     setView('PROJECTS');
   }
 
   // 自動備份：每日快照 + 備份資料夾監聽
-  useEffect(() => { initAutoBackup(); }, []);
+  useEffect(() => initAutoBackup(), []);
 
   // Ctrl+K / Cmd+K 開啟搜尋
   useEffect(() => {
@@ -67,7 +66,6 @@ export default function App() {
           <Dashboard
             tasksApi={tasksApi}
             projectsApi={projectsApi}
-            casesApi={casesApi}
             programsApi={programsApi}
             onOpenProject={openProject}
             onOpenTasks={() => setView('TASKS')}
@@ -79,19 +77,24 @@ export default function App() {
             tasksApi={tasksApi}
             templatesApi={templatesApi}
             programsApi={programsApi}
-            casesApi={casesApi}
             notesApi={notesApi}
-            documentsApi={documentsApi}
             specFieldsApi={specFieldsApi}
             focusProjectId={focusProjectId}
-            onFocusConsumed={() => setFocusProjectId(null)}
+            focusProjectTab={focusProjectTab}
+            onFocusConsumed={() => { setFocusProjectId(null); setFocusProjectTab(null); }}
           />
         )}
         {view === 'TASKS' && <Tasks tasksApi={tasksApi} projectsApi={projectsApi} />}
         {view === 'CALENDAR' && <Calendar tasksApi={tasksApi} projectsApi={projectsApi} onNavigate={setView} onOpenProject={openProject} />}
         {view === 'KNOWLEDGE_BASE' && <KnowledgeBase knowledgeApi={knowledgeApi} />}
         {view === 'TEMPLATE_MANAGER' && <TemplateManager templatesApi={templatesApi} />}
-        {view === 'SPEC_FIELDS' && <SpecFields specFieldsApi={specFieldsApi} />}
+        {view === 'SPEC_FIELDS' && (
+          <SpecFields
+            specFieldsApi={specFieldsApi}
+            onConvertFieldValues={projectsApi.convertSpecFieldValues}
+            onRemoveFieldValues={projectsApi.removeSpecFieldFromProjects}
+          />
+        )}
         {view === 'SPEC_MATRIX' && (
           <SpecMatrix
             projectsApi={projectsApi}
@@ -109,7 +112,6 @@ export default function App() {
           projects={projectsApi.projects}
           programs={programsApi.programs}
           tasks={tasksApi.tasks}
-          cases={casesApi.cases}
           notes={notesApi.notes}
           knowledgeNotes={knowledgeApi.notes}
           knowledgeCategories={knowledgeApi.categories}

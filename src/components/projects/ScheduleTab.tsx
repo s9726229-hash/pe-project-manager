@@ -5,7 +5,8 @@ import {
   makeNewGroupMilestone,
   makeNewLeafMilestone,
   rescheduleAfterEndDateEdit,
-  rescheduleFromStart
+  rescheduleFromStart,
+  updateLeafStartDate
 } from '../../services/scheduling';
 import { addSubMilestone, findMilestoneById, nextGroupOrder, removeMilestoneById } from '../../services/milestoneUtils';
 import MilestoneRow from './MilestoneRow';
@@ -22,6 +23,11 @@ export default function ScheduleTab({ milestones, projectStartDate, onChange }: 
 
   function updateMilestone(updated: Milestone) {
     onChange(milestones.map((m) => (m.id === updated.id ? updated : m)));
+  }
+
+  // 改開始時間：同步重算該節點工期（或順推其結束日），避免後續重算蓋掉調整。
+  function handleStartDateChange(leafId: string, newValue: string) {
+    onChange(updateLeafStartDate(milestones, leafId, newValue));
   }
 
   // 改結束時間：反推工期，從專案啟動日整條重新排程，後面所有項目跟著順延/提前。
@@ -75,6 +81,7 @@ export default function ScheduleTab({ milestones, projectStartDate, onChange }: 
                 key={m.id}
                 milestone={m}
                 onChange={updateMilestone}
+                onStartDateChange={handleStartDateChange}
                 onEndDateChange={handleEndDateChange}
                 onAddSubItem={handleAddSubItem}
                 onDelete={handleDelete}

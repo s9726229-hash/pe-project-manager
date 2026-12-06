@@ -21,7 +21,7 @@ const project = (overrides: Partial<Project> = {}): Project => ({
     id: 'gate',
     name: 'Gate 1',
     groupOrder: 1,
-    subMilestones: [{ id: 'review', name: 'Design Review', groupOrder: 1, status: '' as never }],
+    subMilestones: [{ id: 'review', name: 'Design Review', groupOrder: 1, plannedDate: '2026-01-10', status: '' as never }],
   }],
   ...overrides,
 });
@@ -65,5 +65,53 @@ describe('ProjectList program groups', () => {
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByText('E28 Child Project')).toBeNull();
     expect(toggle.getAttribute('aria-label')).toMatch(/E28.*1.*0%.*1/);
+  });
+
+  it('lets users manage, rename, and delete programs including empty ones', async () => {
+    const user = userEvent.setup();
+    const onRenameProgram = vi.fn();
+    const onDeleteProgram = vi.fn();
+    render(
+      <ProjectList
+        projects={[project()]}
+        programs={[program, { id: 'empty-ctl', name: 'Unused CTL' }]}
+        onOpen={vi.fn()}
+        onNewProject={vi.fn()}
+        onDelete={vi.fn()}
+        onRenameProgram={onRenameProgram}
+        onDeleteProgram={onDeleteProgram}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: /管理主控\/Other/ }));
+    expect(screen.getByDisplayValue('Unused CTL')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: '刪除主控 Unused CTL' }));
+    await user.click(screen.getByRole('button', { name: '確認刪除' }));
+    expect(onDeleteProgram).toHaveBeenCalledWith('empty-ctl');
+  });
+
+  it('reports 0 at-risk projects when milestones are scheduled well into the future', () => {
+    render(
+      <ProjectList
+        projects={[
+          project({
+            status: '進行中',
+            milestones: [{
+              id: 'future-gate',
+              name: 'MP',
+              groupOrder: 1,
+              subMilestones: [{ id: 'mp-leaf', name: 'Final Signoff', groupOrder: 1, plannedDate: '2099-12-31', status: '待辦' }],
+            }],
+          }),
+        ]}
+        programs={[program]}
+        onOpen={vi.fn()}
+        onNewProject={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: /E28.*1.*0%.*0 個風險中/ })).toBeTruthy();
   });
 });

@@ -15,10 +15,14 @@ export default function KnowledgeBase({ knowledgeApi }: KnowledgeBaseProps) {
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
+  const [confirmDeleteNoteId, setConfirmDeleteNoteId] = useState<string | null>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
   const [focusTitle, setFocusTitle] = useState(false);
 
-  const activeCategoryId = selectedCategoryId ?? categories[0]?.id ?? null;
+  const activeCategoryId =
+    (selectedCategoryId && categories.some((c) => c.id === selectedCategoryId) ? selectedCategoryId : null)
+    ?? categories[0]?.id
+    ?? null;
   const notesInCategory = notes.filter((n) => n.categoryId === activeCategoryId);
   const selectedNote = notesInCategory.find((n) => n.id === selectedNoteId) ?? notesInCategory[0] ?? null;
 
@@ -37,13 +41,15 @@ export default function KnowledgeBase({ knowledgeApi }: KnowledgeBaseProps) {
 
   function handleAddNote() {
     if (!activeCategoryId) return;
-    const id = addNote(activeCategoryId, '', '（新筆記）');
+    const id = addNote(activeCategoryId, '', '');
     setSelectedNoteId(id);
+    setConfirmDeleteNoteId(null);
     setFocusTitle(true);
   }
 
   function handleDeleteNote(id: string) {
     deleteNote(id);
+    setConfirmDeleteNoteId(null);
     if (selectedNoteId === id) setSelectedNoteId(null);
   }
 
@@ -73,10 +79,17 @@ export default function KnowledgeBase({ knowledgeApi }: KnowledgeBaseProps) {
                 onChange={(e) => renameCategory(c.id, e.target.value)}
               />
               <button
-                className="opacity-0 group-hover:opacity-100 text-ink-faint hover:text-danger"
+                aria-label={`刪除分類 ${c.name}`}
+                className="opacity-0 group-hover:opacity-100 focus:opacity-100 text-ink-faint hover:text-danger"
                 onClick={(e) => {
                   e.stopPropagation();
-                  if (confirm(`刪除分類「${c.name}」？底下的筆記也會一併刪除。`)) deleteCategory(c.id);
+                  if (confirm(`刪除分類「${c.name}」？底下的筆記也會一併刪除。`)) {
+                    deleteCategory(c.id);
+                    if (selectedCategoryId === c.id) {
+                      setSelectedCategoryId(null);
+                      setSelectedNoteId(null);
+                    }
+                  }
                 }}
               >
                 <Trash2 size={13} />
@@ -158,13 +171,21 @@ export default function KnowledgeBase({ knowledgeApi }: KnowledgeBaseProps) {
                   placeholder="輸入標題..."
                   onChange={(e) => updateNote(selectedNote.id, { title: e.target.value })}
                 />
-                <button
-                  onClick={() => handleDeleteNote(selectedNote.id)}
-                  className="text-ink-faint hover:text-danger p-1 shrink-0"
-                  title="刪除筆記"
-                >
-                  <Trash2 size={15} />
-                </button>
+                {confirmDeleteNoteId === selectedNote.id ? (
+                  <div className="flex items-center gap-2 text-xs shrink-0">
+                    <span className="text-ink-muted">確認刪除？</span>
+                    <button onClick={() => handleDeleteNote(selectedNote.id)} className="text-danger hover:underline">確認</button>
+                    <button onClick={() => setConfirmDeleteNoteId(null)} className="text-ink-faint hover:text-ink-subtle">取消</button>
+                  </div>
+                ) : (
+                  <button
+                    onClick={() => setConfirmDeleteNoteId(selectedNote.id)}
+                    className="text-ink-faint hover:text-danger p-1 shrink-0"
+                    title="刪除筆記"
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                )}
               </div>
               <div className="flex-1 flex flex-col overflow-hidden">
                 <RichTextEditor

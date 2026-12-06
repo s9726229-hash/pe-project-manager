@@ -4,6 +4,7 @@ import type { useProjects } from '../hooks/useProjects';
 import type { useSpecFields } from '../hooks/useSpecFields';
 import type { usePrograms } from '../hooks/usePrograms';
 import type { Program, Project, SpecFieldDef, SpecFieldType } from '../types';
+import type { ProjectDetailTab } from '../components/projects/ProjectDetail';
 import { DEFAULT_PROJECT_ID } from '../hooks/useProjects';
 
 const TYPE_OPTIONS: SpecFieldType[] = ['文字', '長文字', '選項', '人員', '驗證狀態', '清單'];
@@ -17,6 +18,8 @@ function getCtlValue(p: Project, programs: Program[]): string {
 const BUILT_IN_ROWS: { label: string; getValue: (p: Project, programs: Program[]) => string }[] = [
   { label: '機種', getValue: (p) => p.name },
   { label: 'PCB板號', getValue: (p) => p.productLine },
+  { label: '產品等級', getValue: (p) => p.grade },
+  { label: '負責窗口', getValue: (p) => p.owner },
   { label: '備註', getValue: (p) => p.notes }
 ];
 
@@ -24,10 +27,10 @@ interface SpecMatrixProps {
   projectsApi: ReturnType<typeof useProjects>;
   specFieldsApi: ReturnType<typeof useSpecFields>;
   programsApi: ReturnType<typeof usePrograms>;
-  onOpenProject: (id: string) => void;
+  onOpenProject: (id: string, tab?: ProjectDetailTab) => void;
 }
 
-function renderCell(project: Project, field: SpecFieldDef) {
+function renderCellDisplay(project: Project, field: SpecFieldDef) {
   const value = project.specValues?.[field.id];
 
   if (field.type === '清單') {
@@ -68,6 +71,8 @@ export default function SpecMatrix({ projectsApi, specFieldsApi, programsApi, on
 
   const [newLabel, setNewLabel] = useState('');
   const [newType, setNewType] = useState<SpecFieldType>('文字');
+  const [editingCell, setEditingCell] = useState<{ projectId: string; fieldId: string } | null>(null);
+  const [cellDraft, setCellDraft] = useState('');
 
   function handleAddRow() {
     if (!newLabel.trim()) return;
@@ -75,21 +80,38 @@ export default function SpecMatrix({ projectsApi, specFieldsApi, programsApi, on
     setNewLabel('');
   }
 
+  function startEditCell(project: Project, field: SpecFieldDef) {
+    if (field.type === '清單') {
+      onOpenProject(project.id, 'SPEC');
+      return;
+    }
+    const raw = project.specValues?.[field.id];
+    setEditingCell({ projectId: project.id, fieldId: field.id });
+    setCellDraft(typeof raw === 'string' ? raw : '');
+  }
+
+  function commitEditCell(project: Project, fieldId: string) {
+    projectsApi.updateProject(project.id, {
+      specValues: { ...(project.specValues ?? {}), [fieldId]: cellDraft },
+    });
+    setEditingCell(null);
+  }
+
   return (
     <div>
       <h1 className="text-2xl font-semibold mb-1">專案總表</h1>
       <p className="text-ink-muted mb-6 text-sm">
-        所有專案的規格追蹤項目一次攤開比對，點專案名稱可以跳過去（進去後切到「規格」分頁即可編輯）。想到新的確認項目就直接在下方新增一列。
+        所有專案的規格追蹤項目一次攤開比對：點儲存格可直接編輯（清單型別與專案名稱點一下即跳到該專案的「規格」分頁）。
       </p>
 
       {columns.length === 0 ? (
         <p className="text-sm text-ink-faint mb-4">尚無專案。</p>
       ) : (
-        <div className="overflow-x-auto border border-edge rounded-xl bg-panel/60 mb-4">
+        <div className="overflow-x-auto border border-edge rounded-xl bg-panel mb-4">
           <table className="text-sm border-collapse">
             <thead>
-              <tr className="border-b border-edge bg-surface/40">
-                <th className="sticky left-0 z-10 bg-surface/40 px-3 py-2 text-left font-medium text-ink-subtle whitespace-nowrap">
+              <tr className="border-b border-edge bg-surface">
+                <th className="sticky left-0 z-10 bg-surface border-r border-edge px-3 py-2 text-left font-medium text-ink-subtle whitespace-nowrap">
                   主控/Other (CTL)
                 </th>
                 {columns.map((p) => {
@@ -101,13 +123,13 @@ export default function SpecMatrix({ projectsApi, specFieldsApi, programsApi, on
                   );
                 })}
               </tr>
-              <tr className="border-b border-edge">
-                <th className="sticky left-0 z-10 bg-panel px-3 py-2 text-left font-medium text-ink-muted whitespace-nowrap">
+              <tr className="border-b border-edge bg-panel">
+                <th className="sticky left-0 z-10 bg-panel border-r border-edge px-3 py-2 text-left font-medium text-ink-muted whitespace-nowrap">
                   規格項目
                 </th>
                 {columns.map((p) => (
                   <th key={p.id} className="px-3 py-2 text-left font-medium whitespace-nowrap">
-                    <button onClick={() => onOpenProject(p.id)} className="text-ink hover:text-accent transition-colors">
+                    <button onClick={() => onOpenProject(p.id, 'SPEC')} className="text-ink hover:text-accent transition-colors">
                       {p.name}
                     </button>
                   </th>
@@ -116,8 +138,8 @@ export default function SpecMatrix({ projectsApi, specFieldsApi, programsApi, on
             </thead>
             <tbody>
               {BUILT_IN_ROWS.map((row) => (
-                <tr key={row.label} className="border-b border-edge bg-surface/40 hover:bg-surface transition-colors">
-                  <td className="sticky left-0 z-10 bg-surface/40 px-3 py-2 font-medium text-ink-subtle whitespace-nowrap">
+                <tr key={row.label} className="border-b border-edge bg-surface/60 hover:bg-surface transition-colors">
+                  <td className="sticky left-0 z-10 bg-surface border-r border-edge px-3 py-2 font-medium text-ink-subtle whitespace-nowrap">
                     {row.label}
                   </td>
                   {columns.map((p) => {
@@ -137,18 +159,49 @@ export default function SpecMatrix({ projectsApi, specFieldsApi, programsApi, on
                   </td>
                 </tr>
               ) : (
-                fields.map((f) => (
-                  <tr key={f.id} className="border-b border-edge last:border-b-0 hover:bg-surface transition-colors">
-                    <td className="sticky left-0 z-10 bg-panel px-3 py-2 font-medium text-ink whitespace-nowrap">
-                      {f.label}
-                    </td>
-                    {columns.map((p) => (
-                      <td key={p.id} className="px-3 py-2">
-                        {renderCell(p, f)}
+                fields.map((f) => {
+                  const datalistId = f.type === '選項' ? `matrix-opt-${f.id}` : undefined;
+                  return (
+                    <tr key={f.id} className="border-b border-edge last:border-b-0 hover:bg-surface/40 transition-colors">
+                      <td className="sticky left-0 z-10 bg-panel border-r border-edge px-3 py-2 font-medium text-ink whitespace-nowrap">
+                        {f.label}
+                        {datalistId && (
+                          <datalist id={datalistId}>
+                            {(f.options ?? []).map((o) => <option key={o} value={o} />)}
+                          </datalist>
+                        )}
                       </td>
-                    ))}
-                  </tr>
-                ))
+                      {columns.map((p) => {
+                        const isEditing = editingCell?.projectId === p.id && editingCell?.fieldId === f.id;
+                        return (
+                          <td
+                            key={p.id}
+                            className="px-3 py-2 cursor-pointer hover:bg-surface/60 transition-colors"
+                            onClick={() => { if (!isEditing) startEditCell(p, f); }}
+                          >
+                            {isEditing ? (
+                              <input
+                                autoFocus
+                                list={datalistId}
+                                className="w-36 bg-surface border border-accent rounded px-1.5 py-0.5 text-xs text-ink outline-none"
+                                value={cellDraft}
+                                onChange={(e) => setCellDraft(e.target.value)}
+                                onBlur={() => commitEditCell(p, f.id)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') commitEditCell(p, f.id);
+                                  if (e.key === 'Escape') setEditingCell(null);
+                                }}
+                                onClick={(e) => e.stopPropagation()}
+                              />
+                            ) : (
+                              renderCellDisplay(p, f)
+                            )}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>

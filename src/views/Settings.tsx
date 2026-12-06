@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Download, FolderCheck, FolderOpen, History, Upload } from 'lucide-react';
-import { exportBackup, importBackup } from '../services/backup';
+import {
+  applyBackupData,
+  countRealProjects,
+  exportBackup,
+  parseBackupFile,
+  type BackupCountSummary,
+} from '../services/backup';
 import { STORAGE_KEYS } from '../services/storage';
 import {
   chooseBackupFolder,
@@ -10,13 +16,23 @@ import {
   isFolderBackupSupported,
   reauthorizeFolder,
   restoreSnapshot,
+  saveSafetySnapshotNow,
   writeFolderBackup,
   type FolderBackupStatus,
   type SnapshotInfo,
 } from '../services/autoBackup';
 
+function readStoredArray(key: string): unknown[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem('pe-pm:' + key) ?? '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 function getCount(key: string): number {
-  try { return (JSON.parse(localStorage.getItem('pe-pm:' + key) ?? '[]') as unknown[]).length; } catch { return 0; }
+  return readStoredArray(key).length;
 }
 
 function formatDateTime(iso: string): string {
@@ -24,12 +40,20 @@ function formatDateTime(iso: string): string {
   return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
+interface PendingImport {
+  fileName: string;
+  data: Record<string, unknown>;
+  summary: BackupCountSummary[];
+}
+
 export default function Settings() {
   const [importStatus, setImportStatus] = useState<'idle' | 'ok' | 'error'>('idle');
+  const [importError, setImportError] = useState('');
+  const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [folderStatus, setFolderStatus] = useState<FolderBackupStatus | null>(null);
-  const [backupMessage, setBackupMessage] = useState('');
+  const [backupMessage, setBackupMessage] = useState<{ text: string; tone: 'success' | 'error' } | null>(null);
   const [snapshots, setSnapshots] = useState<SnapshotInfo[]>([]);
   const [confirmRestoreDate, setConfirmRestoreDate] = useState<string | null>(null);
 
@@ -43,47 +67,67 @@ export default function Settings() {
   }, []);
 
   const stats = [
-    { label: '專案', value: Math.max(0, getCount(STORAGE_KEYS.projects) - 1) },
+    { label: '專案', value: countRealProjects(readStoredArray(STORAGE_KEYS.projects)) },
     { label: '待辦事項', value: getCount(STORAGE_KEYS.tasks) },
-    { label: '案件', value: getCount(STORAGE_KEYS.cases) },
     { label: '知識庫筆記', value: getCount(STORAGE_KEYS.knowledgeNotes) },
   ];
 
   async function handleImport(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    setImportStatus('idle');
+    setImportError('');
     try {
-      await importBackup(file);
-      setImportStatus('ok');
-      setTimeout(() => window.location.reload(), 800);
-    } catch {
+      const { data, summary } = await parseBackupFile(file);
+      setPendingImport({ fileName: file.name, data, summary });
+    } catch (err) {
+      setPendingImport(null);
       setImportStatus('error');
-      setTimeout(() => setImportStatus('idle'), 3000);
+      setImportError(err instanceof Error ? err.message : '檔案格式錯誤，請確認是正確的備份檔。');
     }
     e.target.value = '';
   }
 
+  function handleConfirmImport() {
+    if (!pendingImport) return;
+    try {
+      saveSafetySnapshotNow();
+      applyBackupData(pendingImport.data);
+      setPendingImport(null);
+      setImportStatus('ok');
+      setTimeout(() => window.location.reload(), 800);
+    } catch (err) {
+      setPendingImport(null);
+      setImportStatus('error');
+      setImportError(err instanceof Error ? err.message : '匯入失敗，請確認備份檔內容。');
+    }
+  }
+
   async function handleChooseFolder() {
     const name = await chooseBackupFolder();
-    if (name) setBackupMessage(`已設定備份資料夾「${name}」，並完成第一次備份。`);
+    if (name) setBackupMessage({ text: `已設定備份資料夾「${name}」，並完成第一次備份。`, tone: 'success' });
     await refreshFolderStatus();
   }
 
   async function handleBackupNow() {
     const ok = await writeFolderBackup();
-    setBackupMessage(ok ? '備份完成。' : '備份失敗，請確認資料夾授權。');
+    setBackupMessage(ok
+      ? { text: '備份完成。', tone: 'success' }
+      : { text: '備份失敗，請確認資料夾授權。', tone: 'error' });
     await refreshFolderStatus();
   }
 
   async function handleReauthorize() {
     const ok = await reauthorizeFolder();
-    setBackupMessage(ok ? '已重新授權並完成備份。' : '授權未完成。');
+    setBackupMessage(ok
+      ? { text: '已重新授權並完成備份。', tone: 'success' }
+      : { text: '授權未完成。', tone: 'error' });
     await refreshFolderStatus();
   }
 
   async function handleDisable() {
     await disableFolderBackup();
-    setBackupMessage('已停用自動備份。');
+    setBackupMessage({ text: '已停用自動備份。', tone: 'success' });
     await refreshFolderStatus();
   }
 
@@ -95,7 +139,7 @@ export default function Settings() {
     if (restoreSnapshot(date)) {
       window.location.reload();
     } else {
-      setBackupMessage('還原失敗。');
+      setBackupMessage({ text: '還原失敗。', tone: 'error' });
       setConfirmRestoreDate(null);
     }
   }
@@ -110,9 +154,9 @@ export default function Settings() {
         <h2 className="text-sm font-semibold text-ink-subtle mb-3">關於</h2>
         <div className="flex items-baseline gap-2 mb-3">
           <span className="text-ink font-medium">PE Project Manager</span>
-          <span className="text-xs text-ink-faint font-mono">v1.0</span>
+          <span className="text-xs text-ink-faint font-mono">v1.6</span>
         </div>
-        <div className="grid grid-cols-4 gap-3">
+        <div className="grid grid-cols-3 gap-3">
           {stats.map((s) => (
             <div key={s.label} className="text-center bg-surface/60 rounded-lg py-2 px-1">
               <div className="text-xl font-semibold text-ink">{s.value}</div>
@@ -181,7 +225,11 @@ export default function Settings() {
             </div>
           </div>
         )}
-        {backupMessage && <p className="text-xs text-success mt-3">{backupMessage}</p>}
+        {backupMessage && (
+          <p className={`text-xs mt-3 ${backupMessage.tone === 'error' ? 'text-danger' : 'text-success'}`}>
+            {backupMessage.text}
+          </p>
+        )}
       </section>
 
       {/* 資料快照 */}
@@ -242,8 +290,37 @@ export default function Settings() {
           </button>
           <input ref={fileInputRef} type="file" accept=".json" className="hidden" onChange={handleImport} />
           {importStatus === 'ok' && <span className="text-xs text-success">匯入成功，重新載入中...</span>}
-          {importStatus === 'error' && <span className="text-xs text-danger">檔案格式錯誤，請確認是正確的備份檔。</span>}
+          {importStatus === 'error' && (
+            <span className="text-xs text-danger">{importError || '檔案格式錯誤，請確認是正確的備份檔。'}</span>
+          )}
         </div>
+        {pendingImport && (
+          <div className="mt-4 p-3 rounded-lg bg-warning/10 border border-warning/30 space-y-2">
+            <div className="text-xs text-ink font-medium">
+              確認從「{pendingImport.fileName}」還原備份？
+            </div>
+            <div className="text-[11px] text-ink-muted">
+              內容摘要：{pendingImport.summary.map((c) => `${c.label} ${c.value}`).join(' · ')}
+            </div>
+            <div className="text-[11px] text-ink-faint">
+              匯入將會覆蓋目前全部資料（系統會先自動把現在的資料存成今日快照供反悔）。
+            </div>
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                onClick={handleConfirmImport}
+                className="px-3 py-1 rounded-lg text-xs bg-danger/20 border border-danger/40 text-danger hover:bg-danger/30 transition-colors"
+              >
+                確認覆蓋還原
+              </button>
+              <button
+                onClick={() => setPendingImport(null)}
+                className="px-3 py-1 rounded-lg text-xs bg-surface border border-edge text-ink-muted hover:text-ink transition-colors"
+              >
+                取消
+              </button>
+            </div>
+          </div>
+        )}
       </section>
     </div>
   );

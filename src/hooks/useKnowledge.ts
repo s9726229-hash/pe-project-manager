@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { KnowledgeCategory, KnowledgeNote } from '../types';
-import { loadFromStorage, newId, saveToStorage, STORAGE_KEYS } from '../services/storage';
+import { hasStorageKey, loadFromStorage, newId, saveToStorage, STORAGE_KEYS } from '../services/storage';
 import { buildSeedKnowledgeCategories } from '../services/seedKnowledge';
 
 function nowIso(): string {
@@ -9,14 +9,11 @@ function nowIso(): string {
 
 export function useKnowledge() {
   const [categories, setCategories] = useState<KnowledgeCategory[]>(() =>
-    loadFromStorage(STORAGE_KEYS.knowledgeCategories, [] as KnowledgeCategory[])
+    hasStorageKey(STORAGE_KEYS.knowledgeCategories)
+      ? loadFromStorage(STORAGE_KEYS.knowledgeCategories, [] as KnowledgeCategory[])
+      : buildSeedKnowledgeCategories()
   );
   const [notes, setNotes] = useState<KnowledgeNote[]>(() => loadFromStorage(STORAGE_KEYS.knowledgeNotes, [] as KnowledgeNote[]));
-
-  useEffect(() => {
-    if (categories.length === 0) setCategories(buildSeedKnowledgeCategories());
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   useEffect(() => {
     saveToStorage(STORAGE_KEYS.knowledgeCategories, categories);

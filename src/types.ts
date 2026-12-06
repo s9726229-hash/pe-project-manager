@@ -50,7 +50,7 @@ export interface Milestone {
   name: string;
   groupOrder: number;
   // plannedStartDate/plannedDate 只有葉節點（沒有 subMilestones）才有意義，
-  // 由工作日排程演算法計算出來；plannedDate 是這個項目的目標完成日。
+  // 由日曆天數排程演算法計算出來；plannedDate 是這個項目的目標完成日。
   plannedStartDate?: string;
   plannedDate?: string;
   // 手動改結束時間時，會反推存成這個葉節點的工期，讓整條時程可以重新往下順推。
@@ -63,12 +63,6 @@ export interface Milestone {
 }
 
 export type TaskStatus = '待辦' | '進行中' | '已完成';
-
-export interface TaskRecurring {
-  frequency: 'daily' | 'weekly' | 'monthly';
-  weekday?: number; // 0-6，weekly 用
-  dayOfMonth?: number; // monthly 用
-}
 
 export interface TaskPostponeEntry {
   oldDate: string;
@@ -86,7 +80,6 @@ export interface Task {
   dueDate?: string;
   status?: TaskStatus;
   urgent?: boolean;
-  recurring?: TaskRecurring;
   postponeHistory?: TaskPostponeEntry[];
   completedAt?: string;
   subTasks?: Task[];
@@ -98,41 +91,6 @@ export interface Note {
   content: string;
   createdAt: string;
   updatedAt: string;
-}
-
-// 文件連結或正式會議記錄，掛在專案下——跟 Note（隨手筆記）分開，這邊是比較正式的紀錄。
-export interface ProjectDocument {
-  id: string;
-  projectId: string;
-  type: '文件連結' | '會議記錄';
-  title: string;
-  date: string;
-  content?: string;
-}
-
-export type CaseStepStatus = '待辦' | '進行中' | '已完成';
-
-// Case 套範本後拿到自己獨立的一份步驟拷貝（不是回頭參照 Template），
-// 套用完仍可自由新增/刪除步驟，範本之後被改掉也不會影響已經開的案件。
-export interface CaseStep {
-  id: string;
-  name: string;
-  groupOrder: number;
-  status: CaseStepStatus;
-  completedDate?: string;
-  owner?: string;
-  note?: string;
-}
-
-export interface Case {
-  id: string;
-  projectId: string;
-  name: string;
-  caseTypeLabel: string; // 套用當下的範本名稱，純顯示用（例如「ECN」「替代料」）
-  openDate: string;
-  partNumber?: string;
-  notes?: string;
-  steps: CaseStep[];
 }
 
 export interface TemplateCategory {

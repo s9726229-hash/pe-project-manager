@@ -3,8 +3,9 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { useTasks } from '../hooks/useTasks';
 import type { useProjects } from '../hooks/useProjects';
 import { DEFAULT_PROJECT_ID } from '../hooks/useProjects';
-import { flattenTaskLeaves } from '../services/taskUtils';
+import { getDashboardTaskLeaves } from '../services/taskSelectors';
 import { flattenLeaves } from '../services/milestoneUtils';
+import { formatLocalDate } from '../services/dateUtils';
 import type { ViewState } from '../App';
 
 interface CalendarProps {
@@ -35,10 +36,11 @@ export default function Calendar({ tasksApi, projectsApi, onNavigate, onOpenProj
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth()); // 0-11
+  const [expandedDates, setExpandedDates] = useState<Set<string>>(() => new Set());
 
-  const todayStr = now.toISOString().slice(0, 10);
+  const todayStr = formatLocalDate(now);
 
-  // 收集這個月每一天的項目：Task 用預計完成日、Milestone 用預計完成日（葉節點）。
+  // 收集這個月每一天的項目：Task 用預計完成日（子任務帶父任務名）、Milestone 用預計完成日（葉節點）。
   const entriesByDate = new Map<string, CalendarEntry[]>();
 
   function push(date: string, entry: CalendarEntry) {
@@ -46,9 +48,11 @@ export default function Calendar({ tasksApi, projectsApi, onNavigate, onOpenProj
     entriesByDate.get(date)!.push(entry);
   }
 
-  for (const t of flattenTaskLeaves(tasks)) {
+  for (const t of getDashboardTaskLeaves(tasks)) {
     if (t.dueDate) {
-      push(t.dueDate, { kind: 'task', label: t.title, done: t.status === '已完成' });
+      const proj = projects.find((p) => p.id === t.projectId);
+      const projectName = proj && proj.id !== DEFAULT_PROJECT_ID ? proj.name : undefined;
+      push(t.dueDate, { kind: 'task', label: t.title, projectName, done: t.status === '已完成' });
     }
   }
 
@@ -84,6 +88,21 @@ export default function Calendar({ tasksApi, projectsApi, onNavigate, onOpenProj
     } else setMonth((m) => m + 1);
   }
 
+  function goToday() {
+    const current = new Date();
+    setYear(current.getFullYear());
+    setMonth(current.getMonth());
+  }
+
+  function toggleDateExpand(dateStr: string) {
+    setExpandedDates((prev) => {
+      const next = new Set(prev);
+      if (next.has(dateStr)) next.delete(dateStr);
+      else next.add(dateStr);
+      return next;
+    });
+  }
+
   const firstWeekday = new Date(year, month, 1).getDay();
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const cells: (number | null)[] = [
@@ -96,14 +115,21 @@ export default function Calendar({ tasksApi, projectsApi, onNavigate, onOpenProj
     <div>
       <div className="flex items-center justify-between mb-4">
         <h1 className="text-2xl font-semibold">行事曆</h1>
-        <div className="flex items-center gap-3">
-          <button onClick={prevMonth} className="text-ink-muted hover:text-ink p-1">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={goToday}
+            className="text-xs px-2.5 py-1 rounded-lg border border-edge bg-surface text-ink-muted hover:text-ink transition-colors"
+          >
+            今天
+          </button>
+          <button onClick={prevMonth} aria-label="上個月" className="text-ink-muted hover:text-ink p-1">
             <ChevronLeft size={20} />
           </button>
           <span className="text-lg font-medium w-32 text-center">
             {year} 年 {month + 1} 月
           </span>
-          <button onClick={nextMonth} className="text-ink-muted hover:text-ink p-1">
+          <button onClick={nextMonth} aria-label="下個月" className="text-ink-muted hover:text-ink p-1">
             <ChevronRight size={20} />
           </button>
         </div>
@@ -129,11 +155,13 @@ export default function Calendar({ tasksApi, projectsApi, onNavigate, onOpenProj
           const dateStr = toDateStr(year, month, day);
           const entries = entriesByDate.get(dateStr) ?? [];
           const isToday = dateStr === todayStr;
+          const expanded = expandedDates.has(dateStr);
+          const visibleEntries = expanded ? entries : entries.slice(0, 4);
           return (
             <div key={dateStr} className={`bg-canvas min-h-[7rem] p-1.5 ${isToday ? 'ring-1 ring-inset ring-accent' : ''}`}>
               <div className={`text-xs mb-1 ${isToday ? 'text-accent font-semibold' : 'text-ink-faint'}`}>{day}</div>
               <div className="space-y-0.5">
-                {entries.slice(0, 4).map((e, j) => (
+                {visibleEntries.map((e, j) => (
                   <button
                     key={j}
                     onClick={() => handleEntryClick(e)}
@@ -149,7 +177,15 @@ export default function Calendar({ tasksApi, projectsApi, onNavigate, onOpenProj
                     {e.label}
                   </button>
                 ))}
-                {entries.length > 4 && <div className="text-[10px] text-ink-faint px-1">+{entries.length - 4} 更多</div>}
+                {entries.length > 4 && (
+                  <button
+                    type="button"
+                    onClick={() => toggleDateExpand(dateStr)}
+                    className="text-[10px] text-accent hover:underline px-1"
+                  >
+                    {expanded ? '收合' : `+${entries.length - 4} 更多`}
+                  </button>
+                )}
               </div>
             </div>
           );
