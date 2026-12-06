@@ -57,7 +57,7 @@ export interface Milestone {
   durationDays?: number;
   actualDate?: string;
   owner?: string;
-  status?: '待辦' | '進行中' | '已完成';
+  status?: '待辦' | '進行中' | '已完成' | '不適用';
   checklistItems?: ChecklistItem[];
   subMilestones?: Milestone[];
 }

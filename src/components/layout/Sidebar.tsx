@@ -1,4 +1,19 @@
-import { BookOpen, CalendarDays, CheckSquare, ClockIcon, FileStack, FolderKanban, LayoutDashboard, Search, Settings as SettingsIcon, Table, Table2 } from 'lucide-react';
+import { useState } from 'react';
+import {
+  BookOpen,
+  CalendarDays,
+  CheckSquare,
+  ClockIcon,
+  FileStack,
+  FolderKanban,
+  LayoutDashboard,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Search,
+  Settings as SettingsIcon,
+  Table,
+  Table2,
+} from 'lucide-react';
 import type { ViewState } from '../../App';
 import ThemeToggle from './ThemeToggle';
 
@@ -20,6 +35,16 @@ const NAV_ITEMS: NavItem[] = [
   { view: 'SETTINGS',         label: '設定',        icon: SettingsIcon },
 ];
 
+const SIDEBAR_STORAGE_KEY = 'pe-pm:sidebarCollapsed';
+
+function loadCollapsed(): boolean {
+  try {
+    return localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 interface SidebarProps {
   currentView: ViewState;
   onNavigate: (view: ViewState) => void;
@@ -27,18 +52,47 @@ interface SidebarProps {
 }
 
 export default function Sidebar({ currentView, onNavigate, onOpenSearch }: SidebarProps) {
+  const [collapsed, setCollapsed] = useState<boolean>(loadCollapsed);
+
+  function toggleCollapsed() {
+    setCollapsed((prev) => {
+      const next = !prev;
+      try { localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? '1' : '0'); } catch { /* optional */ }
+      return next;
+    });
+  }
+
   return (
-    <aside className="w-56 shrink-0 bg-sidebar border-r border-edge h-screen sticky top-0 flex flex-col p-4">
-      <div className="text-lg font-bold mb-4 px-2">PE Project Manager</div>
+    <aside
+      className={`${collapsed ? 'w-16 p-2.5' : 'w-56 p-4'} shrink-0 bg-sidebar border-r border-edge h-screen sticky top-0 flex flex-col transition-[width] duration-150`}
+    >
+      <div className={`flex items-center gap-1 mb-4 ${collapsed ? 'justify-center' : 'justify-between px-1'}`}>
+        {!collapsed && <div className="text-[15px] font-bold tracking-tight whitespace-nowrap">PE Project Manager</div>}
+        <button
+          type="button"
+          onClick={toggleCollapsed}
+          aria-label={collapsed ? '展開側邊欄' : '收合側邊欄'}
+          title={collapsed ? '展開側邊欄' : '收合側邊欄'}
+          className="text-ink-muted hover:text-ink hover:bg-surface p-1.5 rounded-lg transition-colors shrink-0"
+        >
+          {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+        </button>
+      </div>
 
       {/* 搜尋 */}
       <button
         onClick={onOpenSearch}
-        className="w-full flex items-center gap-2 px-3 py-1.5 mb-4 rounded-lg bg-surface text-ink-muted hover:bg-raised hover:text-ink text-sm transition-colors"
+        title="全域搜尋 (Ctrl+K)"
+        aria-label="全域搜尋"
+        className={`w-full flex items-center ${collapsed ? 'justify-center px-0 py-2' : 'gap-2 px-3 py-1.5'} mb-4 rounded-lg bg-surface text-ink-muted hover:bg-raised hover:text-ink text-sm transition-colors`}
       >
-        <Search size={14} />
-        <span className="flex-1 text-left">搜尋...</span>
-        <kbd className="text-xs bg-raised px-1.5 py-0.5 rounded text-ink-faint">⌃K</kbd>
+        <Search size={15} />
+        {!collapsed && (
+          <>
+            <span className="flex-1 text-left">搜尋...</span>
+            <kbd className="text-xs bg-raised px-1.5 py-0.5 rounded text-ink-faint">⌃K</kbd>
+          </>
+        )}
       </button>
 
       <nav className="space-y-1 flex-1 overflow-y-auto">
@@ -48,29 +102,37 @@ export default function Sidebar({ currentView, onNavigate, onOpenSearch }: Sideb
             <button
               key={view}
               onClick={() => onNavigate(view)}
-              className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors ${
+              title={collapsed ? label : undefined}
+              aria-label={label}
+              className={`w-full flex items-center ${collapsed ? 'justify-center px-0 py-2' : 'gap-3 px-3 py-2'} rounded-lg text-sm transition-colors ${
                 active ? 'bg-accent/20 text-accent' : 'text-ink-subtle hover:bg-surface'
               }`}
             >
-              <Icon size={18} />
-              {label}
+              <Icon size={18} className="shrink-0" />
+              {!collapsed && <span className="truncate">{label}</span>}
             </button>
           );
         })}
       </nav>
 
       {/* 版本記錄 — 固定在底部 */}
-      <div className="mt-4 border-t border-edge pt-3">
-        <ThemeToggle />
+      <div className="mt-4 border-t border-edge pt-3 space-y-1">
+        <ThemeToggle compact={collapsed} />
         <button
           onClick={() => onNavigate('CHANGELOG')}
-          className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors ${
+          title={collapsed ? '版本記錄 v1.7' : undefined}
+          aria-label="版本記錄"
+          className={`w-full flex items-center ${collapsed ? 'justify-center px-0 py-2' : 'gap-3 px-3 py-2'} rounded-lg text-sm transition-colors ${
             currentView === 'CHANGELOG' ? 'bg-accent/20 text-accent' : 'text-ink-faint hover:bg-surface hover:text-ink-subtle'
           }`}
         >
-          <ClockIcon size={16} />
-          <span className="flex-1 text-left">版本記錄</span>
-          <span className="text-xs font-mono text-ink-faint">v1.6</span>
+          <ClockIcon size={16} className="shrink-0" />
+          {!collapsed && (
+            <>
+              <span className="flex-1 text-left">版本記錄</span>
+              <span className="text-xs font-mono text-ink-faint">v1.7</span>
+            </>
+          )}
         </button>
       </div>
     </aside>

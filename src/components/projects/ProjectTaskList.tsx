@@ -89,7 +89,7 @@ export default function ProjectTaskList({
       {projectTasks.length === 0 ? (
         <p className="py-2 text-sm text-ink-faint">此專案尚未連結任何任務。</p>
       ) : (
-        <div className="space-y-2 overflow-x-auto">
+        <div className="space-y-3 overflow-x-auto">
           {projectTasks.map((task) => (
             <div key={task.id}>
               <span className="sr-only">{task.title}</span>

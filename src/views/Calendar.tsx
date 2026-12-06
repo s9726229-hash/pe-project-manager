@@ -2,15 +2,18 @@ import { useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { useTasks } from '../hooks/useTasks';
 import type { useProjects } from '../hooks/useProjects';
+import type { usePrograms } from '../hooks/usePrograms';
 import { DEFAULT_PROJECT_ID } from '../hooks/useProjects';
 import { getDashboardTaskLeaves } from '../services/taskSelectors';
-import { flattenLeaves } from '../services/milestoneUtils';
+import { flattenLeaves, isMilestoneDone } from '../services/milestoneUtils';
+import { formatProjectFullLabel, resolveTaskScopeLabel } from '../services/projectUtils';
 import { formatLocalDate } from '../services/dateUtils';
 import type { ViewState } from '../App';
 
 interface CalendarProps {
   tasksApi: ReturnType<typeof useTasks>;
   projectsApi: ReturnType<typeof useProjects>;
+  programsApi?: ReturnType<typeof usePrograms>;
   onNavigate: (view: ViewState) => void;
   onOpenProject: (id: string) => void;
 }
@@ -29,9 +32,10 @@ function toDateStr(year: number, month: number, day: number): string {
 
 const WEEKDAY_LABELS = ['日', '一', '二', '三', '四', '五', '六'];
 
-export default function Calendar({ tasksApi, projectsApi, onNavigate, onOpenProject }: CalendarProps) {
+export default function Calendar({ tasksApi, projectsApi, programsApi, onNavigate, onOpenProject }: CalendarProps) {
   const { tasks } = tasksApi;
   const { projects } = projectsApi;
+  const programs = programsApi?.programs ?? [];
 
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
@@ -50,8 +54,9 @@ export default function Calendar({ tasksApi, projectsApi, onNavigate, onOpenProj
 
   for (const t of getDashboardTaskLeaves(tasks)) {
     if (t.dueDate) {
-      const proj = projects.find((p) => p.id === t.projectId);
-      const projectName = proj && proj.id !== DEFAULT_PROJECT_ID ? proj.name : undefined;
+      const projectName = t.projectId !== DEFAULT_PROJECT_ID
+        ? resolveTaskScopeLabel(t.projectId, projects, programs)
+        : undefined;
       push(t.dueDate, { kind: 'task', label: t.title, projectName, done: t.status === '已完成' });
     }
   }
@@ -59,9 +64,11 @@ export default function Calendar({ tasksApi, projectsApi, onNavigate, onOpenProj
   for (const p of projects) {
     if (p.id === DEFAULT_PROJECT_ID) continue;
     if (p.status === '取消') continue;
+    const projectLabel = formatProjectFullLabel(p, programs);
     for (const leaf of flattenLeaves(p.milestones)) {
+      if (leaf.status === '不適用') continue;
       if (leaf.plannedDate) {
-        push(leaf.plannedDate, { kind: 'milestone', label: leaf.name, projectName: p.name, projectId: p.id, done: leaf.status === '已完成' });
+        push(leaf.plannedDate, { kind: 'milestone', label: leaf.name, projectName: projectLabel, projectId: p.id, done: isMilestoneDone(leaf) });
       }
     }
   }

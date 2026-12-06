@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { useProjects } from '../hooks/useProjects';
 import { DEFAULT_PROJECT_ID } from '../hooks/useProjects';
+import { toProgramTaskProjectId } from '../services/projectUtils';
 import type { useTasks } from '../hooks/useTasks';
 import type { useTemplates } from '../hooks/useTemplates';
 import type { usePrograms } from '../hooks/usePrograms';
@@ -56,6 +57,7 @@ export default function Projects({
   const selectedProject = projects.find((p) => p.id === selectedProjectId) ?? null;
 
   function handleDeleteProgram(programId: string) {
+    reassignTasksByProject(toProgramTaskProjectId(programId), DEFAULT_PROJECT_ID);
     clearProgramFromProjects(programId);
     deleteProgram(programId);
   }

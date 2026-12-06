@@ -61,13 +61,14 @@ export default function App() {
   return (
     <div className="flex min-h-screen bg-canvas text-ink">
       <Sidebar currentView={view} onNavigate={setView} onOpenSearch={() => setSearchOpen(true)} />
-      <main className="flex-1 p-8">
+      <main className="flex-1 min-w-0 p-6 lg:p-8">
         {view === 'DASHBOARD' && (
           <Dashboard
             tasksApi={tasksApi}
             projectsApi={projectsApi}
             programsApi={programsApi}
             onOpenProject={openProject}
+            onOpenProjects={() => setView('PROJECTS')}
             onOpenTasks={() => setView('TASKS')}
           />
         )}
@@ -84,8 +85,8 @@ export default function App() {
             onFocusConsumed={() => { setFocusProjectId(null); setFocusProjectTab(null); }}
           />
         )}
-        {view === 'TASKS' && <Tasks tasksApi={tasksApi} projectsApi={projectsApi} />}
-        {view === 'CALENDAR' && <Calendar tasksApi={tasksApi} projectsApi={projectsApi} onNavigate={setView} onOpenProject={openProject} />}
+        {view === 'TASKS' && <Tasks tasksApi={tasksApi} projectsApi={projectsApi} programsApi={programsApi} />}
+        {view === 'CALENDAR' && <Calendar tasksApi={tasksApi} projectsApi={projectsApi} programsApi={programsApi} onNavigate={setView} onOpenProject={openProject} />}
         {view === 'KNOWLEDGE_BASE' && <KnowledgeBase knowledgeApi={knowledgeApi} />}
         {view === 'TEMPLATE_MANAGER' && <TemplateManager templatesApi={templatesApi} />}
         {view === 'SPEC_FIELDS' && (

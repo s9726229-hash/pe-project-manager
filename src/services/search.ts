@@ -1,5 +1,6 @@
 import type { KnowledgeCategory, KnowledgeNote, Milestone, Note, Program, Project, Task } from '../types';
 import { DEFAULT_PROJECT_ID } from '../hooks/useProjects';
+import { formatProjectShortLabel, resolveTaskScopeLabel } from './projectUtils';
 import { stripHtml } from './richText';
 
 export type SearchResultKind = 'project' | 'task' | 'note' | 'knowledge';
@@ -79,7 +80,7 @@ export function globalSearch(
       results.push({
         kind: 'project',
         id: p.id,
-        title: p.name,
+        title: formatProjectShortLabel(p),
         subtitle: program ? `主控/Other：${program.name}` : (p.productLine || '獨立專案'),
       });
     }
@@ -88,12 +89,11 @@ export function globalSearch(
   // 待辦（含子任務、備註與受阻原因）
   for (const t of flattenTasks(data.tasks)) {
     if (hit(q, t.title, t.notes, t.blocker)) {
-      const project = data.projects.find((p) => p.id === t.projectId);
       results.push({
         kind: 'task',
         id: t.id,
         title: t.title,
-        subtitle: project?.name ?? '日常行政/雜項',
+        subtitle: resolveTaskScopeLabel(t.projectId, data.projects, data.programs),
       });
     }
   }

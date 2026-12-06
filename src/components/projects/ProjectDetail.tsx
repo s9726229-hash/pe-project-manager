@@ -179,7 +179,7 @@ export default function ProjectDetail({
           <span className="flex items-center gap-1">
             PCB板號
             <input
-              className="bg-transparent text-ink-subtle outline-none w-24 border-b border-transparent hover:border-edge focus:border-accent transition-colors"
+              className="bg-transparent text-ink-subtle outline-none w-44 font-mono border-b border-transparent hover:border-edge focus:border-accent transition-colors"
               value={project.productLine}
               onChange={(e) => field({ productLine: e.target.value })}
               placeholder="—"

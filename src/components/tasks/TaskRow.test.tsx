@@ -118,4 +118,80 @@ describe('TaskRow notes', () => {
     await user.click(screen.getByTitle('目前進度／備註'));
     expect(screen.queryByLabelText('下一步')).toBeNull();
   });
+
+  it('hides completed subtasks by default inside an incomplete parent and toggles them on click', async () => {
+    const user = userEvent.setup();
+    const mixedParent: Task = {
+      id: 'mixed',
+      projectId: 'project-1',
+      title: 'Mixed Parent',
+      subTasks: [
+        { id: 's1', projectId: 'project-1', title: 'Active Sub', status: '進行中' },
+        { id: 's2', projectId: 'project-1', title: 'Done Sub A', status: '已完成' },
+        { id: 's3', projectId: 'project-1', title: 'Done Sub B', status: '已完成' },
+      ],
+    };
+
+    render(
+      <TaskRow
+        task={mixedParent}
+        onChange={vi.fn()}
+        onPostpone={vi.fn()}
+        onAddSubTask={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByDisplayValue('Active Sub')).toBeTruthy();
+    expect(screen.queryByDisplayValue('Done Sub A')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: /顯示 2 項已完成子任務/ }));
+    expect(screen.getByDisplayValue('Done Sub A')).toBeTruthy();
+    expect(screen.getByDisplayValue('Done Sub B')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: /隱藏 2 項已完成子任務/ }));
+    expect(screen.queryByDisplayValue('Done Sub A')).toBeNull();
+  });
+
+  it('shows inline note, blocker, and follow-up summary without clicking and opens editor on click', async () => {
+    const user = userEvent.setup();
+    const annotated: Task = {
+      ...child,
+      notes: '待供應商確認板材規格',
+      blocker: '等健鼎回覆',
+      followUpDate: '2026-08-12',
+    };
+
+    render(
+      <TaskRow
+        task={annotated}
+        onChange={vi.fn()}
+        onPostpone={vi.fn()}
+        onAddSubTask={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('待供應商確認板材規格')).toBeTruthy();
+    expect(screen.getByText('受阻：等健鼎回覆')).toBeTruthy();
+    expect(screen.getByText('追蹤 2026-08-12')).toBeTruthy();
+
+    await user.click(screen.getByText('待供應商確認板材規格'));
+    expect(screen.getByLabelText('目前進度／備註')).toBeTruthy();
+  });
+
+  it('shows subtask count badge on parent tasks including filtered summary', () => {
+    render(
+      <TaskRow
+        task={parent}
+        subTaskSummary={{ total: 8, done: 7, visible: 1 }}
+        onChange={vi.fn()}
+        onPostpone={vi.fn()}
+        onAddSubTask={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('篩選 1/8 項')).toBeTruthy();
+  });
 });

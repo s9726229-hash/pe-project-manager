@@ -15,11 +15,10 @@ function getCtlValue(p: Project, programs: Program[]): string {
   return programs.find((pg) => pg.id === p.programId)?.name ?? '';
 }
 
-const BUILT_IN_ROWS: { label: string; getValue: (p: Project, programs: Program[]) => string }[] = [
-  { label: '機種', getValue: (p) => p.name },
-  { label: 'PCB板號', getValue: (p) => p.productLine },
-  { label: '產品等級', getValue: (p) => p.grade },
-  { label: '負責窗口', getValue: (p) => p.owner },
+const BUILT_IN_ROWS: { label: string; nowrap?: boolean; getValue: (p: Project, programs: Program[]) => string }[] = [
+  { label: 'PCB板號', nowrap: true, getValue: (p) => p.productLine },
+  { label: '產品等級', nowrap: true, getValue: (p) => p.grade },
+  { label: '負責窗口', nowrap: true, getValue: (p) => p.owner },
   { label: '備註', getValue: (p) => p.notes }
 ];
 
@@ -107,30 +106,33 @@ export default function SpecMatrix({ projectsApi, specFieldsApi, programsApi, on
       {columns.length === 0 ? (
         <p className="text-sm text-ink-faint mb-4">尚無專案。</p>
       ) : (
-        <div className="overflow-x-auto border border-edge rounded-xl bg-panel mb-4">
-          <table className="text-sm border-collapse">
-            <thead>
+        <div className="max-h-[calc(100vh-14rem)] overflow-auto border border-edge rounded-xl bg-panel mb-4">
+          <table className="text-sm border-collapse w-max min-w-full">
+            <thead className="sticky top-0 z-20">
               <tr className="border-b border-edge bg-surface">
-                <th className="sticky left-0 z-10 bg-surface border-r border-edge px-3 py-2 text-left font-medium text-ink-subtle whitespace-nowrap">
+                <th className="sticky left-0 z-30 bg-surface border-r border-edge px-3 py-2 text-left font-medium text-ink-subtle whitespace-nowrap">
                   主控/Other (CTL)
                 </th>
                 {columns.map((p) => {
                   const value = getCtlValue(p, programs).trim();
                   return (
-                    <th key={p.id} className="px-3 py-2 text-left font-normal text-xs text-ink-subtle whitespace-nowrap">
+                    <th key={p.id} className="bg-surface px-3 py-2 text-left font-normal text-xs text-ink-subtle whitespace-nowrap">
                       {value || <span className="text-ink-faint">—</span>}
                     </th>
                   );
                 })}
               </tr>
               <tr className="border-b border-edge bg-panel">
-                <th className="sticky left-0 z-10 bg-panel border-r border-edge px-3 py-2 text-left font-medium text-ink-muted whitespace-nowrap">
+                <th className="sticky left-0 z-30 bg-panel border-r border-edge px-3 py-2 text-left font-medium text-ink-muted whitespace-nowrap">
                   規格項目
                 </th>
                 {columns.map((p) => (
-                  <th key={p.id} className="px-3 py-2 text-left font-medium whitespace-nowrap">
-                    <button onClick={() => onOpenProject(p.id, 'SPEC')} className="text-ink hover:text-accent transition-colors">
-                      {p.name}
+                  <th key={p.id} className="bg-panel px-3 py-2 text-left font-medium whitespace-nowrap align-top">
+                    <button onClick={() => onOpenProject(p.id, 'SPEC')} className="text-ink hover:text-accent transition-colors text-left block">
+                      <div>{p.name}</div>
+                      {p.notes?.trim() && (
+                        <div className="text-[11px] font-normal text-ink-faint truncate max-w-[160px]">{p.notes.trim()}</div>
+                      )}
                     </button>
                   </th>
                 ))}
@@ -145,7 +147,10 @@ export default function SpecMatrix({ projectsApi, specFieldsApi, programsApi, on
                   {columns.map((p) => {
                     const value = row.getValue(p, programs).trim();
                     return (
-                      <td key={p.id} className="px-3 py-2 text-xs text-ink-subtle">
+                      <td
+                        key={p.id}
+                        className={`px-3 py-2 text-xs text-ink-subtle ${row.nowrap ? 'whitespace-nowrap font-mono' : ''}`}
+                      >
                         {value || <span className="text-ink-faint">—</span>}
                       </td>
                     );

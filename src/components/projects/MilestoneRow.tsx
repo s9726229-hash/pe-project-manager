@@ -19,10 +19,11 @@ const TODAY_STYLE: Record<string, string> = {
   overdue: 'text-danger bg-danger/10 border border-danger/30',
   current: 'text-warning bg-warning/10 border border-warning/30',
   upcoming: 'text-ink-faint bg-surface border border-edge',
-  done: 'text-success bg-success/10 border border-success/30'
+  done: 'text-success bg-success/10 border border-success/30',
+  na: 'text-ink-faint bg-surface/60 border border-edge/60 line-through'
 };
 const TODAY_LABEL: Record<string, string> = {
-  overdue: '逾期', current: '進行中', upcoming: '未開始', done: '已完成'
+  overdue: '逾期', current: '進行中', upcoming: '未開始', done: '已完成', na: '不適用'
 };
 
 const PARALLEL_COLORS = [
@@ -236,6 +237,7 @@ export default function MilestoneRow({ milestone, onChange, onStartDateChange, o
             <option value="待辦">待辦</option>
             <option value="進行中">進行中</option>
             <option value="已完成">已完成</option>
+            <option value="不適用">不適用 (N/A)</option>
           </select>
           <input className="bg-surface rounded px-1.5 py-0.5 text-xs w-16 shrink-0 outline-none"
             placeholder="負責人" value={milestone.owner ?? ''} onChange={(e) => updateField({ owner: e.target.value })} />

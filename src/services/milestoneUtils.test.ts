@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import type { Milestone, Project } from '../types';
 import {
   addSubMilestone,
+  computeProgressPercent,
   getCurrentStage,
+  getEffectiveStageSummary,
   getMilestoneTodayStatus,
+  getTargetMpDate,
   isProjectAtRisk,
 } from './milestoneUtils';
 
@@ -71,5 +74,53 @@ describe('milestoneUtils', () => {
     expect(isProjectAtRisk(makeProject({ milestones: [futureMilestone] }), weekEnd)).toBe(false);
     expect(isProjectAtRisk(makeProject({ status: '取消', milestones: [overdueMilestone] }), weekEnd)).toBe(false);
     expect(isProjectAtRisk(makeProject({ status: '已完成', milestones: [overdueMilestone] }), weekEnd)).toBe(false);
+  });
+
+  it('excludes N/A milestones from progress and risk, computes target MP date, and surfaces earlier leftover items', () => {
+    const milestones: Milestone[] = [
+      {
+        id: 'dvt',
+        name: 'DVT',
+        groupOrder: 1,
+        subMilestones: [
+          { id: 'd1', name: 'SMT報告', groupOrder: 1, plannedDate: '2026-07-31', status: '進行中' },
+          { id: 'd2', name: '安規(免測)', groupOrder: 2, plannedDate: '2026-07-20', status: '不適用' },
+        ],
+      },
+      {
+        id: 'pvt',
+        name: 'PVT',
+        groupOrder: 2,
+        subMilestones: [
+          { id: 'p1', name: 'QA Trial Run', groupOrder: 1, plannedDate: '2026-09-02', status: '已完成' },
+          { id: 'p2', name: 'PCBA Trial Run', groupOrder: 1, plannedDate: '2026-09-05', status: '待辦' },
+        ],
+      },
+      {
+        id: 'mp',
+        name: 'MP',
+        groupOrder: 3,
+        plannedDate: '2026-10-12',
+        status: '待辦',
+      },
+    ];
+
+    // 5 total leaves (d1, d2, p1, p2, mp), 1 is N/A -> 4 applicable leaves, 1 done -> 25%
+    expect(computeProgressPercent(milestones)).toBe(25);
+    expect(getTargetMpDate(milestones)).toBe('2026-10-12');
+
+    // PVT already has completed work while DVT has 1 open item -> shows PVT + 1 earlier open item
+    const summary = getEffectiveStageSummary(milestones);
+    expect(summary.stage?.name).toBe('PVT');
+    expect(summary.next).toBe('PCBA Trial Run');
+    expect(summary.earlierOpenCount).toBe(1);
+
+    // An overdue N/A item alone should NOT flag project as at-risk
+    expect(
+      isProjectAtRisk(
+        makeProject({ milestones: [{ id: 'na-1', name: 'Skip', groupOrder: 1, plannedDate: '2026-01-01', status: '不適用' }] }),
+        '2026-07-26',
+      ),
+    ).toBe(false);
   });
 });

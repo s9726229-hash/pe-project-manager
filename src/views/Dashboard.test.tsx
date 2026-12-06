@@ -309,7 +309,42 @@ describe('Dashboard workbench', () => {
     fireEvent.click(screen.getByRole('tab', { name: /尚未啟動/ }));
     expect(screen.getByText('Undated task')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: '開始進行 Undated task' }));
+    fireEvent.change(screen.getByLabelText('Undated task 狀態'), { target: { value: '進行中' } });
     expect(setStatus).toHaveBeenCalledWith('undated', '進行中');
+
+    fireEvent.change(screen.getByLabelText('Undated task 狀態'), { target: { value: '已完成' } });
+    expect(setStatus).toHaveBeenCalledWith('undated', '已完成');
+  });
+
+  it('supports quick-adding a task and displays task notes summary on Dashboard', () => {
+    vi.setSystemTime(new Date(2026, 6, 20, 9, 0, 0));
+    const addTask = vi.fn();
+
+    render(
+      <Dashboard
+        tasksApi={{
+          tasks: [
+            task({ id: 'with-note', title: 'SI確認', dueDate: '2026-07-19', notes: 'SI已更新，待回復' }),
+          ],
+          setStatus: vi.fn(),
+          addTask,
+        } as never}
+        projectsApi={{ projects: [project] } as never}
+        programsApi={{ programs: [] } as never}
+        onOpenProject={vi.fn()}
+        onOpenTasks={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('SI已更新，待回復')).toBeTruthy();
+
+    const quickInput = screen.getByLabelText('快速新增待辦');
+    fireEvent.change(quickInput, { target: { value: '追蹤健鼎鋼板' } });
+    fireEvent.keyDown(quickInput, { key: 'Enter' });
+    expect(addTask).toHaveBeenCalledWith({
+      projectId: 'default-misc-project',
+      title: '追蹤健鼎鋼板',
+      dueDate: '2026-07-20',
+    });
   });
 });

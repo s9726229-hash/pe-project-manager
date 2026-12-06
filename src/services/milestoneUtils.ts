@@ -19,7 +19,12 @@ export function flattenLeaves(milestones: Milestone[]): Milestone[] {
 
 export function isMilestoneDone(m: Milestone): boolean {
   if (isGroupMilestone(m)) return m.subMilestones!.every(isMilestoneDone);
-  return m.status === '已完成';
+  return m.status === '已完成' || m.status === '不適用';
+}
+
+export function isMilestoneNotApplicable(m: Milestone): boolean {
+  if (isGroupMilestone(m)) return m.subMilestones!.length > 0 && m.subMilestones!.every(isMilestoneNotApplicable);
+  return m.status === '不適用';
 }
 
 // 遞迴找出某節點涵蓋的日期範圍（大類沒有自己的日期，從子項目算）。
@@ -37,8 +42,10 @@ export function getMilestoneDateRange(m: Milestone): { start?: string; end?: str
 }
 
 export function computeProgressPercent(milestones: Milestone[]): number {
-  const leaves = flattenLeaves(milestones);
-  if (leaves.length === 0) return 0;
+  const leaves = flattenLeaves(milestones).filter((l) => l.status !== '不適用');
+  if (leaves.length === 0) {
+    return flattenLeaves(milestones).length > 0 ? 100 : 0;
+  }
   const done = leaves.filter((l) => l.status === '已完成').length;
   return Math.round((done / leaves.length) * 100);
 }
@@ -50,11 +57,61 @@ export function getCurrentStage(milestones: Milestone[]): Milestone | undefined 
   return ordered.find((m) => !isMilestoneDone(m)) ?? ordered[ordered.length - 1];
 }
 
-export type TodayRelativeStatus = 'done' | 'overdue' | 'current' | 'upcoming';
+// 專案列表與詳情用的階段摘要：若後續階段已推進（進行中或有已完成項），
+// 顯示最前推進階段並附註前期尚餘幾項未結清，貼近 NPI 實務「先放行、後補報告」情境。
+export function getEffectiveStageSummary(milestones: Milestone[]): {
+  stage?: Milestone;
+  next?: string;
+  earlierOpenCount: number;
+} {
+  if (milestones.length === 0) return { earlierOpenCount: 0 };
+  const ordered = [...milestones].sort((a, b) => a.groupOrder - b.groupOrder);
+  const firstIncompleteIdx = ordered.findIndex((m) => !isMilestoneDone(m));
+  if (firstIncompleteIdx === -1) {
+    return { stage: ordered[ordered.length - 1], earlierOpenCount: 0 };
+  }
 
-// 只對葉節點有意義：手動狀態優先（選了進行中/已完成就直接反映，不再被日期蓋過去），
+  let furthestActiveIdx = firstIncompleteIdx;
+  for (let i = ordered.length - 1; i > firstIncompleteIdx; i--) {
+    const leaves = flattenLeaves([ordered[i]]).filter((l) => l.status !== '不適用');
+    if (leaves.some((l) => l.status === '進行中' || l.status === '已完成')) {
+      furthestActiveIdx = i;
+      break;
+    }
+  }
+
+  let earlierOpenCount = 0;
+  for (let i = 0; i < furthestActiveIdx; i++) {
+    earlierOpenCount += flattenLeaves([ordered[i]]).filter((l) => !isMilestoneDone(l)).length;
+  }
+
+  const stage = ordered[furthestActiveIdx];
+  const next = isGroupMilestone(stage)
+    ? flattenLeaves(stage.subMilestones!).find((m) => !isMilestoneDone(m))?.name
+    : undefined;
+  return { stage, next, earlierOpenCount };
+}
+
+// 取得預計 MP 日期：優先找名稱含 MP 的階段結束日，否則取全部適用葉節點的最晚預計完成日。
+export function getTargetMpDate(milestones: Milestone[]): string | undefined {
+  const mpStage = milestones.find((m) => /\bMP\b/i.test(m.name));
+  if (mpStage) {
+    const mpRange = getMilestoneDateRange(mpStage);
+    if (mpRange.end) return mpRange.end;
+  }
+  const dates = flattenLeaves(milestones)
+    .filter((l) => l.status !== '不適用' && l.plannedDate)
+    .map((l) => l.plannedDate!);
+  if (dates.length === 0) return undefined;
+  return dates.reduce((a, b) => (a > b ? a : b));
+}
+
+export type TodayRelativeStatus = 'done' | 'na' | 'overdue' | 'current' | 'upcoming';
+
+// 只對葉節點有意義：手動狀態優先（選了進行中/已完成/不適用就直接反映，不再被日期蓋過去），
 // 只有還在「待辦」時才用日期推算逾期/進行中/未開始。
 export function getTodayRelativeStatus(m: Milestone, today: Date = new Date()): TodayRelativeStatus {
+  if (m.status === '不適用') return 'na';
   if (m.status === '已完成') return 'done';
   if (m.status === '進行中') return 'current';
   const todayStr = formatLocalDate(today);
@@ -65,6 +122,7 @@ export function getTodayRelativeStatus(m: Milestone, today: Date = new Date()): 
 
 // 大類/葉節點都適用：大類沒有自己的日期，改用推算出來的日期範圍與子項狀態判斷。
 export function getMilestoneTodayStatus(m: Milestone, today: Date = new Date()): TodayRelativeStatus {
+  if (isMilestoneNotApplicable(m)) return 'na';
   if (isMilestoneDone(m)) return 'done';
   if (!isGroupMilestone(m)) return getTodayRelativeStatus(m, today);
   const { start, end } = getMilestoneDateRange(m);
@@ -76,16 +134,16 @@ export function getMilestoneTodayStatus(m: Milestone, today: Date = new Date()):
 }
 
 // 專案是否有近期／逾期風險（與 Dashboard、專案列表共用同一套判定標準）：
-// 僅針對未取消、未完成的專案，檢查是否有未完成葉節點的預計完成日 <= 本週日。
+// 僅針對未取消、未完成的專案，檢查是否有未完成（且非不適用）葉節點的預計完成日 <= 本週日。
 export function isProjectAtRisk(project: Project, weekEnd: string): boolean {
   if (project.status === '取消' || project.status === '已完成') return false;
   return flattenLeaves(project.milestones).some(
-    (milestone) => milestone.status !== '已完成' && !!milestone.plannedDate && milestone.plannedDate <= weekEnd
+    (milestone) => !isMilestoneDone(milestone) && !!milestone.plannedDate && milestone.plannedDate <= weekEnd
   );
 }
 
 export function getNextMilestoneDate(milestones: Milestone[]): string | undefined {
-  const leaves = flattenLeaves(milestones).filter((l) => l.status !== '已完成' && l.plannedDate);
+  const leaves = flattenLeaves(milestones).filter((l) => !isMilestoneDone(l) && l.plannedDate);
   if (leaves.length === 0) return undefined;
   return leaves.map((l) => l.plannedDate!).reduce((a, b) => (a < b ? a : b));
 }

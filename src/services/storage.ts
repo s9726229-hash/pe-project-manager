@@ -40,7 +40,7 @@ export function saveToStorage<T>(key: string, value: T): boolean {
 
 export const PREFERENCE_KEYS = {
   theme: 'pe-pm:theme',
-  projectListColWidths: 'pe-pm:projectListColWidths:v2',
+  projectListColWidths: 'pe-pm:projectListColWidths:v3',
 } as const;
 
 export const STORAGE_KEYS = {

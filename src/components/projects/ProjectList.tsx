@@ -1,7 +1,12 @@
 import { ChevronDown, ChevronRight, FolderCog, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import type { Program, Project } from '../../types';
-import { computeProgressPercent, flattenLeaves, getCurrentStage, isGroupMilestone, isMilestoneDone, isProjectAtRisk } from '../../services/milestoneUtils';
+import {
+  computeProgressPercent,
+  getEffectiveStageSummary,
+  getTargetMpDate,
+  isProjectAtRisk,
+} from '../../services/milestoneUtils';
 import { addCalendarDaysIso, localTodayIso, startOfWeekIso } from '../../services/dateUtils';
 import { DEFAULT_PROJECT_ID } from '../../hooks/useProjects';
 
@@ -16,8 +21,8 @@ interface ProjectListProps {
   onDeleteProgram?: (id: string) => void;
 }
 
-const DEFAULT_COL_WIDTHS = ['22%', '12%', '7%', '15%', '8%', '20%', '12%', '4%'];
-const COL_WIDTHS_STORAGE_KEY = 'pe-pm:projectListColWidths:v2';
+const DEFAULT_COL_WIDTHS = ['17%', '17%', '9%', '11%', '7%', '21%', '14%', '4%'];
+const COL_WIDTHS_STORAGE_KEY = 'pe-pm:projectListColWidths:v3';
 const STATUS_COLOR: Record<string, string> = {
   '進行中': 'text-info bg-info/10',
   '暫停': 'text-warning bg-warning/10',
@@ -36,12 +41,10 @@ function loadColWidths(): string[] {
   return DEFAULT_COL_WIDTHS;
 }
 
-function currentStageInfo(project: Project): { stage: string; next?: string } {
-  const stage = getCurrentStage(project.milestones);
-  if (!stage) return { stage: '—' };
-  if (!isGroupMilestone(stage)) return { stage: stage.name };
-  const next = flattenLeaves(stage.subMilestones!).find((milestone) => !isMilestoneDone(milestone));
-  return { stage: stage.name, next: next?.name };
+function currentStageInfo(project: Project): { stage: string; next?: string; earlierOpenCount: number } {
+  const { stage, next, earlierOpenCount } = getEffectiveStageSummary(project.milestones);
+  if (!stage) return { stage: '—', earlierOpenCount: 0 };
+  return { stage: stage.name, next, earlierOpenCount };
 }
 
 function getGroupSummary(projects: Project[], weekEnd: string) {
@@ -98,7 +101,7 @@ function ProjectTable({ projects, colWidths, onResizeCol, onOpen, onDelete }: Pr
       <thead className="bg-panel text-ink-muted text-xs">
         <tr>
           {headers.map((header, index) => (
-            <th key={header} className={`relative px-4 py-2 ${index === 6 ? 'text-right' : 'text-left'}`}>
+            <th key={header} className={`relative px-4 py-2 whitespace-nowrap ${index === 6 ? 'text-right' : 'text-left'}`}>
               {header}
               <span onMouseDown={(event) => startResize(event, index)} className="absolute right-0 top-0 h-full w-1.5 cursor-col-resize hover:bg-accent/50 select-none" />
             </th>
@@ -110,22 +113,33 @@ function ProjectTable({ projects, colWidths, onResizeCol, onOpen, onDelete }: Pr
         {projects.map((project) => {
           const progress = computeProgressPercent(project.milestones);
           const stage = currentStageInfo(project);
+          const targetMp = getTargetMpDate(project.milestones);
           const confirming = confirmId === project.id;
           return (
             <tr key={project.id} className="border-t border-edge hover:bg-panel/60 cursor-pointer group" onClick={() => { if (!confirming) onOpen(project.id); }} onMouseLeave={() => { if (confirmId === project.id) setConfirmId(null); }}>
               <td className="px-4 py-3 font-medium break-words">{project.name}</td>
-              <td className="px-4 py-3 text-ink-muted whitespace-normal break-words">{project.productLine || '—'}</td>
-              <td className="px-4 py-3 text-ink-muted break-words">{project.grade || '—'}</td>
+              <td className="px-4 py-3 text-ink-muted text-xs font-mono whitespace-normal break-all">{project.productLine || '—'}</td>
+              <td className="px-4 py-3 text-ink-muted whitespace-nowrap">{project.grade || '—'}</td>
               <td className="px-4 py-3 text-ink-muted break-words">{project.notes || '—'}</td>
               <td className="px-4 py-3 whitespace-nowrap"><span className={`text-xs px-2 py-0.5 rounded ${STATUS_COLOR[project.status] ?? 'text-ink-subtle bg-surface/60'}`}>{project.status}</span></td>
               <td className="px-4 py-3 text-ink-muted" title={stage.next ? `${stage.stage} — ${stage.next}` : stage.stage}>
-                <div className="leading-5 break-words">{stage.stage}</div>
+                <div className="leading-5 break-words flex items-center gap-1.5 flex-wrap">
+                  <span>{stage.stage}</span>
+                  {stage.earlierOpenCount > 0 && (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-warning/15 text-warning whitespace-nowrap">
+                      前期尚餘 {stage.earlierOpenCount} 項
+                    </span>
+                  )}
+                </div>
                 {stage.next && <div className="text-xs text-ink-faint leading-4 break-words">Next: {stage.next}</div>}
               </td>
               <td className="px-4 py-3">
-                <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
-                  <span className="text-xs text-ink-muted tabular-nums w-8 text-right">{progress}%</span>
-                  <div className="w-12 h-1.5 bg-surface rounded-full overflow-hidden shrink-0"><div className="h-full bg-info rounded-full" style={{ width: `${progress}%` }} /></div>
+                <div className="flex flex-col items-end gap-0.5 whitespace-nowrap">
+                  <div className="flex items-center justify-end gap-1.5">
+                    <span className="text-xs text-ink-muted tabular-nums w-8 text-right">{progress}%</span>
+                    <div className="w-12 h-1.5 bg-surface rounded-full overflow-hidden shrink-0"><div className="h-full bg-info rounded-full" style={{ width: `${progress}%` }} /></div>
+                  </div>
+                  {targetMp && <span className="text-[10px] font-mono text-ink-faint">MP {targetMp}</span>}
                 </div>
               </td>
               <td className="px-2 py-3 text-right">

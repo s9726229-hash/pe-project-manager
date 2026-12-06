@@ -1,15 +1,17 @@
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { DEFAULT_PROJECT_ID } from '../../hooks/useProjects';
-import type { Project } from '../../types';
+import type { Program, Project } from '../../types';
 import { localTodayIso } from '../../services/dateUtils';
+import { formatProjectFullLabel, toProgramTaskProjectId } from '../../services/projectUtils';
 
 interface NewTaskFormProps {
   projects: Project[];
+  programs?: Program[];
   onCreate: (input: { title: string; projectId: string; dueDate?: string; urgent?: boolean }) => void;
 }
 
-export default function NewTaskForm({ projects, onCreate }: NewTaskFormProps) {
+export default function NewTaskForm({ projects, programs = [], onCreate }: NewTaskFormProps) {
   const [title, setTitle] = useState('');
   const [dueDate, setDueDate] = useState(localTodayIso());
   const [urgent, setUrgent] = useState(false);
@@ -38,11 +40,20 @@ export default function NewTaskForm({ projects, onCreate }: NewTaskFormProps) {
         onChange={(event) => setProjectId(event.target.value)}
       >
         <option value={DEFAULT_PROJECT_ID}>日常行政/雜項</option>
+        {programs.length > 0 && (
+          <optgroup label="主控/Other（平台級）">
+            {programs.map((program) => (
+              <option key={program.id} value={toProgramTaskProjectId(program.id)}>
+                主控：{program.name}
+              </option>
+            ))}
+          </optgroup>
+        )}
         {projects
           .filter((project) => project.id !== DEFAULT_PROJECT_ID && project.status !== '取消' && project.status !== '已完成')
           .map((project) => (
             <option key={project.id} value={project.id}>
-              {project.name}
+              {formatProjectFullLabel(project, programs)}
             </option>
           ))}
       </select>
