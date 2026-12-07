@@ -36,7 +36,7 @@ const project = (overrides: Partial<Project>): Project => ({
 });
 
 describe('taskSelectors', () => {
-  it('classifies top-level tasks for task-page tabs using effective status and due dates', () => {
+  it('classifies top-level tasks for task-page tabs using status, waitingOn, and due dates', () => {
     const today = '2026-07-20';
     const parentInProgress = task({
       id: 'parent-in-progress',
@@ -47,13 +47,14 @@ describe('taskSelectors', () => {
       subTasks: [task({ id: 'child-done', status: '已完成' })],
     });
     const overdue = task({ id: 'overdue', dueDate: '2026-07-19' });
-    const upcoming = task({ id: 'upcoming', dueDate: '2026-07-20' });
+    const waitingOther = task({ id: 'waiting-other', dueDate: '2026-07-20', waitingOn: 'other' });
     const undated = task({ id: 'undated' });
-    const tasks = [parentInProgress, completedParent, overdue, upcoming, undated];
+    const tasks = [parentInProgress, completedParent, overdue, waitingOther, undated];
 
     expect(getTasksForTab(tasks, '進行中', today)).toEqual([parentInProgress]);
     expect(getTasksForTab(tasks, '延遲', today)).toEqual([overdue]);
-    expect(getTasksForTab(tasks, '本週／之後', today)).toEqual([upcoming]);
+    expect(getTasksForTab(tasks, '待我處理', today)).toEqual([parentInProgress, overdue, undated]);
+    expect(getTasksForTab(tasks, '等對方', today)).toEqual([waitingOther]);
     expect(getTasksForTab(tasks, '已完成', today)).toEqual([completedParent]);
     expect(getTasksForTab(tasks, '全部', today)).toEqual(tasks);
   });
@@ -63,22 +64,24 @@ describe('taskSelectors', () => {
     const completed = task({ id: 'completed', status: '已完成', dueDate: '2026-07-18' });
     const inProgress = task({ id: 'in-progress', status: '進行中', dueDate: '2026-07-22' });
     const overdue = task({ id: 'overdue-child', status: '待辦', dueDate: '2026-07-19' });
-    const upcoming = task({ id: 'upcoming-child', status: '待辦', dueDate: '2026-07-21' });
+    const waitingOther = task({ id: 'waiting-child', status: '待辦', dueDate: '2026-07-21', waitingOn: 'other' });
     const parent = task({
       id: 'parent',
-      subTasks: [completed, inProgress, overdue, upcoming],
+      subTasks: [completed, inProgress, overdue, waitingOther],
     });
 
     expect(getTasksForTab([parent], '進行中', today)[0].subTasks?.map(({ id }) => id))
       .toEqual(['in-progress']);
     expect(getTasksForTab([parent], '延遲', today)[0].subTasks?.map(({ id }) => id))
       .toEqual(['overdue-child']);
-    expect(getTasksForTab([parent], '本週／之後', today)[0].subTasks?.map(({ id }) => id))
-      .toEqual(['in-progress', 'upcoming-child']);
+    expect(getTasksForTab([parent], '待我處理', today)[0].subTasks?.map(({ id }) => id))
+      .toEqual(['in-progress', 'overdue-child']);
+    expect(getTasksForTab([parent], '等對方', today)[0].subTasks?.map(({ id }) => id))
+      .toEqual(['waiting-child']);
     expect(getTasksForTab([parent], '已完成', today)[0].subTasks?.map(({ id }) => id))
       .toEqual(['completed']);
     expect(parent.subTasks?.map(({ id }) => id))
-      .toEqual(['completed', 'in-progress', 'overdue-child', 'upcoming-child']);
+      .toEqual(['completed', 'in-progress', 'overdue-child', 'waiting-child']);
   });
 
   it('does not let an old completed child make future open work appear overdue', () => {
@@ -91,7 +94,7 @@ describe('taskSelectors', () => {
     });
 
     expect(getTasksForTab([parent], '延遲', '2026-07-20')).toEqual([]);
-    expect(getTasksForTab([parent], '本週／之後', '2026-07-20')[0].subTasks?.map(({ id }) => id))
+    expect(getTasksForTab([parent], '待我處理', '2026-07-20')[0].subTasks?.map(({ id }) => id))
       .toEqual(['future-open']);
   });
 

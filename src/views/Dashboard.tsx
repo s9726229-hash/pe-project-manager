@@ -20,10 +20,11 @@ import {
   getInProgressTaskLeaves,
   getDashboardTaskLeaves,
   getOverdueTaskLeaves,
-  getPendingTaskLeaves,
-  getUpcomingTaskLeaves,
+  getWaitingOnMeTaskLeaves,
+  getWaitingOnOtherTaskLeaves,
   sortTasksByDueDate,
 } from '../services/taskSelectors';
+import { formatExternalRefBadge } from '../services/workMemoImport';
 
 interface DashboardProps {
   tasksApi: ReturnType<typeof useTasks>;
@@ -34,7 +35,7 @@ interface DashboardProps {
   onOpenTasks: () => void;
 }
 
-type TaskTabId = 'overdue' | 'todo' | 'inProgress' | 'later';
+type TaskTabId = 'overdue' | 'actionMe' | 'inProgress' | 'waitingOther';
 
 const INITIAL_TASK_LIMIT = 8;
 
@@ -136,6 +137,7 @@ function TaskWorkbenchRow({ task, projects, programs, overdue, today, onChangeSt
   const showBlocker = showProjectName && !!task.blocker;
   const postponeCount = task.postponeHistory?.length ?? 0;
   const noteSummary = task.notes?.trim() ?? '';
+  const refBadge = formatExternalRefBadge(task.externalRef);
   const currentStatus: TaskStatus = task.status ?? '待辦';
 
   return (
@@ -164,12 +166,27 @@ function TaskWorkbenchRow({ task, projects, programs, overdue, today, onChangeSt
 
         {/* 第二行：對齊的日期、狀態徽章、歸屬與備註摘要 */}
         <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-ink-faint">
+          {refBadge && (
+            <span className="shrink-0 rounded border border-edge/80 bg-surface px-1.5 py-0.5 font-mono text-[11px] text-ink-faint">
+              {refBadge}
+            </span>
+          )}
           <span className={`shrink-0 font-mono ${overdue ? 'text-danger' : 'text-ink-faint'}`}>
             {task.dueDate ?? '未設定期限'}
           </span>
           {overdueDays > 0 && (
             <span className="shrink-0 whitespace-nowrap rounded border border-danger/30 bg-danger/10 px-1.5 py-0.5 text-[11px] font-medium text-danger">
               延遲 {overdueDays} 天
+            </span>
+          )}
+          {task.waitingOn === 'other' && (
+            <span className="shrink-0 whitespace-nowrap rounded border border-warning/35 bg-warning/10 px-1.5 py-0.5 text-[11px] text-warning">
+              等對方
+            </span>
+          )}
+          {task.horizon === 'long' && (
+            <span className="shrink-0 whitespace-nowrap rounded border border-info/35 bg-info/10 px-1.5 py-0.5 text-[11px] text-info">
+              長期
             </span>
           )}
           {postponeCount > 0 && (
@@ -181,6 +198,9 @@ function TaskWorkbenchRow({ task, projects, programs, overdue, today, onChangeSt
             <span className="max-w-[14rem] truncate rounded bg-surface px-1.5 py-0.5 text-[11px] text-ink-subtle" title={projectName}>
               {projectName}
             </span>
+          )}
+          {task.source && (
+            <span className="shrink-0 text-[11px] text-ink-faint">來源：{task.source}</span>
           )}
           {showFollowUp && task.followUpDate && (
             <span className="shrink-0">追蹤 {task.followUpDate}</span>
@@ -263,11 +283,20 @@ export default function Dashboard({ tasksApi, projectsApi, programsApi, onOpenPr
   const today = localTodayIso();
   const weekEnd = addCalendarDaysIso(startOfWeekIso(today), 6) ?? today;
   const dashboardTasks = getDashboardTaskLeaves(tasks);
+  const sortActionTasks = (list: Task[]) =>
+    sortTasksByDueDate(list).sort((a, b) => {
+      const dueA = a.dueDate ?? '9999-99-99';
+      const dueB = b.dueDate ?? '9999-99-99';
+      if (dueA !== dueB) return dueA.localeCompare(dueB);
+      const horizonRankA = a.horizon === 'long' ? 1 : 0;
+      const horizonRankB = b.horizon === 'long' ? 1 : 0;
+      if (horizonRankA !== horizonRankB) return horizonRankA - horizonRankB;
+      return (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0);
+    });
   const overdueTasks = sortTasksByDueDate(getOverdueTaskLeaves(dashboardTasks, today));
+  const actionMeTasks = sortActionTasks(getWaitingOnMeTaskLeaves(dashboardTasks));
   const inProgressTasks = sortTasksByDueDate(getInProgressTaskLeaves(dashboardTasks));
-  const todoTasks = sortTasksByDueDate(getUpcomingTaskLeaves(dashboardTasks, today, weekEnd));
-  // 本週之後與未設期限的待辦任務一併收在「尚未啟動」，避免無期限任務在 Dashboard 消失。
-  const laterTasks = sortTasksByDueDate(getPendingTaskLeaves(dashboardTasks).filter((task) => !task.dueDate || task.dueDate > weekEnd));
+  const waitingOtherTasks = sortActionTasks(getWaitingOnOtherTaskLeaves(dashboardTasks));
 
   const activeProjects = projects.filter((project) => project.id !== DEFAULT_PROJECT_ID && project.status !== '取消' && project.status !== '已完成');
   const riskProjects = activeProjects
@@ -281,9 +310,9 @@ export default function Dashboard({ tasksApi, projectsApi, programsApi, onOpenPr
 
   const taskTabs: Array<{ id: TaskTabId; label: string; tasks: Task[]; overdue?: boolean; empty: string }> = [
     { id: 'overdue', label: `延遲 ${overdueTasks.length}`, tasks: overdueTasks, overdue: true, empty: '目前沒有延遲任務。' },
-    { id: 'todo', label: '待辦', tasks: todoTasks, empty: '今天與本週沒有待辦任務。' },
+    { id: 'actionMe', label: '待我處理', tasks: actionMeTasks, empty: '目前沒有待我處理的任務。' },
     { id: 'inProgress', label: '進行中', tasks: inProgressTasks, empty: '目前沒有進行中的任務。' },
-    { id: 'later', label: '尚未啟動', tasks: laterTasks, empty: '本週後沒有待啟動的任務。' },
+    { id: 'waitingOther', label: '等對方', tasks: waitingOtherTasks, empty: '目前沒有等待對方回覆的任務。' },
   ];
   const selectedTaskTab = taskTabs.find((tab) => tab.id === activeTaskTab) ?? taskTabs[0];
 

@@ -2,6 +2,7 @@ import type { KnowledgeCategory, KnowledgeNote, Milestone, Note, Program, Projec
 import { DEFAULT_PROJECT_ID } from '../hooks/useProjects';
 import { formatProjectShortLabel, resolveTaskScopeLabel } from './projectUtils';
 import { stripHtml } from './richText';
+import { formatExternalRefBadge } from './workMemoImport';
 
 export type SearchResultKind = 'project' | 'task' | 'note' | 'knowledge';
 
@@ -86,14 +87,17 @@ export function globalSearch(
     }
   }
 
-  // 待辦（含子任務、備註與受阻原因）
+  // 待辦（含子任務、備註、受阻原因、來源與備忘編號）
   for (const t of flattenTasks(data.tasks)) {
-    if (hit(q, t.title, t.notes, t.blocker)) {
+    const refBadge = formatExternalRefBadge(t.externalRef);
+    if (hit(q, t.title, t.notes, t.blocker, t.source, t.externalRef, refBadge)) {
+      const scope = resolveTaskScopeLabel(t.projectId, data.projects, data.programs);
+      const parts = [refBadge, t.waitingOn === 'other' ? '等對方' : undefined, scope, t.source].filter(Boolean);
       results.push({
         kind: 'task',
         id: t.id,
         title: t.title,
-        subtitle: resolveTaskScopeLabel(t.projectId, data.projects, data.programs),
+        subtitle: parts.join(' · '),
       });
     }
   }

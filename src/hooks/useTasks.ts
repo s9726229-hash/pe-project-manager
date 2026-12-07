@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { Task } from '../types';
+import type { Task, TaskHorizon, TaskStatus, TaskWaitingOn } from '../types';
 import { loadFromStorage, newId, saveToStorage, STORAGE_KEYS } from '../services/storage';
 import { removeTaskById, updateTaskById } from '../services/taskUtils';
 import { localTodayIso } from '../services/dateUtils';
@@ -9,6 +9,24 @@ export interface NewTaskInput {
   title: string;
   dueDate?: string;
   urgent?: boolean;
+  notes?: string;
+  horizon?: TaskHorizon;
+  waitingOn?: TaskWaitingOn;
+  source?: string;
+  recordedDate?: string;
+  externalRef?: string;
+  status?: TaskStatus;
+}
+
+export interface SyncMemoUpdateOp {
+  id: string;
+  patch: Partial<Task>;
+}
+
+export interface SyncMemoBatch {
+  toCreate: NewTaskInput[];
+  toUpdate: SyncMemoUpdateOp[];
+  toCompleteIds: string[];
 }
 
 function reassignTaskTree(task: Task, fromProjectId: string, toProjectId: string): Task {
@@ -39,8 +57,14 @@ export function useTasks() {
       projectId: input.projectId,
       title: input.title,
       dueDate: input.dueDate,
-      status: '待辦',
-      urgent: input.urgent ?? false
+      status: input.status ?? '待辦',
+      urgent: input.urgent ?? false,
+      ...(input.notes ? { notes: input.notes } : {}),
+      ...(input.horizon ? { horizon: input.horizon } : {}),
+      ...(input.waitingOn ? { waitingOn: input.waitingOn } : {}),
+      ...(input.source ? { source: input.source } : {}),
+      ...(input.recordedDate ? { recordedDate: input.recordedDate } : {}),
+      ...(input.externalRef ? { externalRef: input.externalRef } : {}),
     };
     setTasks((prev) => [...prev, task]);
     return task.id;
@@ -106,5 +130,53 @@ export function useTasks() {
     setTasks((prev) => prev.map((t) => reassignTaskTree(t, fromProjectId, toProjectId)));
   }
 
-  return { tasks, addTask, updateTask, setStatus, postponeTask, addSubTask, deleteTask, reassignTasksByProject };
+  function syncMemoTasks(batch: SyncMemoBatch) {
+    const today = localTodayIso();
+    setTasks((prev) => {
+      let next = prev;
+      for (const { id, patch } of batch.toUpdate) {
+        next = updateTaskById(next, id, (t) => {
+          const merged: Task = { ...t, ...patch };
+          if (patch.projectId && patch.projectId !== t.projectId && merged.subTasks?.length) {
+            return applyProjectIdTree(merged, patch.projectId);
+          }
+          return merged;
+        });
+      }
+      for (const id of batch.toCompleteIds) {
+        next = updateTaskById(next, id, (t) => ({
+          ...t,
+          status: '已完成',
+          completedAt: t.completedAt ?? today,
+        }));
+      }
+      const created: Task[] = batch.toCreate.map((input) => ({
+        id: newId(),
+        projectId: input.projectId,
+        title: input.title,
+        dueDate: input.dueDate,
+        status: input.status ?? '待辦',
+        urgent: input.urgent ?? false,
+        ...(input.notes ? { notes: input.notes } : {}),
+        ...(input.horizon ? { horizon: input.horizon } : {}),
+        ...(input.waitingOn ? { waitingOn: input.waitingOn } : {}),
+        ...(input.source ? { source: input.source } : {}),
+        ...(input.recordedDate ? { recordedDate: input.recordedDate } : {}),
+        ...(input.externalRef ? { externalRef: input.externalRef } : {}),
+      }));
+      return [...next, ...created];
+    });
+  }
+
+  return {
+    tasks,
+    addTask,
+    updateTask,
+    setStatus,
+    postponeTask,
+    addSubTask,
+    deleteTask,
+    reassignTasksByProject,
+    syncMemoTasks,
+  };
 }

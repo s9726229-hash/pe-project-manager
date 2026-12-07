@@ -70,7 +70,17 @@ describe('globalSearch', () => {
       ],
       programs: [{ id: 'prog-e28', name: 'E28' }],
       tasks: [
-        { id: 't-1', projectId: 'p-1', title: 'Follow up vendor', blocker: '等待樣品報關', notes: '已發信給採購', status: '待辦' as const },
+        {
+          id: 't-1',
+          projectId: 'p-1',
+          title: 'Follow up vendor',
+          blocker: '等待樣品報關',
+          notes: '已發信給採購',
+          source: 'Mail 彭鎮岳',
+          externalRef: 'short:127',
+          waitingOn: 'other' as const,
+          status: '待辦' as const,
+        },
       ],
       notes: [],
       knowledgeNotes: [],
@@ -83,5 +93,9 @@ describe('globalSearch', () => {
     expect(globalSearch('Kevin', data)[0]).toMatchObject({ kind: 'project', id: 'p-1' });
     expect(globalSearch('報關', data)[0]).toMatchObject({ kind: 'task', id: 't-1' });
     expect(globalSearch('採購', data)[0]).toMatchObject({ kind: 'task', id: 't-1' });
+    expect(globalSearch('#127', data)[0]).toMatchObject({ kind: 'task', id: 't-1' });
+    expect(globalSearch('彭鎮岳', data)[0]).toMatchObject({ kind: 'task', id: 't-1' });
+    expect(globalSearch('#127', data)[0].subtitle).toContain('#127');
+    expect(globalSearch('#127', data)[0].subtitle).toContain('等對方');
   });
 });

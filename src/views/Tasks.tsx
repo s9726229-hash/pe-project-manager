@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { ChevronDown, ChevronRight, Search, X } from 'lucide-react';
+import { CheckCircle2, ChevronDown, ChevronRight, FileUp, Search, X } from 'lucide-react';
 import type { useTasks } from '../hooks/useTasks';
 import type { useProjects } from '../hooks/useProjects';
 import type { usePrograms } from '../hooks/usePrograms';
 import { DEFAULT_PROJECT_ID } from '../hooks/useProjects';
-import type { Task } from '../types';
+import type { Task, TaskHorizon } from '../types';
 import { flattenTaskLeaves, getEffectiveDueDate, getEffectiveStatus } from '../services/taskUtils';
 import {
   extractProgramIdFromTaskProjectId,
@@ -19,8 +19,10 @@ import {
   type TaskPageTab,
 } from '../services/taskSelectors';
 import { addCalendarDaysIso, localTodayIso, startOfWeekIso } from '../services/dateUtils';
+import { formatExternalRefBadge } from '../services/workMemoImport';
 import TaskRow from '../components/tasks/TaskRow';
 import NewTaskForm from '../components/tasks/NewTaskForm';
+import ImportMemoModal, { type MemoImportSummary } from '../components/tasks/ImportMemoModal';
 
 interface TasksProps {
   tasksApi: ReturnType<typeof useTasks>;
@@ -28,35 +30,49 @@ interface TasksProps {
   programsApi: ReturnType<typeof usePrograms>;
 }
 
-type Bucket = 'overdue' | 'today' | 'week' | 'later' | 'none' | 'done';
+type Bucket = 'overdue' | 'today' | 'week' | 'actionMe' | 'waitingOther' | 'longTerm' | 'done';
+type HorizonFilter = 'all' | TaskHorizon;
 
-const TABS: TaskPageTab[] = ['全部', '進行中', '延遲', '本週／之後', '已完成'];
-const BUCKET_ORDER: Bucket[] = ['overdue', 'today', 'week', 'later', 'none', 'done'];
+const TABS: TaskPageTab[] = ['全部', '待我處理', '等對方', '進行中', '延遲', '已完成'];
+const BUCKET_ORDER: Bucket[] = ['overdue', 'today', 'week', 'actionMe', 'waitingOther', 'longTerm', 'done'];
 const BUCKET_META: Record<Bucket, { label: string; color: string }> = {
   overdue: { label: '延遲', color: 'text-danger' },
   today: { label: '今天', color: 'text-warning' },
   week: { label: '本週', color: 'text-info' },
-  later: { label: '之後', color: 'text-ink-muted' },
-  none: { label: '未排期限', color: 'text-ink-faint' },
+  actionMe: { label: '待我處理', color: 'text-accent' },
+  waitingOther: { label: '等對方回覆', color: 'text-warning' },
+  longTerm: { label: '長期追蹤', color: 'text-info' },
   done: { label: '已完成', color: 'text-success' },
 };
 
 function getBucket(task: Task, today: string, weekEnd: string): Bucket {
   if (getEffectiveStatus(task) === '已完成') return 'done';
   const dueDate = getEffectiveDueDate(task);
-  if (!dueDate) return 'none';
-  if (dueDate < today) return 'overdue';
-  if (dueDate === today) return 'today';
-  if (dueDate <= weekEnd) return 'week';
-  return 'later';
+  if (dueDate) {
+    if (dueDate < today) return 'overdue';
+    if (dueDate === today) return 'today';
+    if (dueDate <= weekEnd) return 'week';
+  }
+  if (task.horizon === 'long') return 'longTerm';
+  if (task.waitingOn === 'other') return 'waitingOther';
+  return 'actionMe';
+}
+
+function matchesHorizon(task: Task, horizonFilter: HorizonFilter): boolean {
+  if (horizonFilter === 'all') return true;
+  return (task.horizon ?? 'short') === horizonFilter;
 }
 
 function taskMatchesQuery(task: Task, query: string, scopeLabel: string): boolean {
   const q = query.toLowerCase();
+  const refBadge = formatExternalRefBadge(task.externalRef)?.toLowerCase() ?? '';
   if (
     task.title.toLowerCase().includes(q) ||
     (task.notes?.toLowerCase().includes(q) ?? false) ||
     (task.blocker?.toLowerCase().includes(q) ?? false) ||
+    (task.source?.toLowerCase().includes(q) ?? false) ||
+    (task.externalRef?.toLowerCase().includes(q) ?? false) ||
+    refBadge.includes(q) ||
     scopeLabel.toLowerCase().includes(q)
   ) {
     return true;
@@ -71,12 +87,15 @@ function countBucketDisplayItems(tasks: Task[], bucket: Bucket): number {
 }
 
 export default function Tasks({ tasksApi, projectsApi, programsApi }: TasksProps) {
-  const { tasks, addTask, updateTask, postponeTask, addSubTask, deleteTask } = tasksApi;
+  const { tasks, addTask, updateTask, postponeTask, addSubTask, deleteTask, syncMemoTasks } = tasksApi;
   const programs = programsApi.programs;
   const [activeTab, setActiveTab] = useState<TaskPageTab>('全部');
+  const [horizonFilter, setHorizonFilter] = useState<HorizonFilter>('all');
   const [filterProjectId, setFilterProjectId] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [doneExpandedInAll, setDoneExpandedInAll] = useState(false);
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [importNotice, setImportNotice] = useState<MemoImportSummary | null>(null);
 
   const today = localTodayIso();
   const weekEnd = addCalendarDaysIso(startOfWeekIso(today), 6) ?? today;
@@ -91,16 +110,28 @@ export default function Tasks({ tasksApi, projectsApi, programsApi }: TasksProps
         })
       : tasks.filter((task) => task.projectId === filterProjectId);
 
+  const horizonScopedTasks = horizonFilter === 'all'
+    ? projectScopedTasks
+    : projectScopedTasks.filter((task) => matchesHorizon(task, horizonFilter));
+
   const trimmedQuery = searchQuery.trim();
   const filteredTasks = trimmedQuery
-    ? projectScopedTasks.filter((task) =>
+    ? horizonScopedTasks.filter((task) =>
         taskMatchesQuery(task, trimmedQuery, resolveTaskScopeLabel(task.projectId, projectsApi.projects, programs))
       )
-    : projectScopedTasks;
+    : horizonScopedTasks;
 
   const visibleTasks = getTasksForTab(filteredTasks, activeTab, today)
     .sort((a, b) => (getEffectiveDueDate(a) ?? '9999-99-99').localeCompare(getEffectiveDueDate(b) ?? '9999-99-99'));
-  const buckets: Record<Bucket, Task[]> = { overdue: [], today: [], week: [], later: [], none: [], done: [] };
+  const buckets: Record<Bucket, Task[]> = {
+    overdue: [],
+    today: [],
+    week: [],
+    actionMe: [],
+    waitingOther: [],
+    longTerm: [],
+    done: [],
+  };
   const selectableProjects = projectsApi.projects.filter((p) => p.id !== DEFAULT_PROJECT_ID);
 
   for (const task of visibleTasks) {
@@ -116,8 +147,8 @@ export default function Tasks({ tasksApi, projectsApi, programsApi }: TasksProps
             <Search size={13} className="text-ink-faint shrink-0" aria-hidden="true" />
             <input
               aria-label="篩選待辦關鍵字"
-              className="w-40 bg-transparent text-xs text-ink placeholder:text-ink-faint outline-none"
-              placeholder="篩選關鍵字（廠商/內容）..."
+              className="w-56 bg-transparent text-xs text-ink placeholder:text-ink-faint outline-none"
+              placeholder="篩選關鍵字（廠商/來源/#編號）..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
@@ -151,34 +182,89 @@ export default function Tasks({ tasksApi, projectsApi, programsApi }: TasksProps
               </optgroup>
             </select>
           </label>
+          <button
+            type="button"
+            onClick={() => setImportModalOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-accent/40 bg-accent/10 px-3 py-1.5 text-xs font-medium text-accent transition-colors hover:bg-accent/20"
+          >
+            <FileUp size={13} aria-hidden="true" />
+            匯入 MD
+          </button>
         </div>
       </div>
 
+      {importNotice && (
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-success/35 bg-success/10 px-3.5 py-2 text-xs text-success">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 size={14} className="shrink-0" />
+            <span>
+              已完成工作備忘同步：新增 {importNotice.created} 筆
+              {importNotice.updated > 0 ? `、更新 ${importNotice.updated} 筆` : ''}
+              {importNotice.completed > 0 ? `、標記完成 ${importNotice.completed} 筆` : ''}
+              {importNotice.unchanged > 0 ? `（${importNotice.unchanged} 筆無變動）` : ''}。
+            </span>
+          </div>
+          <button
+            type="button"
+            aria-label="關閉同步通知"
+            onClick={() => setImportNotice(null)}
+            className="text-success/80 hover:text-success"
+          >
+            <X size={13} />
+          </button>
+        </div>
+      )}
+
       <NewTaskForm projects={projectsApi.projects} programs={programs} onCreate={addTask} />
 
-      <div className="mt-5 flex flex-wrap gap-2 border-b border-edge pb-3" role="tablist" aria-label="任務篩選">
-        {TABS.map((tab) => {
-          const active = activeTab === tab;
-          return (
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-b border-edge pb-3">
+        <div className="flex flex-wrap gap-2" role="tablist" aria-label="任務篩選">
+          {TABS.map((tab) => {
+            const active = activeTab === tab;
+            return (
+              <button
+                key={tab}
+                type="button"
+                role="tab"
+                id={`task-tab-${tab}`}
+                aria-controls="task-tab-panel"
+                aria-selected={active}
+                onClick={() => setActiveTab(tab)}
+                className={`rounded-md px-3 py-1.5 text-sm transition-colors ${active
+                  ? 'bg-accent/20 text-accent'
+                  : 'text-ink-muted hover:bg-surface hover:text-ink'} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas`}
+              >
+                {tab}
+                <span className="ml-1.5 text-xs text-ink-faint">
+                  {countTaskLeaves(getTasksForTab(filteredTasks, tab, today))}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="inline-flex items-center rounded-lg border border-edge bg-surface p-0.5 text-xs" role="group" aria-label="週期篩選">
+          {(
+            [
+              ['all', '全部週期'],
+              ['short', '短期'],
+              ['long', '長期'],
+            ] as const
+          ).map(([id, label]) => (
             <button
-              key={tab}
+              key={id}
               type="button"
-              role="tab"
-              id={`task-tab-${tab}`}
-              aria-controls="task-tab-panel"
-              aria-selected={active}
-              onClick={() => setActiveTab(tab)}
-              className={`rounded-md px-3 py-1.5 text-sm transition-colors ${active
-                ? 'bg-accent/20 text-accent'
-                : 'text-ink-muted hover:bg-surface hover:text-ink'} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas`}
+              onClick={() => setHorizonFilter(id)}
+              className={`rounded-md px-2.5 py-1 transition-colors ${
+                horizonFilter === id
+                  ? 'bg-panel text-ink font-medium shadow-xs'
+                  : 'text-ink-muted hover:text-ink'
+              }`}
             >
-              {tab}
-              <span className="ml-1.5 text-xs text-ink-faint">
-                {countTaskLeaves(getTasksForTab(filteredTasks, tab, today))}
-              </span>
+              {label}
             </button>
-          );
-        })}
+          ))}
+        </div>
       </div>
 
       {visibleTasks.length === 0 && <p className="mt-4 text-sm text-ink-faint">目前沒有符合此篩選條件的任務。</p>}
@@ -216,7 +302,7 @@ export default function Tasks({ tasksApi, projectsApi, programsApi }: TasksProps
                 </div>
               )}
               {!isBucketCollapsed && (
-                <div className="space-y-3 overflow-x-auto">
+                <div className="space-y-2.5">
                   {buckets[bucket].map((task) => {
                     const sourceTask = tasks.find((t) => t.id === task.id);
                     const subTaskSummary = sourceTask?.subTasks?.length
@@ -226,40 +312,43 @@ export default function Tasks({ tasksApi, projectsApi, programsApi }: TasksProps
                           visible: task.subTasks?.length ?? 0,
                         }
                       : undefined;
-                    const scopeBadge = task.projectId !== DEFAULT_PROJECT_ID
-                      ? resolveTaskScopeLabel(task.projectId, projectsApi.projects, programs)
-                      : undefined;
-                    const scopeControl = (
-                      <label className="flex items-center gap-2 text-xs text-ink-faint">
-                        所屬專案／主控
-                        <select
-                          aria-label={`調整 ${task.title} 所屬專案`}
-                          value={task.projectId}
-                          onChange={(e) => updateTask(task.id, { projectId: e.target.value })}
-                          className="rounded border border-edge bg-surface px-2 py-1 text-xs text-ink outline-none"
-                        >
-                          <option value={DEFAULT_PROJECT_ID}>日常行政/雜項</option>
-                          {programs.length > 0 && (
-                            <optgroup label="主控/Other（平台級）">
-                              {programs.map((pg) => (
-                                <option key={pg.id} value={toProgramTaskProjectId(pg.id)}>主控：{pg.name}</option>
-                              ))}
-                            </optgroup>
-                          )}
-                          <optgroup label="個別專案">
-                            {selectableProjects.map((p) => (
-                              <option key={p.id} value={p.id}>{formatProjectFullLabel(p, programs)}</option>
+                    const isAssignedScope = task.projectId !== DEFAULT_PROJECT_ID;
+                    const inlineScopeControl = (
+                      <select
+                        aria-label={`調整 ${task.title} 所屬專案`}
+                        title="點擊直接調整所屬專案／主控"
+                        value={task.projectId}
+                        onChange={(e) => updateTask(task.id, { projectId: e.target.value })}
+                        className={`h-6 max-w-[14rem] cursor-pointer truncate rounded border px-1.5 text-[11px] outline-none transition-colors ${
+                          isAssignedScope
+                            ? 'border-accent/30 bg-accent/10 text-accent hover:border-accent/60'
+                            : 'border-edge/70 bg-surface/60 text-ink-faint hover:border-edge hover:text-ink-muted'
+                        }`}
+                      >
+                        <option value={DEFAULT_PROJECT_ID} className="bg-panel text-ink">日常行政/雜項</option>
+                        {programs.length > 0 && (
+                          <optgroup label="主控/Other（平台級）">
+                            {programs.map((pg) => (
+                              <option key={pg.id} value={toProgramTaskProjectId(pg.id)} className="bg-panel text-ink">
+                                主控：{pg.name}
+                              </option>
                             ))}
                           </optgroup>
-                        </select>
-                      </label>
+                        )}
+                        <optgroup label="個別專案">
+                          {selectableProjects.map((p) => (
+                            <option key={p.id} value={p.id} className="bg-panel text-ink">
+                              {formatProjectFullLabel(p, programs)}
+                            </option>
+                          ))}
+                        </optgroup>
+                      </select>
                     );
                     return (
                       <TaskRow
                         key={task.id}
                         task={task}
-                        scopeBadge={scopeBadge}
-                        scopeControl={scopeControl}
+                        inlineScopeControl={inlineScopeControl}
                         subTaskSummary={subTaskSummary}
                         onChange={(updated) => {
                           const source = tasks.find((t) => t.id === updated.id);
@@ -277,6 +366,18 @@ export default function Tasks({ tasksApi, projectsApi, programsApi }: TasksProps
           );
         })}
       </div>
+
+      <ImportMemoModal
+        open={importModalOpen}
+        existingTasks={tasks}
+        projects={projectsApi.projects}
+        programs={programs}
+        onClose={() => setImportModalOpen(false)}
+        onApply={(batch, summary) => {
+          syncMemoTasks(batch);
+          setImportNotice(summary);
+        }}
+      />
     </div>
   );
 }

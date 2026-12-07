@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronRight, Flame, Plus } from 'lucide-react';
-import type { Task } from '../../types';
+import type { Task, TaskHorizon, TaskWaitingOn } from '../../types';
 import { sortTasksByDueDate } from '../../services/taskSelectors';
 import { getEffectiveStatus } from '../../services/taskUtils';
 import { toProgramTaskProjectId } from '../../services/projectUtils';
@@ -12,7 +12,14 @@ interface ProjectTaskListProps {
   programId?: string;
   programName?: string;
   tasks: Task[];
-  onAddTask?: (input: { title: string; projectId: string; dueDate?: string; urgent?: boolean }) => void;
+  onAddTask?: (input: {
+    title: string;
+    projectId: string;
+    dueDate?: string;
+    urgent?: boolean;
+    waitingOn?: TaskWaitingOn;
+    horizon?: TaskHorizon;
+  }) => void;
   onChange?: (task: Task) => void;
   onPostpone?: (id: string, newDate: string) => void;
   onAddSubTask?: (parentId: string, title: string, dueDate?: string) => void;
@@ -35,6 +42,8 @@ export default function ProjectTaskList({
   const [title, setTitle] = useState('');
   const [dueDate, setDueDate] = useState(localTodayIso());
   const [urgent, setUrgent] = useState(false);
+  const [waitingOn, setWaitingOn] = useState<TaskWaitingOn>('me');
+  const [horizon, setHorizon] = useState<TaskHorizon>('short');
   const [doneExpanded, setDoneExpanded] = useState(false);
   const [platformExpanded, setPlatformExpanded] = useState(false);
 
@@ -56,9 +65,13 @@ export default function ProjectTaskList({
       title: title.trim(),
       dueDate: dueDate || undefined,
       urgent,
+      waitingOn,
+      horizon,
     });
     setTitle('');
     setUrgent(false);
+    setWaitingOn('me');
+    setHorizon('short');
   }
 
   return (
@@ -80,6 +93,38 @@ export default function ProjectTaskList({
             value={dueDate}
             onChange={(e) => setDueDate(e.target.value)}
           />
+          <div className="inline-flex rounded bg-surface p-0.5 text-xs border border-edge/70" role="group" aria-label="球權歸屬">
+            <button
+              type="button"
+              onClick={() => setWaitingOn('me')}
+              className={`rounded px-2 py-1 transition-colors ${waitingOn === 'me' ? 'bg-accent/20 text-accent font-medium' : 'text-ink-faint hover:text-ink'}`}
+            >
+              待我處理
+            </button>
+            <button
+              type="button"
+              onClick={() => setWaitingOn('other')}
+              className={`rounded px-2 py-1 transition-colors ${waitingOn === 'other' ? 'bg-warning/20 text-warning font-medium' : 'text-ink-faint hover:text-ink'}`}
+            >
+              等對方
+            </button>
+          </div>
+          <div className="inline-flex rounded bg-surface p-0.5 text-xs border border-edge/70" role="group" aria-label="短期或長期">
+            <button
+              type="button"
+              onClick={() => setHorizon('short')}
+              className={`rounded px-2 py-1 transition-colors ${horizon === 'short' ? 'bg-panel text-ink font-medium' : 'text-ink-faint hover:text-ink'}`}
+            >
+              短期
+            </button>
+            <button
+              type="button"
+              onClick={() => setHorizon('long')}
+              className={`rounded px-2 py-1 transition-colors ${horizon === 'long' ? 'bg-info/20 text-info font-medium' : 'text-ink-faint hover:text-ink'}`}
+            >
+              長期
+            </button>
+          </div>
           <button
             type="button"
             onClick={() => setUrgent((u) => !u)}
@@ -108,10 +153,9 @@ export default function ProjectTaskList({
       ) : (
         <div className="space-y-5">
           {activeTasks.length > 0 && (
-            <div className="space-y-3 overflow-x-auto">
+            <div className="space-y-2.5">
               {activeTasks.map((task) => (
                 <div key={task.id}>
-                  <span className="sr-only">{task.title}</span>
                   <TaskRow
                     task={task}
                     onChange={onChange}
@@ -144,10 +188,9 @@ export default function ProjectTaskList({
                 <div className="h-px flex-1 bg-surface" />
               </button>
               {doneExpanded && (
-                <div className="space-y-3 overflow-x-auto">
+                <div className="space-y-2.5">
                   {doneTasks.map((task) => (
                     <div key={task.id}>
-                      <span className="sr-only">{task.title}</span>
                       <TaskRow
                         task={task}
                         onChange={onChange}
@@ -186,13 +229,26 @@ export default function ProjectTaskList({
             <div className="h-px flex-1 bg-surface" />
           </button>
           {platformExpanded && (
-            <div className="space-y-3 overflow-x-auto">
+            <div className="space-y-2.5">
               {platformTasks.map((task) => (
                 <div key={task.id}>
-                  <span className="sr-only">{task.title}</span>
                   <TaskRow
                     task={task}
-                    scopeBadge={programName ? `主控：${programName}` : '平台級'}
+                    inlineScopeControl={
+                      <div className="inline-flex items-center gap-1.5">
+                        <span className="rounded bg-accent/10 border border-accent/25 px-1.5 py-0.5 text-[11px] text-accent">
+                          {programName ? `主控：${programName}` : '平台級'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => onChange({ ...task, projectId })}
+                          className="rounded border border-edge bg-surface px-1.5 py-0.5 text-[11px] text-ink-muted hover:border-accent/50 hover:text-accent transition-colors"
+                          title="將此平台任務改歸屬到目前專案"
+                        >
+                          歸入此專案
+                        </button>
+                      </div>
+                    }
                     onChange={onChange}
                     onPostpone={onPostpone}
                     onAddSubTask={onAddSubTask}

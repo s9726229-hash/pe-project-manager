@@ -64,6 +64,8 @@ export interface Milestone {
 }
 
 export type TaskStatus = '待辦' | '進行中' | '已完成';
+export type TaskHorizon = 'short' | 'long';
+export type TaskWaitingOn = 'me' | 'other';
 
 export interface TaskPostponeEntry {
   oldDate: string;
@@ -81,6 +83,11 @@ export interface Task {
   dueDate?: string;
   status?: TaskStatus;
   urgent?: boolean;
+  horizon?: TaskHorizon;
+  waitingOn?: TaskWaitingOn;
+  source?: string;
+  recordedDate?: string;
+  externalRef?: string;
   postponeHistory?: TaskPostponeEntry[];
   completedAt?: string;
   subTasks?: Task[];

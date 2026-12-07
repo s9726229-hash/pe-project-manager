@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, Trash2 } from 'lucide-react';
-import type { Note, Program, Project, ProjectStatus, SpecFieldDef, Task } from '../../types';
+import type { Note, Program, Project, ProjectStatus, SpecFieldDef, Task, TaskHorizon, TaskWaitingOn } from '../../types';
 import { rescheduleFromStart } from '../../services/scheduling';
 import { isValidIsoDate, localTodayIso } from '../../services/dateUtils';
 import { computeProgressPercent, flattenLeaves, getTargetMpDate, isMilestoneDone } from '../../services/milestoneUtils';
@@ -27,7 +27,14 @@ interface ProjectDetailProps {
   onUpdateProject: (id: string, patch: Partial<Project>) => void;
   onUpdateMilestones: (projectId: string, milestones: Project['milestones']) => void;
   tasks: Task[];
-  onAddTask?: (input: { title: string; projectId: string; dueDate?: string; urgent?: boolean }) => void;
+  onAddTask?: (input: {
+    title: string;
+    projectId: string;
+    dueDate?: string;
+    urgent?: boolean;
+    waitingOn?: TaskWaitingOn;
+    horizon?: TaskHorizon;
+  }) => void;
   onChangeTask: (task: Task) => void;
   onPostponeTask: (id: string, newDate: string) => void;
   onAddSubTask: (parentId: string, title: string, dueDate?: string) => void;
