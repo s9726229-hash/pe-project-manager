@@ -1,12 +1,19 @@
-import { useState } from 'react';
-import { ChevronDown, ChevronRight, Plus, Trash2, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { CheckSquare, ChevronDown, ChevronRight, Plus, Trash2, X } from 'lucide-react';
 import type { Milestone } from '../../types';
-import { computeProgressPercent, getMilestoneDateRange, getMilestoneTodayStatus, isGroupMilestone, isMilestoneDone } from '../../services/milestoneUtils';
+import {
+  computeProgressPercent,
+  getMilestoneDateRange,
+  getMilestoneTodayStatus,
+  isGroupMilestone,
+  isMilestoneDone,
+} from '../../services/milestoneUtils';
 import { localTodayIso } from '../../services/dateUtils';
 import { newId } from '../../services/storage';
 
 interface MilestoneRowProps {
   milestone: Milestone;
+  collapseSignal?: { collapsed: boolean; seq: number };
   onChange: (milestone: Milestone) => void;
   onStartDateChange: (leafId: string, newValue: string) => void;
   onEndDateChange: (leafId: string, newValue: string) => void;
@@ -16,15 +23,29 @@ interface MilestoneRowProps {
 }
 
 const TODAY_STYLE: Record<string, string> = {
-  overdue: 'text-danger bg-danger/10 border border-danger/30',
-  current: 'text-warning bg-warning/10 border border-warning/30',
-  upcoming: 'text-ink-faint bg-surface border border-edge',
-  done: 'text-success bg-success/10 border border-success/30',
-  na: 'text-ink-faint bg-surface/60 border border-edge/60 line-through'
+  overdue: 'text-danger bg-danger/10 border-danger/30',
+  current: 'text-warning bg-warning/10 border-warning/30',
+  upcoming: 'text-ink-muted bg-surface border-edge',
+  done: 'text-success bg-success/10 border-success/30',
+  na: 'text-ink-faint bg-surface/60 border-edge/60 line-through',
 };
 const TODAY_LABEL: Record<string, string> = {
-  overdue: '逾期', current: '進行中', upcoming: '未開始', done: '已完成', na: '不適用'
+  overdue: '逾期',
+  current: '進行中',
+  upcoming: '未開始',
+  done: '已完成',
+  na: '不適用',
 };
+
+const LEAF_STATUS_STYLE: Record<string, string> = {
+  待辦: 'text-ink-muted bg-surface border-edge',
+  進行中: 'text-warning bg-warning/10 border-warning/30',
+  已完成: 'text-success bg-success/10 border-success/30',
+  不適用: 'text-ink-faint bg-surface/60 border-edge/60',
+};
+
+const TOOL_BUTTON_BASE =
+  'flex h-7 w-7 items-center justify-center rounded-md border border-edge/70 bg-transparent text-ink-faint transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent';
 
 const PARALLEL_COLORS = [
   'rgb(var(--theme-ink-faint))',
@@ -34,7 +55,9 @@ const PARALLEL_COLORS = [
   'rgb(var(--theme-accent))',
   'rgb(var(--theme-danger))',
 ];
-function parallelColor(order: number) { return PARALLEL_COLORS[order % PARALLEL_COLORS.length] ?? 'rgb(var(--theme-ink-faint))'; }
+function parallelColor(order: number) {
+  return PARALLEL_COLORS[order % PARALLEL_COLORS.length] ?? 'rgb(var(--theme-ink-faint))';
+}
 
 interface Seg { order: number; items: Milestone[] }
 function buildSegments(subs: Milestone[]): Seg[] {
@@ -42,157 +65,225 @@ function buildSegments(subs: Milestone[]): Seg[] {
   let i = 0;
   while (i < subs.length) {
     const group = [subs[i]];
-    while (i + 1 < subs.length && subs[i + 1].groupOrder === subs[i].groupOrder) { i++; group.push(subs[i]); }
+    while (i + 1 < subs.length && subs[i + 1].groupOrder === subs[i].groupOrder) {
+      i++;
+      group.push(subs[i]);
+    }
     segs.push({ order: subs[i - group.length + 1]?.groupOrder ?? subs[i].groupOrder, items: group });
     i++;
   }
   return segs;
 }
 
-function markAllDone(m: Milestone, today: string): Milestone {
-  if (isGroupMilestone(m)) return { ...m, subMilestones: m.subMilestones!.map((sub) => markAllDone(sub, today)) };
+export function markAllDone(m: Milestone, today: string): Milestone {
+  if (isGroupMilestone(m)) {
+    return { ...m, subMilestones: m.subMilestones!.map((sub) => markAllDone(sub, today)) };
+  }
+  if (m.status === '不適用') return m;
   return { ...m, status: '已完成', actualDate: m.actualDate ?? today };
 }
 
-export default function MilestoneRow({ milestone, onChange, onStartDateChange, onEndDateChange, onAddSubItem, onDelete, depth = 0 }: MilestoneRowProps) {
+export default function MilestoneRow({
+  milestone,
+  collapseSignal,
+  onChange,
+  onStartDateChange,
+  onEndDateChange,
+  onAddSubItem,
+  onDelete,
+  depth = 0,
+}: MilestoneRowProps) {
   const isGroup = isGroupMilestone(milestone);
   // 一進專案就把已經全數完成的群組先收起來，減少要往下滑的雜訊；使用者仍可手動展開。
   const [collapsed, setCollapsed] = useState(() => isGroup && isMilestoneDone(milestone));
+  const [showDoneSubs, setShowDoneSubs] = useState(false);
+  const [checklistOpen, setChecklistOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+
+  useEffect(() => {
+    if (isGroup && collapseSignal) {
+      setCollapsed(collapseSignal.collapsed);
+    }
+  }, [isGroup, collapseSignal]);
+
   const range = getMilestoneDateRange(milestone);
   const todayStatus = getMilestoneTodayStatus(milestone);
   const subList = milestone.subMilestones ?? [];
   const progressPct = isGroup ? computeProgressPercent([milestone]) : 0;
 
-  function updateField(patch: Partial<Milestone>) { onChange({ ...milestone, ...patch }); }
+  function updateField(patch: Partial<Milestone>) {
+    onChange({ ...milestone, ...patch });
+  }
 
   function handleSubChange(updated: Milestone) {
     onChange({ ...milestone, subMilestones: subList.map((s) => (s.id === updated.id ? updated : s)) });
   }
 
-  // ── Leaf row content (used both standalone depth-0 and inside container body) ──
-  function leafContent() {
-    return (
-      <>
-        {/* Checklist */}
-        {(milestone.checklistItems ?? []).length > 0 && (
-          <div className="ml-10 px-3 pb-1.5 space-y-1">
-            {milestone.checklistItems!.map((item) => (
-              <div key={item.id} className="flex items-center gap-2 text-xs text-ink-muted">
-                <input type="checkbox" checked={item.done}
-                  onChange={() => onChange({ ...milestone, checklistItems: milestone.checklistItems!.map((c) => c.id === item.id ? { ...c, done: !c.done } : c) })} />
-                <input
-                  className={`flex-1 bg-surface/50 rounded px-2 py-1 outline-none ${item.done ? 'line-through text-ink-faint' : ''}`}
-                  value={item.label}
-                  onChange={(e) => onChange({ ...milestone, checklistItems: milestone.checklistItems!.map((c) => c.id === item.id ? { ...c, label: e.target.value } : c) })}
-                  placeholder="checklist 項目"
-                />
-                <button onClick={() => onChange({ ...milestone, checklistItems: milestone.checklistItems!.filter((c) => c.id !== item.id) })}
-                  className="text-ink-faint hover:text-danger"><X size={13} /></button>
-              </div>
-            ))}
-          </div>
-        )}
-        <button
-          onClick={() => onChange({ ...milestone, checklistItems: [...(milestone.checklistItems ?? []), { id: newId(), label: '', done: false }] })}
-          className="text-xs text-ink-faint hover:text-accent/80 ml-10 px-3 pb-2 flex items-center gap-1"
-        >
-          <Plus size={11} /> 新增 checklist 項目
-        </button>
-      </>
-    );
-  }
-
-  // ── Group container (depth 0, isGroup) ──
+  // ── Group container (depth 0, isGroup) — 與 TaskRow 父任務卡片對齊 ──
   if (isGroup && depth === 0) {
-    const segs = buildSegments(subList);
-    const accentColor = parallelColor(milestone.groupOrder);
+    const groupDone = isMilestoneDone(milestone);
+    const activeSubs = subList.filter((s) => !isMilestoneDone(s));
+    const doneSubs = subList.filter((s) => isMilestoneDone(s));
+    const hideDoneByDefault = !groupDone && activeSubs.length > 0 && doneSubs.length > 0;
+    const displaySubs = hideDoneByDefault && !showDoneSubs ? activeSubs : subList;
+    const segs = buildSegments(displaySubs);
+
+    const groupAccentBar =
+      todayStatus === 'done'
+        ? 'border-l-success/60'
+        : todayStatus === 'na'
+          ? 'border-l-edge'
+          : todayStatus === 'overdue'
+            ? 'border-l-danger/70'
+            : todayStatus === 'current'
+              ? 'border-l-warning/75'
+              : 'border-l-accent/70';
 
     return (
-      <div className="rounded-lg overflow-hidden border border-edge/60">
+      <div className={`rounded-lg overflow-hidden border border-raised/90 border-l-[3px] ${groupAccentBar} shadow-sm`}>
         {/* Header */}
-        <div className="flex items-center gap-2 px-3 py-2.5 bg-surface group/hdr cursor-pointer select-none"
-          onClick={() => setCollapsed((v) => !v)}>
-          <button className="text-ink-muted hover:text-ink shrink-0" onClick={(e) => { e.stopPropagation(); setCollapsed((v) => !v); }}>
+        <div
+          className="flex items-center gap-2 px-3 py-2.5 bg-surface group/hdr cursor-pointer select-none"
+          onClick={() => setCollapsed((v) => !v)}
+        >
+          <button
+            type="button"
+            aria-label={collapsed ? `展開 ${milestone.name}` : `收合 ${milestone.name}`}
+            className="text-ink-muted hover:text-ink shrink-0"
+            onClick={(e) => {
+              e.stopPropagation();
+              setCollapsed((v) => !v);
+            }}
+          >
             {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
           </button>
-          <div className="w-2 h-2 rounded-full shrink-0" style={{ background: accentColor }} />
-          <span className={`text-xs px-2 py-0.5 rounded-full shrink-0 w-14 text-center font-medium ${TODAY_STYLE[todayStatus]}`}>
+          <span className={`text-xs px-2 py-0.5 rounded-full border shrink-0 w-14 text-center font-medium ${TODAY_STYLE[todayStatus]}`}>
             {TODAY_LABEL[todayStatus]}
           </span>
           <input
-            className="flex-1 min-w-0 font-semibold bg-transparent outline-none text-ink text-sm cursor-text"
+            className={`flex-1 min-w-0 font-semibold bg-transparent outline-none text-sm cursor-text ${
+              groupDone ? 'text-ink-muted' : 'text-ink'
+            }`}
             value={milestone.name}
             onClick={(e) => e.stopPropagation()}
             onChange={(e) => updateField({ name: e.target.value })}
           />
-          <div className="flex items-center gap-3 shrink-0" onClick={(e) => e.stopPropagation()}>
-            <span className="text-xs text-ink-faint">{range.start ?? '—'} ~ {range.end ?? '—'}</span>
+          <div className="flex items-center gap-2.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+            <span className="text-xs font-mono text-ink-faint">
+              {range.start ?? '—'} ~ {range.end ?? '—'}
+            </span>
             {subList.length > 0 && (
               <div className="flex items-center gap-1.5">
                 <div className="w-16 h-1.5 bg-raised rounded-full overflow-hidden">
-                  <div className="h-full bg-info rounded-full transition-all" style={{ width: `${progressPct}%` }} />
+                  <div
+                    className={`h-full rounded-full transition-all ${groupDone ? 'bg-success' : 'bg-info'}`}
+                    style={{ width: `${progressPct}%` }}
+                  />
                 </div>
-                <span className="text-xs text-ink-faint w-8 text-right">{progressPct}%</span>
+                <span className="text-xs text-ink-faint tabular-nums w-8 text-right">{progressPct}%</span>
               </div>
             )}
-            <button
-              onClick={() => onChange(markAllDone(milestone, localTodayIso()))}
-              className="text-xs px-2 py-1 rounded border border-success/50 bg-success/20 text-success hover:bg-success/50 whitespace-nowrap opacity-0 group-hover/hdr:opacity-100 focus:opacity-100 transition-opacity"
-            >
-              全數完成
-            </button>
-            {confirmDelete ? (
-              <div className="flex items-center gap-1.5 text-xs">
-                <button onClick={() => onDelete(milestone.id)} className="text-danger hover:underline whitespace-nowrap">確認刪除</button>
-                <button onClick={() => setConfirmDelete(false)} className="text-ink-faint hover:text-ink-subtle whitespace-nowrap">取消</button>
-              </div>
-            ) : (
+            {!groupDone && (
               <button
-                aria-label={`刪除群組 ${milestone.name}`}
-                onClick={() => setConfirmDelete(true)}
-                className="text-ink-faint hover:text-danger p-0.5 opacity-0 group-hover/hdr:opacity-100 focus:opacity-100 transition-opacity"
+                type="button"
+                onClick={() => onChange(markAllDone(milestone, localTodayIso()))}
+                className="h-7 px-2 rounded-md border border-success/40 bg-success/10 text-xs font-medium text-success hover:bg-success/20 whitespace-nowrap transition-colors"
               >
-                <Trash2 size={14} />
+                全數完成
               </button>
             )}
+            <button
+              type="button"
+              title="新增子項目"
+              aria-label={`新增子項目到 ${milestone.name}`}
+              onClick={() => {
+                setCollapsed(false);
+                onAddSubItem(milestone.id);
+              }}
+              className={`${TOOL_BUTTON_BASE} border-raised bg-panel/40 text-ink-muted hover:border-accent/40 hover:text-accent`}
+            >
+              <Plus size={13} />
+            </button>
+            <button
+              type="button"
+              aria-label={`刪除群組 ${milestone.name}`}
+              onClick={() => setConfirmDelete((v) => !v)}
+              className={`${TOOL_BUTTON_BASE} border-raised bg-panel/40 text-ink-muted hover:border-danger/40 hover:text-danger`}
+            >
+              <Trash2 size={14} />
+            </button>
           </div>
         </div>
 
+        {confirmDelete && (
+          <div className="flex items-center justify-between gap-2 bg-danger/10 border-t border-danger/30 px-3 py-1.5 text-xs">
+            <span className="text-danger">確認刪除此階段群組與底下 {subList.length} 個子項目？（後續排程將自動重算）</span>
+            <div className="flex items-center gap-2 shrink-0">
+              <button type="button" onClick={() => onDelete(milestone.id)} className="text-danger font-medium hover:underline">
+                確認刪除
+              </button>
+              <button type="button" onClick={() => setConfirmDelete(false)} className="text-ink-faint hover:text-ink-subtle">
+                取消
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Body */}
         {!collapsed && (
-          <div className="bg-panel/60 divide-y divide-edge/60">
+          <div className="bg-panel/45 border-t border-edge/60 divide-y divide-edge/50">
             {segs.map((seg) => {
               const isParallel = seg.items.length > 1;
               const color = parallelColor(seg.order);
               if (!isParallel) {
                 return (
-                  <MilestoneRow key={seg.items[0].id} milestone={seg.items[0]} depth={1}
-                    onChange={handleSubChange} onStartDateChange={onStartDateChange} onEndDateChange={onEndDateChange}
-                    onAddSubItem={onAddSubItem} onDelete={onDelete} />
+                  <MilestoneRow
+                    key={seg.items[0].id}
+                    milestone={seg.items[0]}
+                    depth={1}
+                    onChange={handleSubChange}
+                    onStartDateChange={onStartDateChange}
+                    onEndDateChange={onEndDateChange}
+                    onAddSubItem={onAddSubItem}
+                    onDelete={onDelete}
+                  />
                 );
               }
               return (
-                <div key={`pg-${seg.order}`}>
-                  <div className="flex items-center gap-2 px-4 py-1.5">
+                <div key={`pg-${seg.order}`} className="divide-y divide-edge/40">
+                  <div className="flex items-center gap-2 px-4 py-1">
                     <div className="flex-1 h-px" style={{ background: color, opacity: 0.3 }} />
-                    <span className="text-xs whitespace-nowrap" style={{ color, opacity: 0.9 }}>⇉ 並行啟動</span>
+                    <span className="text-[11px] whitespace-nowrap" style={{ color, opacity: 0.9 }}>
+                      ⇉ 並行啟動
+                    </span>
                     <div className="flex-1 h-px" style={{ background: color, opacity: 0.3 }} />
                   </div>
                   {seg.items.map((sub) => (
-                    <MilestoneRow key={sub.id} milestone={sub} depth={1}
-                      onChange={handleSubChange} onStartDateChange={onStartDateChange} onEndDateChange={onEndDateChange}
-                      onAddSubItem={onAddSubItem} onDelete={onDelete} />
+                    <MilestoneRow
+                      key={sub.id}
+                      milestone={sub}
+                      depth={1}
+                      onChange={handleSubChange}
+                      onStartDateChange={onStartDateChange}
+                      onEndDateChange={onEndDateChange}
+                      onAddSubItem={onAddSubItem}
+                      onDelete={onDelete}
+                    />
                   ))}
                 </div>
               );
             })}
-            <div className="px-4 py-2">
-              <button onClick={() => onAddSubItem(milestone.id)}
-                className="text-xs text-ink-faint hover:text-accent/80 flex items-center gap-1">
-                <Plus size={12} /> 新增子項目
+
+            {hideDoneByDefault && (
+              <button
+                type="button"
+                onClick={() => setShowDoneSubs((v) => !v)}
+                className="w-full flex items-center gap-1.5 px-4 py-1.5 text-xs text-ink-muted hover:text-ink hover:bg-surface/30 transition-colors"
+              >
+                {showDoneSubs ? <ChevronDown size={13} aria-hidden="true" /> : <ChevronRight size={13} aria-hidden="true" />}
+                {showDoneSubs ? `隱藏 ${doneSubs.length} 項已完成項目` : `顯示 ${doneSubs.length} 項已完成項目`}
               </button>
-            </div>
+            )}
           </div>
         )}
       </div>
@@ -201,61 +292,191 @@ export default function MilestoneRow({ milestone, onChange, onStartDateChange, o
 
   // ── Leaf row (depth > 0 inside container, or standalone depth-0 leaf) ──
   const isStandalone = depth === 0;
+  const currentStatus = milestone.status ?? '待辦';
+  const done = currentStatus === '已完成' || currentStatus === '不適用';
+  const isOverdue = !done && !!milestone.plannedDate && milestone.plannedDate < localTodayIso();
+  const checklist = milestone.checklistItems ?? [];
+  const checklistDone = checklist.filter((c) => c.done).length;
+
+  function handleToggleChecklist() {
+    if (!checklistOpen && checklist.length === 0) {
+      onChange({ ...milestone, checklistItems: [{ id: newId(), label: '', done: false }] });
+    }
+    setChecklistOpen((v) => !v);
+  }
+
   return (
-    <div className={isStandalone ? 'rounded-lg border border-edge bg-panel/60' : ''}>
-      <div className={`flex items-center gap-2 py-2.5 px-3 group/row ${isStandalone ? '' : 'hover:bg-surface/30 transition-colors'}`}>
-        <span className="w-4 shrink-0" />
-        <span className={`text-xs px-2 py-0.5 rounded-full shrink-0 w-14 text-center font-medium ${TODAY_STYLE[todayStatus]}`}>
-          {TODAY_LABEL[todayStatus]}
-        </span>
-        <input
-          className="flex-1 min-w-0 bg-transparent outline-none text-sm text-ink"
-          value={milestone.name}
-          onChange={(e) => updateField({ name: e.target.value })}
-        />
-        <div className="flex items-center gap-2 shrink-0 text-xs text-ink-faint font-mono">
-          <label className="flex items-center gap-1 whitespace-nowrap">
-            開始
-            <input type="date" className="bg-surface rounded px-1.5 py-0.5 text-xs outline-none"
-              value={milestone.plannedStartDate ?? ''} onChange={(e) => onStartDateChange(milestone.id, e.target.value)} />
-          </label>
-          <label className="flex items-center gap-1 whitespace-nowrap">
-            結束
-            <input type="date" className="bg-surface rounded px-1.5 py-0.5 text-xs outline-none"
-              value={milestone.plannedDate ?? ''} onChange={(e) => onEndDateChange(milestone.id, e.target.value)}
-              title="改結束時間會反推工期，後面項目跟著順延" />
-          </label>
-          <select className="bg-surface rounded px-1.5 py-0.5 text-xs shrink-0 outline-none"
-            value={milestone.status ?? '待辦'}
+    <div className={isStandalone ? 'rounded-lg border border-edge bg-panel/75' : ''}>
+      <div
+        className={`flex items-center gap-2 py-2 group/row ${
+          isStandalone ? 'px-3' : 'pl-6 pr-3 hover:bg-surface/30 transition-colors'
+        }`}
+      >
+        <div className="w-[5.5rem] shrink-0">
+          <select
+            aria-label={`${milestone.name} 狀態`}
+            className={`h-7 w-full rounded-md border px-1.5 text-xs font-medium outline-none cursor-pointer ${
+              LEAF_STATUS_STYLE[currentStatus] ?? LEAF_STATUS_STYLE['待辦']
+            }`}
+            value={currentStatus}
             onChange={(e) => {
               const nextStatus = e.target.value as Milestone['status'];
               updateField({
                 status: nextStatus,
-                actualDate: nextStatus === '已完成' ? (milestone.actualDate ?? localTodayIso()) : undefined
+                actualDate: nextStatus === '已完成' ? (milestone.actualDate ?? localTodayIso()) : undefined,
               });
-            }}>
-            <option value="待辦">待辦</option>
-            <option value="進行中">進行中</option>
-            <option value="已完成">已完成</option>
-            <option value="不適用">不適用 (N/A)</option>
+            }}
+          >
+            <option value="待辦" className="bg-panel text-ink">待辦</option>
+            <option value="進行中" className="bg-panel text-ink">進行中</option>
+            <option value="已完成" className="bg-panel text-ink">已完成</option>
+            <option value="不適用" className="bg-panel text-ink">不適用</option>
           </select>
-          <input className="bg-surface rounded px-1.5 py-0.5 text-xs w-16 shrink-0 outline-none"
-            placeholder="負責人" value={milestone.owner ?? ''} onChange={(e) => updateField({ owner: e.target.value })} />
+        </div>
+
+        <input
+          className={`flex-1 min-w-0 bg-transparent outline-none ${isStandalone ? 'text-sm' : 'text-[13px]'} ${
+            done ? 'line-through text-ink-muted/75' : 'text-ink'
+          }`}
+          value={milestone.name}
+          title={milestone.name}
+          onChange={(e) => updateField({ name: e.target.value })}
+        />
+
+        {isOverdue && (
+          <span className="shrink-0 whitespace-nowrap rounded border border-danger/30 bg-danger/10 px-1.5 py-0.5 text-[11px] font-medium text-danger">
+            逾期
+          </span>
+        )}
+
+        <div
+          className={`flex items-center gap-1.5 shrink-0 text-xs text-ink-faint font-mono transition-opacity ${
+            done ? 'opacity-55 hover:opacity-100 focus-within:opacity-100' : ''
+          }`}
+        >
+          <input
+            type="date"
+            aria-label={`${milestone.name} 開始日`}
+            title="開始日期"
+            className="h-7 bg-surface border border-edge/60 rounded-md px-1.5 text-xs outline-none"
+            value={milestone.plannedStartDate ?? ''}
+            onChange={(e) => onStartDateChange(milestone.id, e.target.value)}
+          />
+          <span className="text-ink-faint/60">~</span>
+          <input
+            type="date"
+            aria-label={`${milestone.name} 結束日`}
+            title="結束日期（改動會反推工期，後續項目跟著順推）"
+            className={`h-7 bg-surface border rounded-md px-1.5 text-xs outline-none ${
+              isOverdue ? 'border-danger/40 text-danger' : 'border-edge/60'
+            }`}
+            value={milestone.plannedDate ?? ''}
+            onChange={(e) => onEndDateChange(milestone.id, e.target.value)}
+          />
+
           <button
+            type="button"
+            onClick={handleToggleChecklist}
+            title={checklist.length > 0 ? `檢核清單 (${checklistDone}/${checklist.length})` : '新增檢核清單'}
+            aria-label={`檢核清單 ${milestone.name}`}
+            className={`flex h-7 items-center justify-center gap-1 rounded-md border px-1.5 text-[11px] font-sans transition-colors ${
+              checklistOpen || checklist.length > 0
+                ? 'border-accent/40 bg-accent/10 text-accent'
+                : 'border-edge/70 bg-transparent text-ink-faint hover:border-accent/40 hover:text-ink-muted'
+            }`}
+          >
+            <CheckSquare size={12} />
+            {checklist.length > 0 && <span className="tabular-nums">{checklistDone}/{checklist.length}</span>}
+          </button>
+
+          {isStandalone && (
+            <button
+              type="button"
+              onClick={() => onAddSubItem(milestone.id)}
+              title="新增子項目"
+              aria-label={`新增子項目到 ${milestone.name}`}
+              className={`${TOOL_BUTTON_BASE} hover:border-accent/40 hover:text-accent`}
+            >
+              <Plus size={13} />
+            </button>
+          )}
+
+          <button
+            type="button"
             aria-label={`刪除項目 ${milestone.name}`}
-            onClick={() => onDelete(milestone.id)}
-            className="opacity-0 group-hover/row:opacity-100 focus:opacity-100 transition-opacity text-ink-faint hover:text-danger p-0.5"
+            title="刪除項目"
+            onClick={() => setConfirmDelete((v) => !v)}
+            className={`${TOOL_BUTTON_BASE} hover:border-danger/40 hover:text-danger`}
           >
             <Trash2 size={14} />
           </button>
         </div>
       </div>
-      {leafContent()}
-      {depth === 0 && (
-        <button onClick={() => onAddSubItem(milestone.id)}
-          className="text-xs text-ink-faint hover:text-accent/80 px-3 pb-2 flex items-center gap-1">
-          <Plus size={12} /> 新增子項目
-        </button>
+
+      {confirmDelete && (
+        <div className="flex items-center justify-between gap-2 bg-danger/10 border-t border-danger/30 px-4 py-1.5 text-xs">
+          <span className="text-danger">確認刪除「{milestone.name}」？（後續排程將自動重算）</span>
+          <div className="flex items-center gap-2 shrink-0">
+            <button type="button" onClick={() => onDelete(milestone.id)} className="text-danger font-medium hover:underline">
+              確認刪除
+            </button>
+            <button type="button" onClick={() => setConfirmDelete(false)} className="text-ink-faint hover:text-ink-subtle">
+              取消
+            </button>
+          </div>
+        </div>
+      )}
+
+      {checklistOpen && (
+        <div className="border-t border-edge/50 bg-surface/35 pl-10 pr-4 py-2 space-y-1.5">
+          {checklist.map((item) => (
+            <div key={item.id} className="flex items-center gap-2 text-xs text-ink-muted">
+              <input
+                type="checkbox"
+                checked={item.done}
+                onChange={() =>
+                  onChange({
+                    ...milestone,
+                    checklistItems: checklist.map((c) => (c.id === item.id ? { ...c, done: !c.done } : c)),
+                  })
+                }
+              />
+              <input
+                className={`flex-1 bg-surface/60 rounded px-2 py-1 outline-none ${item.done ? 'line-through text-ink-faint' : ''}`}
+                value={item.label}
+                onChange={(e) =>
+                  onChange({
+                    ...milestone,
+                    checklistItems: checklist.map((c) => (c.id === item.id ? { ...c, label: e.target.value } : c)),
+                  })
+                }
+                placeholder="檢核項目..."
+              />
+              <button
+                type="button"
+                aria-label="移除檢核項目"
+                onClick={() =>
+                  onChange({
+                    ...milestone,
+                    checklistItems: checklist.filter((c) => c.id !== item.id),
+                  })
+                }
+                className="text-ink-faint hover:text-danger"
+              >
+                <X size={13} />
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            onClick={() =>
+              onChange({ ...milestone, checklistItems: [...checklist, { id: newId(), label: '', done: false }] })
+            }
+            className="text-xs text-ink-faint hover:text-accent/80 flex items-center gap-1 pt-0.5"
+          >
+            <Plus size={11} /> 新增檢核項目
+          </button>
+        </div>
       )}
     </div>
   );

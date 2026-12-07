@@ -6,6 +6,19 @@ export function stripHtml(html: string): string {
   return (doc.body.textContent ?? '').replace(/\s+/g, ' ').trim();
 }
 
+export function hasHtmlTable(html: string): boolean {
+  return /<table[\s>]/i.test(html);
+}
+
+/**
+ * 專供列表預覽用的純文字摘要：在表格儲存格與區塊結尾補空格，避免文字黏成一整串。
+ */
+export function extractPreviewText(html: string): string {
+  if (!html) return '';
+  const spaced = html.replace(/<\/(td|th|tr|p|div|li|br)\s*>/gi, '</$1> ').replace(/<br\s*\/?>/gi, ' ');
+  return stripHtml(spaced);
+}
+
 const TABLE_CELL_STYLE = 'border:1px solid rgb(var(--theme-edge));padding:6px 10px;vertical-align:top;';
 const TABLE_STYLE = 'border-collapse:collapse;width:100%;margin:8px 0;';
 

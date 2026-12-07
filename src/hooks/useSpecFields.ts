@@ -14,11 +14,19 @@ export function useSpecFields() {
     saveToStorage(STORAGE_KEYS.specFields, fields);
   }, [fields]);
 
-  function addField(label: string, type: SpecFieldType) {
+  function addField(label: string, type: SpecFieldType = '長文字', group?: string) {
     const id = newId();
+    const trimmedGroup = group?.trim() || undefined;
     setFields((prev) => {
       const order = prev.length ? Math.max(...prev.map((f) => f.order)) + 1 : 0;
-      const field: SpecFieldDef = { id, label, type, order, options: type === '選項' ? [] : undefined };
+      const field: SpecFieldDef = {
+        id,
+        label,
+        type,
+        order,
+        group: trimmedGroup,
+        options: type === '選項' ? [] : undefined,
+      };
       return [...prev, field];
     });
     return id;
@@ -26,6 +34,11 @@ export function useSpecFields() {
 
   function renameField(id: string, label: string) {
     setFields((prev) => prev.map((f) => (f.id === id ? { ...f, label } : f)));
+  }
+
+  function setFieldGroup(id: string, group: string) {
+    const trimmed = group.trim() || undefined;
+    setFields((prev) => prev.map((f) => (f.id === id ? { ...f, group: trimmed } : f)));
   }
 
   function changeFieldType(id: string, type: SpecFieldType) {
@@ -64,6 +77,7 @@ export function useSpecFields() {
     fields: [...fields].sort((a, b) => a.order - b.order),
     addField,
     renameField,
+    setFieldGroup,
     changeFieldType,
     setFieldOptions,
     deleteField,

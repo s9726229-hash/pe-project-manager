@@ -88,4 +88,57 @@ describe('ProjectDetail', () => {
       expect.objectContaining({ id: 'm-1', plannedStartDate: '2026-07-10', plannedDate: '2026-07-12' }),
     ]);
   });
+
+  it('omits Gantt view, folds completed milestones inside active stages, and preserves N/A on markAllDone', () => {
+    const onUpdateMilestones = vi.fn();
+    const projectWithStage: Project = {
+      ...project,
+      milestones: [
+        {
+          id: 'stage-design',
+          name: 'Design',
+          groupOrder: 1,
+          subMilestones: [
+            { id: 's-done', name: 'Schematic', groupOrder: 1, plannedDate: '2026-07-05', status: '已完成' },
+            { id: 's-na', name: 'Skip Item', groupOrder: 2, plannedDate: '2026-07-06', status: '不適用' },
+            { id: 's-open', name: 'DFM Check', groupOrder: 3, plannedDate: '2026-07-10', status: '進行中' },
+          ],
+        },
+      ],
+    };
+
+    render(
+      <ProjectDetail
+        project={projectWithStage}
+        programs={[]}
+        onAddProgram={vi.fn(() => 'program-1')}
+        onBack={vi.fn()}
+        onDelete={vi.fn()}
+        onUpdateProject={vi.fn()}
+        onUpdateMilestones={onUpdateMilestones}
+        tasks={[]}
+        onChangeTask={vi.fn()}
+        onPostponeTask={vi.fn()}
+        onAddSubTask={vi.fn()}
+        onDeleteTask={vi.fn()}
+        notes={[]}
+        onSaveNote={vi.fn()}
+        specFields={[]}
+      />,
+    );
+
+    expect(screen.queryByText('甘特圖')).toBeNull();
+    expect(screen.getByDisplayValue('DFM Check')).toBeTruthy();
+    expect(screen.queryByDisplayValue('Schematic')).toBeNull();
+
+    // Expanding folded completed milestones reveals them
+    fireEvent.click(screen.getByRole('button', { name: /顯示 2 項已完成項目/ }));
+    expect(screen.getByDisplayValue('Schematic')).toBeTruthy();
+
+    // Clicking 全數完成 marks open items done without overwriting 不適用
+    fireEvent.click(screen.getByRole('button', { name: '全數完成' }));
+    const updatedStage = onUpdateMilestones.mock.calls[0][1][0];
+    expect(updatedStage.subMilestones.find((m: { id: string }) => m.id === 's-na').status).toBe('不適用');
+    expect(updatedStage.subMilestones.find((m: { id: string }) => m.id === 's-open').status).toBe('已完成');
+  });
 });

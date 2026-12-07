@@ -10,7 +10,10 @@ export function usePrograms() {
   }, [programs]);
 
   function addProgram(name: string) {
-    const program: Program = { id: newId(), name };
+    const trimmed = name.trim();
+    const existing = programs.find((p) => p.name.trim().toLowerCase() === trimmed.toLowerCase());
+    if (existing) return existing.id;
+    const program: Program = { id: newId(), name: trimmed };
     setPrograms((prev) => [...prev, program]);
     return program.id;
   }

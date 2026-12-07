@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Plus } from 'lucide-react';
+import { ChevronsDownUp, ChevronsUpDown, Plus } from 'lucide-react';
 import type { Milestone } from '../../types';
 import {
   makeNewGroupMilestone,
@@ -8,9 +8,17 @@ import {
   rescheduleFromStart,
   updateLeafStartDate
 } from '../../services/scheduling';
-import { addSubMilestone, findMilestoneById, nextGroupOrder, removeMilestoneById } from '../../services/milestoneUtils';
+import {
+  addSubMilestone,
+  findMilestoneById,
+  flattenLeaves,
+  isGroupMilestone,
+  isMilestoneDone,
+  nextGroupOrder,
+  removeMilestoneById,
+} from '../../services/milestoneUtils';
+import { localTodayIso } from '../../services/dateUtils';
 import MilestoneRow from './MilestoneRow';
-import GanttView from './GanttView';
 
 interface ScheduleTabProps {
   milestones: Milestone[];
@@ -19,7 +27,18 @@ interface ScheduleTabProps {
 }
 
 export default function ScheduleTab({ milestones, projectStartDate, onChange }: ScheduleTabProps) {
-  const [mode, setMode] = useState<'table' | 'gantt'>('table');
+  const [collapseSignal, setCollapseSignal] = useState<{ collapsed: boolean; seq: number } | undefined>(undefined);
+  const [allCollapsed, setAllCollapsed] = useState(false);
+
+  const hasGroups = milestones.some(isGroupMilestone);
+  const leaves = flattenLeaves(milestones);
+  const naCount = leaves.filter((l) => l.status === '不適用').length;
+  const applicableLeaves = leaves.filter((l) => l.status !== '不適用');
+  const doneCount = applicableLeaves.filter((l) => l.status === '已完成').length;
+  const today = localTodayIso();
+  const overdueCount = applicableLeaves.filter(
+    (l) => !isMilestoneDone(l) && !!l.plannedDate && l.plannedDate < today
+  ).length;
 
   function updateMilestone(updated: Milestone) {
     onChange(milestones.map((m) => (m.id === updated.id ? updated : m)));
@@ -56,50 +75,70 @@ export default function ScheduleTab({ milestones, projectStartDate, onChange }: 
     onChange(rescheduleFromStart(updated, projectStartDate));
   }
 
+  function handleToggleAllGroups() {
+    const nextCollapsed = !allCollapsed;
+    setAllCollapsed(nextCollapsed);
+    setCollapseSignal((prev) => ({ collapsed: nextCollapsed, seq: (prev?.seq ?? 0) + 1 }));
+  }
+
   return (
     <div>
-      <div className="flex items-center gap-2 mb-4">
-        <button
-          onClick={() => setMode('table')}
-          className={`text-xs px-3 py-1.5 rounded-lg border ${mode === 'table' ? 'border-accent text-accent' : 'border-edge text-ink-muted'}`}
-        >
-          表格
-        </button>
-        <button
-          onClick={() => setMode('gantt')}
-          className={`text-xs px-3 py-1.5 rounded-lg border ${mode === 'gantt' ? 'border-accent text-accent' : 'border-edge text-ink-muted'}`}
-        >
-          甘特圖
-        </button>
-      </div>
-
-      {mode === 'table' && (
-        <div>
-          <div className="space-y-2 mb-3">
-            {milestones.map((m) => (
-              <MilestoneRow
-                key={m.id}
-                milestone={m}
-                onChange={updateMilestone}
-                onStartDateChange={handleStartDateChange}
-                onEndDateChange={handleEndDateChange}
-                onAddSubItem={handleAddSubItem}
-                onDelete={handleDelete}
-              />
-            ))}
+      {milestones.length > 0 && (
+        <div className="flex items-center justify-between gap-3 mb-3 flex-wrap text-xs text-ink-faint">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <span>
+              已完成 <span className="font-mono text-ink-subtle">{doneCount}/{applicableLeaves.length}</span> 項
+            </span>
+            {naCount > 0 && <span>· 不適用 {naCount} 項</span>}
+            {overdueCount > 0 && (
+              <span className="rounded border border-danger/30 bg-danger/10 px-1.5 py-0.5 text-[11px] font-medium text-danger">
+                逾期 {overdueCount} 項
+              </span>
+            )}
           </div>
-          <div className="flex items-center gap-4">
-            <button onClick={handleAddTopLevelLeaf} className="text-sm text-accent hover:text-accent/80 flex items-center gap-1">
-              <Plus size={14} /> 新增項目
+          {hasGroups && (
+            <button
+              type="button"
+              onClick={handleToggleAllGroups}
+              className="flex items-center gap-1 rounded-md border border-edge bg-surface/60 px-2.5 py-1 text-xs text-ink-muted hover:text-ink hover:bg-surface transition-colors"
+            >
+              {allCollapsed ? (
+                <>
+                  <ChevronsUpDown size={13} aria-hidden="true" /> 全部展開
+                </>
+              ) : (
+                <>
+                  <ChevronsDownUp size={13} aria-hidden="true" /> 全部收合
+                </>
+              )}
             </button>
-            <button onClick={handleAddTopLevelGroup} className="text-sm text-accent hover:text-accent/80 flex items-center gap-1">
-              <Plus size={14} /> 新增群組
-            </button>
-          </div>
+          )}
         </div>
       )}
 
-      {mode === 'gantt' && <GanttView milestones={milestones} />}
+      <div className="space-y-3 mb-4">
+        {milestones.map((m) => (
+          <MilestoneRow
+            key={m.id}
+            milestone={m}
+            collapseSignal={collapseSignal}
+            onChange={updateMilestone}
+            onStartDateChange={handleStartDateChange}
+            onEndDateChange={handleEndDateChange}
+            onAddSubItem={handleAddSubItem}
+            onDelete={handleDelete}
+          />
+        ))}
+      </div>
+
+      <div className="flex items-center gap-4">
+        <button type="button" onClick={handleAddTopLevelLeaf} className="text-sm text-accent hover:text-accent/80 flex items-center gap-1">
+          <Plus size={14} /> 新增項目
+        </button>
+        <button type="button" onClick={handleAddTopLevelGroup} className="text-sm text-accent hover:text-accent/80 flex items-center gap-1">
+          <Plus size={14} /> 新增群組
+        </button>
+      </div>
     </div>
   );
 }

@@ -12,7 +12,6 @@ import {
   Search,
   Settings as SettingsIcon,
   Table,
-  Table2,
 } from 'lucide-react';
 import type { ViewState } from '../../App';
 import ThemeToggle from './ThemeToggle';
@@ -23,16 +22,18 @@ interface NavItem {
   icon: typeof LayoutDashboard;
 }
 
-const NAV_ITEMS: NavItem[] = [
-  { view: 'DASHBOARD',        label: 'Dashboard', icon: LayoutDashboard },
-  { view: 'PROJECTS',         label: '專案',       icon: FolderKanban },
-  { view: 'SPEC_MATRIX',      label: '專案總表',    icon: Table },
-  { view: 'TASKS',            label: '待辦事項',    icon: CheckSquare },
-  { view: 'CALENDAR',         label: '行事曆',      icon: CalendarDays },
-  { view: 'KNOWLEDGE_BASE',   label: '知識庫',      icon: BookOpen },
-  { view: 'TEMPLATE_MANAGER', label: '範本管理',    icon: FileStack },
-  { view: 'SPEC_FIELDS',      label: '規格欄位',    icon: Table2 },
-  { view: 'SETTINGS',         label: '設定',        icon: SettingsIcon },
+const MAIN_NAV_ITEMS: NavItem[] = [
+  { view: 'DASHBOARD',      label: 'Dashboard', icon: LayoutDashboard },
+  { view: 'PROJECTS',       label: '專案',       icon: FolderKanban },
+  { view: 'SPEC_MATRIX',    label: '專案總表',    icon: Table },
+  { view: 'TASKS',          label: '待辦事項',    icon: CheckSquare },
+  { view: 'CALENDAR',       label: '行事曆',      icon: CalendarDays },
+  { view: 'KNOWLEDGE_BASE', label: '知識庫',      icon: BookOpen },
+];
+
+const MANAGE_NAV_ITEMS: NavItem[] = [
+  { view: 'TEMPLATE_MANAGER', label: '範本管理', icon: FileStack },
+  { view: 'SETTINGS',         label: '設定',    icon: SettingsIcon },
 ];
 
 const SIDEBAR_STORAGE_KEY = 'pe-pm:sidebarCollapsed';
@@ -95,24 +96,46 @@ export default function Sidebar({ currentView, onNavigate, onOpenSearch }: Sideb
         )}
       </button>
 
-      <nav className="space-y-1 flex-1 overflow-y-auto">
-        {NAV_ITEMS.map(({ view, label, icon: Icon }) => {
-          const active = currentView === view;
-          return (
-            <button
-              key={view}
-              onClick={() => onNavigate(view)}
-              title={collapsed ? label : undefined}
-              aria-label={label}
-              className={`w-full flex items-center ${collapsed ? 'justify-center px-0 py-2' : 'gap-3 px-3 py-2'} rounded-lg text-sm transition-colors ${
-                active ? 'bg-accent/20 text-accent' : 'text-ink-subtle hover:bg-surface'
-              }`}
-            >
-              <Icon size={18} className="shrink-0" />
-              {!collapsed && <span className="truncate">{label}</span>}
-            </button>
-          );
-        })}
+      <nav className="flex-1 overflow-y-auto">
+        <div className="space-y-1">
+          {MAIN_NAV_ITEMS.map(({ view, label, icon: Icon }) => {
+            const active = currentView === view;
+            return (
+              <button
+                key={view}
+                onClick={() => onNavigate(view)}
+                title={collapsed ? label : undefined}
+                aria-label={label}
+                className={`w-full flex items-center ${collapsed ? 'justify-center px-0 py-2' : 'gap-3 px-3 py-2'} rounded-lg text-sm transition-colors ${
+                  active ? 'bg-accent/20 text-accent' : 'text-ink-subtle hover:bg-surface'
+                }`}
+              >
+                <Icon size={18} className="shrink-0" />
+                {!collapsed && <span className="truncate">{label}</span>}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="my-3 border-t border-edge/70 pt-3 space-y-1">
+          {MANAGE_NAV_ITEMS.map(({ view, label, icon: Icon }) => {
+            const active = currentView === view;
+            return (
+              <button
+                key={view}
+                onClick={() => onNavigate(view)}
+                title={collapsed ? label : undefined}
+                aria-label={label}
+                className={`w-full flex items-center ${collapsed ? 'justify-center px-0 py-2' : 'gap-3 px-3 py-2'} rounded-lg text-sm transition-colors ${
+                  active ? 'bg-accent/20 text-accent' : 'text-ink-subtle hover:bg-surface'
+                }`}
+              >
+                <Icon size={18} className="shrink-0" />
+                {!collapsed && <span className="truncate">{label}</span>}
+              </button>
+            );
+          })}
+        </div>
       </nav>
 
       {/* 版本記錄 — 固定在底部 */}
@@ -120,7 +143,7 @@ export default function Sidebar({ currentView, onNavigate, onOpenSearch }: Sideb
         <ThemeToggle compact={collapsed} />
         <button
           onClick={() => onNavigate('CHANGELOG')}
-          title={collapsed ? '版本記錄 v1.7' : undefined}
+          title={collapsed ? '版本記錄 v1.8' : undefined}
           aria-label="版本記錄"
           className={`w-full flex items-center ${collapsed ? 'justify-center px-0 py-2' : 'gap-3 px-3 py-2'} rounded-lg text-sm transition-colors ${
             currentView === 'CHANGELOG' ? 'bg-accent/20 text-accent' : 'text-ink-faint hover:bg-surface hover:text-ink-subtle'
@@ -130,7 +153,7 @@ export default function Sidebar({ currentView, onNavigate, onOpenSearch }: Sideb
           {!collapsed && (
             <>
               <span className="flex-1 text-left">版本記錄</span>
-              <span className="text-xs font-mono text-ink-faint">v1.7</span>
+              <span className="text-xs font-mono text-ink-faint">v1.8</span>
             </>
           )}
         </button>

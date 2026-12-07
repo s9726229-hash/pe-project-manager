@@ -36,6 +36,7 @@ export interface SpecFieldDef {
   label: string;
   type: SpecFieldType;
   order: number;
+  group?: string;
   options?: string[]; // 僅「選項」型別使用，作為建議清單
 }
 
@@ -125,6 +126,7 @@ export interface KnowledgeNote {
   categoryId: string;
   title?: string;
   content: string;
+  pinned?: boolean;
   createdAt: string;
   updatedAt: string;
 }

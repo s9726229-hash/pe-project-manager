@@ -114,4 +114,36 @@ describe('ProjectList program groups', () => {
 
     expect(screen.getByRole('button', { name: /E28.*1.*0%.*0 個風險中/ })).toBeTruthy();
   });
+
+  it('collapses completed projects by default in 全部 tab, supports keyword search, and warns on duplicate program names', async () => {
+    const user = userEvent.setup();
+    render(
+      <ProjectList
+        projects={[
+          project({ id: 'p-active', name: 'Active Model', status: '進行中' }),
+          project({ id: 'p-done', name: 'Shipped Model', status: '已完成' }),
+        ]}
+        programs={[program, { id: 'e28-dup', name: 'e28' }]}
+        onOpen={vi.fn()}
+        onNewProject={vi.fn()}
+        onAddProgram={vi.fn(() => 'new-id')}
+      />,
+    );
+
+    expect(screen.getByText('Active Model')).toBeTruthy();
+    expect(screen.queryByText('Shipped Model')).toBeNull();
+
+    // Expanding the completed section reveals completed projects
+    await user.click(screen.getByRole('button', { name: /已完成.*1 個專案/ }));
+    expect(screen.getByText('Shipped Model')).toBeTruthy();
+
+    // Keyword search filters across projects
+    await user.type(screen.getByLabelText('篩選專案關鍵字'), 'Shipped');
+    expect(screen.queryByText('Active Model')).toBeNull();
+    expect(screen.getByText('Shipped Model')).toBeTruthy();
+
+    // Duplicate program warning in management panel
+    await user.click(screen.getByRole('button', { name: /管理主控\/Other/ }));
+    expect(screen.getAllByText('重複名稱').length).toBe(2);
+  });
 });

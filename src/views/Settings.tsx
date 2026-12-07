@@ -154,7 +154,7 @@ export default function Settings() {
         <h2 className="text-sm font-semibold text-ink-subtle mb-3">關於</h2>
         <div className="flex items-baseline gap-2 mb-3">
           <span className="text-ink font-medium">PE Project Manager</span>
-          <span className="text-xs text-ink-faint font-mono">v1.7</span>
+          <span className="text-xs text-ink-faint font-mono">v1.8</span>
         </div>
         <div className="grid grid-cols-3 gap-3">
           {stats.map((s) => (

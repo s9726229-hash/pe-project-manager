@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import { ArrowLeft, Trash2 } from 'lucide-react';
 import type { Note, Program, Project, ProjectStatus, SpecFieldDef, Task } from '../../types';
 import { rescheduleFromStart } from '../../services/scheduling';
-import { isValidIsoDate } from '../../services/dateUtils';
+import { isValidIsoDate, localTodayIso } from '../../services/dateUtils';
+import { computeProgressPercent, flattenLeaves, getTargetMpDate, isMilestoneDone } from '../../services/milestoneUtils';
+import { getEffectiveStatus } from '../../services/taskUtils';
 import ScheduleTab from './ScheduleTab';
 import NotesTab from '../notes/NotesTab';
 import ProjectTaskList from './ProjectTaskList';
@@ -47,6 +49,20 @@ const TABS: { id: ProjectDetailTab; label: string }[] = [
 
 const NEW_PROGRAM_VALUE = '__new__';
 
+function hasNoteContent(html: string | undefined): boolean {
+  if (!html) return false;
+  return html.replace(/<[^>]+>/g, '').trim().length > 0;
+}
+
+function countFilledSpecs(specFields: SpecFieldDef[], values: Record<string, string | string[]> | undefined): number {
+  if (!values) return 0;
+  return specFields.filter((f) => {
+    const v = values[f.id];
+    if (Array.isArray(v)) return v.some((item) => item.trim().length > 0);
+    return typeof v === 'string' && v.trim().length > 0;
+  }).length;
+}
+
 export default function ProjectDetail({
   project,
   programs,
@@ -72,10 +88,26 @@ export default function ProjectDetail({
   useEffect(() => {
     if (initialTab) setTab(initialTab);
   }, [initialTab, project.id]);
+
   const [creatingProgram, setCreatingProgram] = useState(false);
   const [newProgramName, setNewProgramName] = useState('');
   const [pendingRescheduleDate, setPendingRescheduleDate] = useState<string | null>(null);
   const projectNote = notes.find((n) => n.projectId === project.id);
+
+  const today = localTodayIso();
+  const isClosed = project.status === '已完成' || project.status === '取消';
+  const progress = computeProgressPercent(project.milestones);
+  const targetMp = getTargetMpDate(project.milestones);
+  const mpOverdue = !isClosed && !!targetMp && targetMp < today;
+  const overdueMilestoneCount = isClosed
+    ? 0
+    : flattenLeaves(project.milestones).filter((m) => !isMilestoneDone(m) && !!m.plannedDate && m.plannedDate < today).length;
+  const openTaskCount = tasks.filter(
+    (t) => t.projectId === project.id && getEffectiveStatus(t) !== '已完成'
+  ).length;
+  const filledSpecCount = countFilledSpecs(specFields, project.specValues);
+  const noteHasText = hasNoteContent(projectNote?.content);
+  const currentProgram = project.programId ? programs.find((p) => p.id === project.programId) : undefined;
 
   function field(patch: Partial<Project>) {
     onUpdateProject(project.id, patch);
@@ -116,6 +148,22 @@ export default function ProjectDetail({
     setNewProgramName('');
   }
 
+  function renderTabBadge(tabId: ProjectDetailTab) {
+    if (tabId === 'SCHEDULE' && project.milestones.length > 0) {
+      return <span className="ml-1.5 text-xs text-ink-faint tabular-nums">{progress}%</span>;
+    }
+    if (tabId === 'TASKS' && openTaskCount > 0) {
+      return <span className="ml-1.5 text-xs text-ink-faint tabular-nums">{openTaskCount}</span>;
+    }
+    if (tabId === 'NOTES' && noteHasText) {
+      return <span className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-accent align-middle" aria-label="已有備忘" />;
+    }
+    if (tabId === 'SPEC' && specFields.length > 0) {
+      return <span className="ml-1.5 text-xs text-ink-faint tabular-nums">{filledSpecCount}/{specFields.length}</span>;
+    }
+    return null;
+  }
+
   return (
     <div>
       <div className="flex items-center justify-between mb-4">
@@ -136,35 +184,58 @@ export default function ProjectDetail({
       </div>
 
       {/* Meta Block — 緊湊化 */}
-      <div className="bg-panel/60 border border-edge rounded-xl px-4 py-3 mb-6 space-y-2">
-        {/* 第一行：機種名稱 + 狀態 */}
-        <div className="flex items-center justify-between gap-3">
+      <div className="bg-panel/60 border border-edge rounded-xl px-4 py-3 mb-5 space-y-2">
+        {/* 第一行：機種名稱 + 精簡進度摘要 + 狀態 */}
+        <div className="flex items-center justify-between gap-3 flex-wrap">
           <input
-            className="text-base font-semibold bg-transparent outline-none text-ink flex-1 min-w-0 border-b border-transparent hover:border-edge focus:border-accent transition-colors pb-0.5"
+            className="text-base font-semibold bg-transparent outline-none text-ink flex-1 min-w-[12rem] border-b border-transparent hover:border-edge focus:border-accent transition-colors pb-0.5"
             value={project.name}
             onChange={(e) => field({ name: e.target.value })}
             placeholder="機種名稱"
           />
-          <select
-            aria-label="專案狀態"
-            value={project.status}
-            onChange={(e) => field({ status: e.target.value as ProjectStatus })}
-            className={`text-xs px-2 py-1 rounded border outline-none cursor-pointer shrink-0 ${STATUS_STYLE[project.status] ?? 'bg-surface text-ink-muted border-edge'}`}
-          >
-            {STATUS_OPTIONS.map((status) => (
-              <option key={status} value={status} className="bg-panel text-ink">
-                {status}
-              </option>
-            ))}
-          </select>
+          <div className="flex items-center gap-3 shrink-0 flex-wrap">
+            {project.milestones.length > 0 && (
+              <div className="flex items-center gap-2 text-xs text-ink-faint">
+                <div className="w-16 h-1.5 bg-surface rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full ${isClosed || progress === 100 ? 'bg-success' : 'bg-info'}`}
+                    style={{ width: `${progress}%` }}
+                  />
+                </div>
+                <span className="tabular-nums text-ink-muted">{progress}%</span>
+                {targetMp && (
+                  <span className={`font-mono ${mpOverdue ? 'text-danger' : 'text-ink-faint'}`}>
+                    MP {targetMp}
+                  </span>
+                )}
+                {overdueMilestoneCount > 0 && (
+                  <span className="px-1.5 py-0.5 rounded border border-danger/30 bg-danger/10 text-danger text-[11px] font-medium">
+                    逾期 {overdueMilestoneCount}
+                  </span>
+                )}
+              </div>
+            )}
+            <select
+              aria-label="專案狀態"
+              value={project.status}
+              onChange={(e) => field({ status: e.target.value as ProjectStatus })}
+              className={`h-7 text-xs px-2 rounded-md border outline-none cursor-pointer shrink-0 font-medium ${STATUS_STYLE[project.status] ?? 'bg-surface text-ink-muted border-edge'}`}
+            >
+              {STATUS_OPTIONS.map((status) => (
+                <option key={status} value={status} className="bg-panel text-ink">
+                  {status}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
         {/* 第二行：Metadata chips */}
-        <div className="flex items-center gap-x-3 gap-y-1 flex-wrap text-xs text-ink-faint">
-          <span className="flex items-center gap-1">
+        <div className="flex items-center gap-x-4 gap-y-1.5 flex-wrap text-xs text-ink-faint">
+          <span className="flex items-center gap-1.5">
             主控/Other
             <select
-              className="bg-surface text-ink-subtle rounded px-1.5 py-0.5 outline-none cursor-pointer hover:text-ink transition-colors"
+              className="bg-surface border border-edge/60 text-ink-subtle rounded px-1.5 py-0.5 outline-none cursor-pointer hover:text-ink transition-colors"
               value={project.programId ?? ''}
               onChange={(e) => handleProgramChange(e.target.value)}
             >
@@ -175,43 +246,39 @@ export default function ProjectDetail({
               <option value={NEW_PROGRAM_VALUE} className="bg-panel text-ink">＋ 新增...</option>
             </select>
           </span>
-          <span className="text-ink-faint">·</span>
-          <span className="flex items-center gap-1">
+          <span className="flex items-center gap-1.5">
             PCB板號
             <input
-              className="bg-transparent text-ink-subtle outline-none w-44 font-mono border-b border-transparent hover:border-edge focus:border-accent transition-colors"
+              className="bg-transparent text-ink-subtle outline-none w-36 font-mono border-b border-transparent hover:border-edge focus:border-accent transition-colors"
               value={project.productLine}
               onChange={(e) => field({ productLine: e.target.value })}
               placeholder="—"
             />
           </span>
-          <span className="text-ink-faint">·</span>
-          <span className="flex items-center gap-1">
+          <span className="flex items-center gap-1.5">
             產品等級
             <input
-              className="bg-transparent text-ink-subtle outline-none w-16 border-b border-transparent hover:border-edge focus:border-accent transition-colors"
+              className="bg-transparent text-ink-subtle outline-none w-12 border-b border-transparent hover:border-edge focus:border-accent transition-colors"
               value={project.grade}
               onChange={(e) => field({ grade: e.target.value })}
               placeholder="—"
             />
           </span>
-          <span className="text-ink-faint">·</span>
-          <span className="flex items-center gap-1">
+          <span className="flex items-center gap-1.5">
             負責窗口
             <input
-              className="bg-transparent text-ink-subtle outline-none w-20 border-b border-transparent hover:border-edge focus:border-accent transition-colors"
+              className="bg-transparent text-ink-subtle outline-none w-16 border-b border-transparent hover:border-edge focus:border-accent transition-colors"
               value={project.owner}
               onChange={(e) => field({ owner: e.target.value })}
               placeholder="—"
             />
           </span>
-          <span className="text-ink-faint">·</span>
-          <label className="flex items-center gap-1">
+          <label className="flex items-center gap-1.5">
             啟動日
             <input
               type="date"
               aria-label="啟動日"
-              className="bg-surface text-ink-subtle rounded px-1.5 py-0.5 text-xs font-mono outline-none"
+              className="bg-surface border border-edge/60 text-ink-subtle rounded px-1.5 py-0.5 text-xs font-mono outline-none"
               value={project.startDate}
               onChange={(e) => handleStartDateChange(e.target.value)}
             />
@@ -273,46 +340,60 @@ export default function ProjectDetail({
         />
       </div>
 
-      <div className="flex items-center gap-1 border-b border-edge mb-6">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            onClick={() => setTab(t.id)}
-            className={`px-4 py-2 text-sm border-b-2 -mb-px ${
-              tab === t.id ? 'border-accent text-accent' : 'border-transparent text-ink-muted hover:text-ink'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
+      {/* 分頁列（與待辦頁同款 pill tab） */}
+      <div className="flex flex-wrap gap-2 border-b border-edge pb-3 mb-5" role="tablist" aria-label="專案分頁">
+        {TABS.map((t) => {
+          const active = tab === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setTab(t.id)}
+              className={`rounded-md px-3 py-1.5 text-sm transition-colors ${
+                active
+                  ? 'bg-accent/20 text-accent'
+                  : 'text-ink-muted hover:bg-surface hover:text-ink'
+              }`}
+            >
+              <span>{t.label}</span>
+              {renderTabBadge(t.id)}
+            </button>
+          );
+        })}
       </div>
 
-      {tab === 'SCHEDULE' && (
-        <ScheduleTab
-          milestones={project.milestones}
-          projectStartDate={project.startDate}
-          onChange={(milestones) => onUpdateMilestones(project.id, milestones)}
-        />
-      )}
-      {tab === 'TASKS' && (
-        <ProjectTaskList
-          projectId={project.id}
-          tasks={tasks}
-          onAddTask={onAddTask}
-          onChange={onChangeTask}
-          onPostpone={onPostponeTask}
-          onAddSubTask={onAddSubTask}
-          onDelete={onDeleteTask}
-        />
-      )}
-      {tab === 'NOTES' && <NotesTab note={projectNote} onSave={(content) => onSaveNote(project.id, content)} />}
-      {tab === 'SPEC' && (
-        <SpecTab
-          specFields={specFields}
-          values={project.specValues ?? {}}
-          onChange={(specValues) => field({ specValues })}
-        />
-      )}
+      <div role="tabpanel">
+        {tab === 'SCHEDULE' && (
+          <ScheduleTab
+            milestones={project.milestones}
+            projectStartDate={project.startDate}
+            onChange={(milestones) => onUpdateMilestones(project.id, milestones)}
+          />
+        )}
+        {tab === 'TASKS' && (
+          <ProjectTaskList
+            projectId={project.id}
+            programId={project.programId}
+            programName={currentProgram?.name}
+            tasks={tasks}
+            onAddTask={onAddTask}
+            onChange={onChangeTask}
+            onPostpone={onPostponeTask}
+            onAddSubTask={onAddSubTask}
+            onDelete={onDeleteTask}
+          />
+        )}
+        {tab === 'NOTES' && <NotesTab note={projectNote} onSave={(content) => onSaveNote(project.id, content)} />}
+        {tab === 'SPEC' && (
+          <SpecTab
+            specFields={specFields}
+            values={project.specValues ?? {}}
+            onChange={(specValues) => field({ specValues })}
+          />
+        )}
+      </div>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { useProjects } from '../hooks/useProjects';
 import { DEFAULT_PROJECT_ID } from '../hooks/useProjects';
 import { toProgramTaskProjectId } from '../services/projectUtils';
@@ -20,6 +20,7 @@ interface ProjectsProps {
   specFieldsApi: ReturnType<typeof useSpecFields>;
   focusProjectId?: string | null;
   focusProjectTab?: ProjectDetailTab | null;
+  listSignal?: number;
   onFocusConsumed?: () => void;
 }
 
@@ -32,6 +33,7 @@ export default function Projects({
   specFieldsApi,
   focusProjectId,
   focusProjectTab,
+  listSignal = 0,
   onFocusConsumed
 }: ProjectsProps) {
   const { projects, addProject, updateProject, updateMilestones, deleteProject, clearProgramFromProjects } = projectsApi;
@@ -43,6 +45,7 @@ export default function Projects({
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [detailInitialTab, setDetailInitialTab] = useState<ProjectDetailTab | undefined>(undefined);
   const [showNewProject, setShowNewProject] = useState(false);
+  const prevListSignalRef = useRef(listSignal);
 
   // 從 Dashboard / 專案總表 / 搜尋跳進來時，直接打開對應專案與指定分頁。
   useEffect(() => {
@@ -53,6 +56,14 @@ export default function Projects({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusProjectId, focusProjectTab]);
+
+  // 點側邊欄「專案」或 Dashboard「查看全部專案」時，退回專案列表（避免在初次掛載時蓋掉 focusProjectId）。
+  useEffect(() => {
+    if (listSignal !== prevListSignalRef.current) {
+      prevListSignalRef.current = listSignal;
+      setSelectedProjectId(null);
+    }
+  }, [listSignal]);
 
   const selectedProject = projects.find((p) => p.id === selectedProjectId) ?? null;
 
@@ -115,6 +126,7 @@ export default function Projects({
       <ProjectList
         projects={projects}
         programs={programs}
+        tasks={tasks}
         onOpen={(id) => { setDetailInitialTab('SCHEDULE'); setSelectedProjectId(id); }}
         onNewProject={() => setShowNewProject(true)}
         onDelete={handleDeleteProject}

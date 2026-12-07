@@ -73,4 +73,29 @@ describe('ProjectTaskList', () => {
       title: 'New Project Task',
     }));
   });
+
+  it('folds completed project tasks by default and can expand same-program platform tasks', () => {
+    render(
+      <ProjectTaskList
+        projectId="alpha"
+        programId="e28"
+        programName="E28"
+        tasks={[
+          task({ id: 'open-1', title: 'Open Task', status: '進行中' }),
+          task({ id: 'done-1', title: 'Done Task', status: '已完成' }),
+          task({ id: 'plat-1', projectId: 'program:e28', title: 'E28 Shared Task', status: '待辦' }),
+        ]}
+      />,
+    );
+
+    expect(screen.getByDisplayValue('Open Task')).toBeTruthy();
+    expect(screen.queryByDisplayValue('Done Task')).toBeNull();
+    expect(screen.queryByDisplayValue('E28 Shared Task')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /已完成.*1 項/ }));
+    expect(screen.getByDisplayValue('Done Task')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /同主控（E28）平台任務/ }));
+    expect(screen.getByDisplayValue('E28 Shared Task')).toBeTruthy();
+  });
 });

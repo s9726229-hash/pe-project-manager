@@ -10,7 +10,6 @@ import KnowledgeBase from './views/KnowledgeBase';
 import Settings from './views/Settings';
 import TemplateManager from './views/TemplateManager';
 import Changelog from './views/Changelog';
-import SpecFields from './views/SpecFields';
 import SpecMatrix from './views/SpecMatrix';
 import { useProjects } from './hooks/useProjects';
 import { useTemplates } from './hooks/useTemplates';
@@ -21,12 +20,13 @@ import { useKnowledge } from './hooks/useKnowledge';
 import { useSpecFields } from './hooks/useSpecFields';
 import { initAutoBackup } from './services/autoBackup';
 
-export type ViewState = 'DASHBOARD' | 'PROJECTS' | 'TASKS' | 'CALENDAR' | 'KNOWLEDGE_BASE' | 'TEMPLATE_MANAGER' | 'SPEC_FIELDS' | 'SPEC_MATRIX' | 'CHANGELOG' | 'SETTINGS';
+export type ViewState = 'DASHBOARD' | 'PROJECTS' | 'TASKS' | 'CALENDAR' | 'KNOWLEDGE_BASE' | 'TEMPLATE_MANAGER' | 'SPEC_MATRIX' | 'CHANGELOG' | 'SETTINGS';
 
 export default function App() {
   const [view, setView] = useState<ViewState>('DASHBOARD');
   const [focusProjectId, setFocusProjectId] = useState<string | null>(null);
   const [focusProjectTab, setFocusProjectTab] = useState<ProjectDetailTab | null>(null);
+  const [projectsListSignal, setProjectsListSignal] = useState(0);
   const [searchOpen, setSearchOpen] = useState(false);
 
   const projectsApi = useProjects();
@@ -36,6 +36,13 @@ export default function App() {
   const notesApi = useNotes();
   const knowledgeApi = useKnowledge();
   const specFieldsApi = useSpecFields();
+
+  function handleNavigate(nextView: ViewState) {
+    if (nextView === 'PROJECTS') {
+      setProjectsListSignal((n) => n + 1);
+    }
+    setView(nextView);
+  }
 
   function openProject(projectId: string, initialTab?: ProjectDetailTab) {
     setFocusProjectId(projectId);
@@ -60,7 +67,7 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen bg-canvas text-ink">
-      <Sidebar currentView={view} onNavigate={setView} onOpenSearch={() => setSearchOpen(true)} />
+      <Sidebar currentView={view} onNavigate={handleNavigate} onOpenSearch={() => setSearchOpen(true)} />
       <main className="flex-1 min-w-0 p-6 lg:p-8">
         {view === 'DASHBOARD' && (
           <Dashboard
@@ -68,7 +75,7 @@ export default function App() {
             projectsApi={projectsApi}
             programsApi={programsApi}
             onOpenProject={openProject}
-            onOpenProjects={() => setView('PROJECTS')}
+            onOpenProjects={() => handleNavigate('PROJECTS')}
             onOpenTasks={() => setView('TASKS')}
           />
         )}
@@ -82,6 +89,7 @@ export default function App() {
             specFieldsApi={specFieldsApi}
             focusProjectId={focusProjectId}
             focusProjectTab={focusProjectTab}
+            listSignal={projectsListSignal}
             onFocusConsumed={() => { setFocusProjectId(null); setFocusProjectTab(null); }}
           />
         )}
@@ -89,13 +97,6 @@ export default function App() {
         {view === 'CALENDAR' && <Calendar tasksApi={tasksApi} projectsApi={projectsApi} programsApi={programsApi} onNavigate={setView} onOpenProject={openProject} />}
         {view === 'KNOWLEDGE_BASE' && <KnowledgeBase knowledgeApi={knowledgeApi} />}
         {view === 'TEMPLATE_MANAGER' && <TemplateManager templatesApi={templatesApi} />}
-        {view === 'SPEC_FIELDS' && (
-          <SpecFields
-            specFieldsApi={specFieldsApi}
-            onConvertFieldValues={projectsApi.convertSpecFieldValues}
-            onRemoveFieldValues={projectsApi.removeSpecFieldFromProjects}
-          />
-        )}
         {view === 'SPEC_MATRIX' && (
           <SpecMatrix
             projectsApi={projectsApi}
