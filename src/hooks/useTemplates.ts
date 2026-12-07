@@ -34,17 +34,41 @@ export function useTemplates() {
     saveToStorage(STORAGE_KEYS.templates, templates);
   }, [templates]);
 
-  function addCategory(name: string) {
-    setCategories((prev) => [...prev, { id: newId(), name }]);
+  function addCategory(name: string): string {
+    const trimmed = name.trim();
+    const existing = categories.find((c) => c.name.trim().toLowerCase() === trimmed.toLowerCase());
+    if (existing) return existing.id;
+    const id = newId();
+    setCategories((prev) => [...prev, { id, name: trimmed }]);
+    return id;
   }
 
   function renameCategory(id: string, name: string) {
     setCategories((prev) => prev.map((c) => (c.id === id ? { ...c, name } : c)));
   }
 
-  function deleteCategory(id: string) {
+  function moveCategory(id: string, direction: 'up' | 'down') {
+    setCategories((prev) => {
+      const idx = prev.findIndex((c) => c.id === id);
+      const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
+      if (idx === -1 || swapIdx < 0 || swapIdx >= prev.length) return prev;
+      const next = [...prev];
+      [next[idx], next[swapIdx]] = [next[swapIdx], next[idx]];
+      return next;
+    });
+  }
+
+  function deleteCategory(id: string, reassignToCategoryId?: string) {
     setCategories((prev) => prev.filter((c) => c.id !== id));
-    setTemplates((prev) => prev.filter((t) => t.categoryId !== id));
+    if (reassignToCategoryId && reassignToCategoryId !== id) {
+      setTemplates((prev) =>
+        prev.map((t) =>
+          t.categoryId === id ? { ...t, categoryId: reassignToCategoryId, isDefault: false } : t
+        )
+      );
+    } else {
+      setTemplates((prev) => prev.filter((t) => t.categoryId !== id));
+    }
   }
 
   function addTemplate(categoryId: string, name: string) {
@@ -76,6 +100,12 @@ export function useTemplates() {
     setTemplates((prev) => prev.map((t) => (t.id === templateId ? { ...t, name } : t)));
   }
 
+  function moveTemplateCategory(templateId: string, categoryId: string) {
+    setTemplates((prev) =>
+      prev.map((t) => (t.id === templateId ? { ...t, categoryId, isDefault: false } : t))
+    );
+  }
+
   function setDefaultTemplate(categoryId: string, templateId: string) {
     setTemplates((prev) =>
       prev.map((t) => (t.categoryId === categoryId ? { ...t, isDefault: t.id === templateId } : t))
@@ -91,11 +121,13 @@ export function useTemplates() {
     templates,
     addCategory,
     renameCategory,
+    moveCategory,
     deleteCategory,
     addTemplate,
     duplicateTemplate,
     deleteTemplate,
     renameTemplate,
+    moveTemplateCategory,
     setDefaultTemplate,
     updateTemplateSteps
   };

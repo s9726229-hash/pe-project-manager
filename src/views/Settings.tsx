@@ -1,5 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import { Download, FolderCheck, FolderOpen, History, Upload } from 'lucide-react';
+import {
+  Camera,
+  Database,
+  Download,
+  FolderCheck,
+  FolderOpen,
+  HardDrive,
+  History,
+  Moon,
+  Palette,
+  Sun,
+  Upload,
+} from 'lucide-react';
 import {
   applyBackupData,
   countRealProjects,
@@ -21,6 +33,9 @@ import {
   type FolderBackupStatus,
   type SnapshotInfo,
 } from '../services/autoBackup';
+import { useTheme } from '../theme/useTheme';
+
+const STORAGE_QUOTA_BYTES = 5 * 1024 * 1024; // 瀏覽器 localStorage 常見上限約 5 MB
 
 function readStoredArray(key: string): unknown[] {
   try {
@@ -35,6 +50,27 @@ function getCount(key: string): number {
   return readStoredArray(key).length;
 }
 
+function measureStorageBytes(): { appBytes: number; snapshotBytes: number } {
+  let appBytes = 0;
+  let snapshotBytes = 0;
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key || !key.startsWith('pe-pm:')) continue;
+      const val = localStorage.getItem(key) ?? '';
+      const bytes = (key.length + val.length) * 2;
+      if (key === 'pe-pm:snapshots') snapshotBytes += bytes;
+      else appBytes += bytes;
+    }
+  } catch { /* ignore */ }
+  return { appBytes, snapshotBytes };
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
 function formatDateTime(iso: string): string {
   const d = new Date(iso);
   return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
@@ -47,6 +83,7 @@ interface PendingImport {
 }
 
 export default function Settings() {
+  const { theme, setTheme } = useTheme();
   const [importStatus, setImportStatus] = useState<'idle' | 'ok' | 'error'>('idle');
   const [importError, setImportError] = useState('');
   const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
@@ -55,22 +92,36 @@ export default function Settings() {
   const [folderStatus, setFolderStatus] = useState<FolderBackupStatus | null>(null);
   const [backupMessage, setBackupMessage] = useState<{ text: string; tone: 'success' | 'error' } | null>(null);
   const [snapshots, setSnapshots] = useState<SnapshotInfo[]>([]);
+  const [snapshotMessage, setSnapshotMessage] = useState<string | null>(null);
   const [confirmRestoreDate, setConfirmRestoreDate] = useState<string | null>(null);
+  const [storageUsage, setStorageUsage] = useState(() => measureStorageBytes());
 
   async function refreshFolderStatus() {
     setFolderStatus(await getFolderBackupStatus());
   }
 
+  function refreshSnapshotsAndUsage() {
+    setSnapshots(getSnapshots());
+    setStorageUsage(measureStorageBytes());
+  }
+
   useEffect(() => {
     void refreshFolderStatus();
-    setSnapshots(getSnapshots());
+    refreshSnapshotsAndUsage();
   }, []);
 
   const stats = [
     { label: '專案', value: countRealProjects(readStoredArray(STORAGE_KEYS.projects)) },
     { label: '待辦事項', value: getCount(STORAGE_KEYS.tasks) },
     { label: '知識庫筆記', value: getCount(STORAGE_KEYS.knowledgeNotes) },
+    { label: '主控/Other', value: getCount(STORAGE_KEYS.programs) },
+    { label: '範本', value: getCount(STORAGE_KEYS.templates) },
+    { label: '規格欄位', value: getCount(STORAGE_KEYS.specFields) },
   ];
+
+  const totalBytes = storageUsage.appBytes + storageUsage.snapshotBytes;
+  const usagePct = Math.min(100, Math.round((totalBytes / STORAGE_QUOTA_BYTES) * 100));
+  const usageBarColor = usagePct >= 80 ? 'bg-danger' : usagePct >= 60 ? 'bg-warning' : 'bg-info';
 
   async function handleImport(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -111,17 +162,21 @@ export default function Settings() {
 
   async function handleBackupNow() {
     const ok = await writeFolderBackup();
-    setBackupMessage(ok
-      ? { text: '備份完成。', tone: 'success' }
-      : { text: '備份失敗，請確認資料夾授權。', tone: 'error' });
+    setBackupMessage(
+      ok
+        ? { text: '備份完成。', tone: 'success' }
+        : { text: '備份失敗，請確認資料夾授權。', tone: 'error' },
+    );
     await refreshFolderStatus();
   }
 
   async function handleReauthorize() {
     const ok = await reauthorizeFolder();
-    setBackupMessage(ok
-      ? { text: '已重新授權並完成備份。', tone: 'success' }
-      : { text: '授權未完成。', tone: 'error' });
+    setBackupMessage(
+      ok
+        ? { text: '已重新授權並完成備份。', tone: 'success' }
+        : { text: '授權未完成。', tone: 'error' },
+    );
     await refreshFolderStatus();
   }
 
@@ -129,6 +184,12 @@ export default function Settings() {
     await disableFolderBackup();
     setBackupMessage({ text: '已停用自動備份。', tone: 'success' });
     await refreshFolderStatus();
+  }
+
+  function handleSaveSnapshotNow() {
+    saveSafetySnapshotNow();
+    refreshSnapshotsAndUsage();
+    setSnapshotMessage('已更新今日還原點快照。');
   }
 
   function handleRestore(date: string) {
@@ -144,184 +205,309 @@ export default function Settings() {
     }
   }
 
+  const folderStatusBadge = !isFolderBackupSupported()
+    ? { label: '瀏覽器不支援', style: 'text-ink-faint bg-surface border-edge' }
+    : !folderStatus?.folderName
+      ? { label: '未設定', style: 'text-ink-muted bg-surface border-edge' }
+      : folderStatus.permission === 'granted'
+        ? { label: '運作中', style: 'text-success bg-success/10 border-success/30' }
+        : { label: '需重新授權', style: 'text-warning bg-warning/10 border-warning/30' };
+
   return (
-    <div>
-      <h1 className="text-2xl font-semibold mb-2">設定</h1>
-      <p className="text-ink-muted mb-6 text-sm">應用程式設定與資料管理。</p>
+    <div className="max-w-5xl">
+      <div className="mb-6">
+        <h1 className="text-2xl font-semibold">設定</h1>
+        <p className="text-ink-muted mt-1 text-sm">外觀主題、本機資料概覽與雙層備份管理。</p>
+      </div>
 
-      {/* 關於 */}
-      <section className="p-4 bg-panel/60 border border-edge rounded-xl max-w-lg mb-4">
-        <h2 className="text-sm font-semibold text-ink-subtle mb-3">關於</h2>
-        <div className="flex items-baseline gap-2 mb-3">
-          <span className="text-ink font-medium">PE Project Manager</span>
-          <span className="text-xs text-ink-faint font-mono">v1.8</span>
-        </div>
-        <div className="grid grid-cols-3 gap-3">
-          {stats.map((s) => (
-            <div key={s.label} className="text-center bg-surface/60 rounded-lg py-2 px-1">
-              <div className="text-xl font-semibold text-ink">{s.value}</div>
-              <div className="text-[11px] text-ink-faint mt-0.5">{s.label}</div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* 自動備份 */}
-      <section className="p-4 bg-panel/60 border border-edge rounded-xl max-w-lg mb-4">
-        <h2 className="text-sm font-semibold text-ink-subtle mb-1">自動備份</h2>
-        {!isFolderBackupSupported() && (
-          <p className="text-xs text-ink-faint">此瀏覽器不支援自動備份資料夾（需要 Chrome 或 Edge）。</p>
-        )}
-        {isFolderBackupSupported() && folderStatus && !folderStatus.folderName && (
-          <>
-            <p className="text-xs text-ink-faint mb-4">
-              選擇一個備份資料夾後，資料有變動就會自動寫入當日備份檔（保留最近 14 天），不用再手動匯出。
-            </p>
-            <button
-              onClick={handleChooseFolder}
-              className="flex items-center gap-2 px-4 py-2 bg-accent/20 border border-accent/40 text-accent rounded-lg text-sm hover:bg-accent/30 transition-colors"
-            >
-              <FolderOpen size={15} />
-              選擇備份資料夾
-            </button>
-          </>
-        )}
-        {isFolderBackupSupported() && folderStatus?.folderName && (
-          <div className="space-y-3">
-            <div className="flex items-center gap-2 text-sm text-ink-subtle">
-              <FolderCheck size={15} className="text-success" />
-              備份資料夾：<span className="font-medium">{folderStatus.folderName}</span>
-            </div>
-            <div className="text-xs text-ink-faint">
-              上次備份：{folderStatus.lastBackupAt ? formatDateTime(folderStatus.lastBackupAt) : '尚未備份'}
-            </div>
-            {folderStatus.permission !== 'granted' && (
-              <div className="text-xs text-warning">
-                瀏覽器已收回資料夾權限（隔一段時間會發生），請重新授權以繼續自動備份。
+      {/* 雙欄平衡佈局：左欄（關於＋外觀）｜右欄（自動備份＋資料快照＋手動備份） */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* 左欄：5 欄 */}
+        <div className="lg:col-span-5 space-y-5">
+          {/* 關於與資料概覽 */}
+          <section className="p-5 bg-panel/60 border border-edge rounded-xl space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-sm font-semibold text-ink-subtle">
+                <Database size={15} className="text-accent" aria-hidden="true" />
+                <span>關於與資料概覽</span>
               </div>
-            )}
-            <div className="flex items-center gap-3 flex-wrap">
-              {folderStatus.permission !== 'granted' ? (
-                <button
-                  onClick={handleReauthorize}
-                  className="px-3 py-1.5 bg-warning/20 border border-warning/40 text-warning rounded-lg text-xs hover:bg-warning/30 transition-colors"
-                >
-                  重新授權
-                </button>
-              ) : (
-                <button
-                  onClick={handleBackupNow}
-                  className="px-3 py-1.5 bg-surface border border-edge text-ink-subtle rounded-lg text-xs hover:bg-raised transition-colors"
-                >
-                  立即備份
-                </button>
-              )}
-              <button
-                onClick={handleDisable}
-                className="px-3 py-1.5 text-ink-faint hover:text-ink-subtle text-xs transition-colors"
-              >
-                停用自動備份
-              </button>
+              <span className="text-xs text-accent font-mono bg-accent/10 border border-accent/25 px-2 py-0.5 rounded">
+                v1.9
+              </span>
             </div>
-          </div>
-        )}
-        {backupMessage && (
-          <p className={`text-xs mt-3 ${backupMessage.tone === 'error' ? 'text-danger' : 'text-success'}`}>
-            {backupMessage.text}
-          </p>
-        )}
-      </section>
 
-      {/* 資料快照 */}
-      <section className="p-4 bg-panel/60 border border-edge rounded-xl max-w-lg mb-4">
-        <h2 className="text-sm font-semibold text-ink-subtle mb-1">資料快照</h2>
-        <p className="text-xs text-ink-faint mb-3">
-          每天第一次打開 App 自動保留一份當時的資料（最多 5 份），誤刪或改壞資料時可以還原回那一天的狀態。
-        </p>
-        {snapshots.length === 0 && <p className="text-xs text-ink-faint">還沒有快照。</p>}
-        <div className="space-y-2">
-          {snapshots.map((s) => (
-            <div key={s.date} className="flex items-center justify-between bg-surface/50 rounded-lg px-3 py-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <History size={14} className="text-ink-faint shrink-0" />
-                <div className="min-w-0">
-                  <div className="text-sm text-ink-subtle">{s.date}</div>
-                  <div className="text-[11px] text-ink-faint truncate">
-                    {s.counts.map((c) => `${c.label} ${c.value}`).join('　·　')}
-                  </div>
+            <div className="text-xs text-ink-faint">PE Project Manager · 單人本機 NPI 工作台</div>
+
+            <div className="grid grid-cols-3 gap-2.5">
+              {stats.map((s) => (
+                <div key={s.label} className="text-center bg-surface/60 border border-edge/50 rounded-lg py-2.5 px-1">
+                  <div className="text-lg font-semibold text-ink tabular-nums">{s.value}</div>
+                  <div className="text-[11px] text-ink-faint mt-0.5">{s.label}</div>
                 </div>
+              ))}
+            </div>
+
+            {/* 本機儲存空間監控 */}
+            <div className="pt-3 border-t border-edge/70 space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="flex items-center gap-1.5 text-ink-muted">
+                  <HardDrive size={13} className="text-ink-faint" aria-hidden="true" />
+                  瀏覽器本機空間
+                </span>
+                <span className="font-mono text-ink-subtle tabular-nums">
+                  {formatBytes(totalBytes)} / 5 MB ({usagePct}%)
+                </span>
               </div>
+              <div className="h-1.5 bg-surface rounded-full overflow-hidden">
+                <div className={`h-full rounded-full transition-all ${usageBarColor}`} style={{ width: `${Math.max(usagePct, 2)}%` }} />
+              </div>
+              <div className="flex items-center justify-between text-[11px] text-ink-faint font-mono">
+                <span>主資料 {formatBytes(storageUsage.appBytes)}</span>
+                <span>快照 {formatBytes(storageUsage.snapshotBytes)}</span>
+              </div>
+            </div>
+          </section>
+
+          {/* 外觀主題 */}
+          <section className="p-5 bg-panel/60 border border-edge rounded-xl space-y-3">
+            <div className="flex items-center gap-2 text-sm font-semibold text-ink-subtle">
+              <Palette size={15} className="text-accent" aria-hidden="true" />
+              <span>外觀主題</span>
+            </div>
+            <p className="text-xs text-ink-faint">設定會自動保存並隨備份檔一同匯出。</p>
+            <div className="grid grid-cols-2 gap-2.5">
               <button
-                onClick={() => handleRestore(s.date)}
-                onMouseLeave={() => { if (confirmRestoreDate === s.date) setConfirmRestoreDate(null); }}
-                className={`text-xs px-3 py-1 rounded-lg shrink-0 ml-3 transition-colors ${
-                  confirmRestoreDate === s.date
-                    ? 'bg-danger/20 border border-danger/40 text-danger'
-                    : 'bg-surface border border-edge text-ink-muted hover:text-ink'
+                type="button"
+                aria-pressed={theme === 'dark'}
+                onClick={() => setTheme('dark')}
+                className={`flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors ${
+                  theme === 'dark'
+                    ? 'border-accent/50 bg-accent/15 text-accent'
+                    : 'border-edge bg-surface/50 text-ink-muted hover:text-ink'
                 }`}
               >
-                {confirmRestoreDate === s.date ? '確認還原?' : '還原'}
+                <Moon size={16} className="shrink-0" aria-hidden="true" />
+                <div>
+                  <div className="text-xs font-semibold">深夜暗色</div>
+                  <div className="text-[10px] opacity-75">低眩光暗藍底</div>
+                </div>
+              </button>
+              <button
+                type="button"
+                aria-pressed={theme === 'warm-light'}
+                onClick={() => setTheme('warm-light')}
+                className={`flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors ${
+                  theme === 'warm-light'
+                    ? 'border-accent/50 bg-accent/15 text-accent'
+                    : 'border-edge bg-surface/50 text-ink-muted hover:text-ink'
+                }`}
+              >
+                <Sun size={16} className="shrink-0" aria-hidden="true" />
+                <div>
+                  <div className="text-xs font-semibold">暖色亮白</div>
+                  <div className="text-[10px] opacity-75">護眼紙感暖色</div>
+                </div>
               </button>
             </div>
-          ))}
+          </section>
         </div>
-      </section>
 
-      {/* 資料備份 */}
-      <section className="p-4 bg-panel/60 border border-edge rounded-xl max-w-lg">
-        <h2 className="text-sm font-semibold text-ink-subtle mb-1">手動備份</h2>
-        <p className="text-xs text-ink-faint mb-4">
-          所有資料存在瀏覽器本機。匯出的 JSON 可以在其他電腦或瀏覽器匯入還原。
-        </p>
-        <div className="flex items-center gap-3 flex-wrap">
-          <button
-            onClick={exportBackup}
-            className="flex items-center gap-2 px-4 py-2 bg-accent/20 border border-accent/40 text-accent rounded-lg text-sm hover:bg-accent/30 transition-colors"
-          >
-            <Download size={15} />
-            匯出備份 JSON
-          </button>
-          <button
-            onClick={() => fileInputRef.current?.click()}
-            className="flex items-center gap-2 px-4 py-2 bg-surface border border-edge text-ink-subtle rounded-lg text-sm hover:bg-raised transition-colors"
-          >
-            <Upload size={15} />
-            匯入還原
-          </button>
-          <input ref={fileInputRef} type="file" accept=".json" className="hidden" onChange={handleImport} />
-          {importStatus === 'ok' && <span className="text-xs text-success">匯入成功，重新載入中...</span>}
-          {importStatus === 'error' && (
-            <span className="text-xs text-danger">{importError || '檔案格式錯誤，請確認是正確的備份檔。'}</span>
-          )}
+        {/* 右欄：7 欄 */}
+        <div className="lg:col-span-7 space-y-5">
+          {/* 自動備份 */}
+          <section className="p-5 bg-panel/60 border border-edge rounded-xl space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-sm font-semibold text-ink-subtle">
+                <FolderCheck size={15} className="text-accent" aria-hidden="true" />
+                <span>自動備份資料夾</span>
+              </div>
+              <span className={`text-[11px] px-2 py-0.5 rounded-full border font-medium ${folderStatusBadge.style}`}>
+                {folderStatusBadge.label}
+              </span>
+            </div>
+
+            {!isFolderBackupSupported() && (
+              <p className="text-xs text-ink-faint">此瀏覽器不支援自動備份資料夾（需要 Chrome 或 Edge）。</p>
+            )}
+            {isFolderBackupSupported() && folderStatus && !folderStatus.folderName && (
+              <>
+                <p className="text-xs text-ink-faint">
+                  選擇一個本機資料夾後，資料有變動 30 秒後會自動寫入當日備份檔（保留最近 14 天），不用再手動匯出。
+                </p>
+                <button
+                  type="button"
+                  onClick={handleChooseFolder}
+                  className="flex items-center gap-2 px-4 py-2 bg-accent/20 border border-accent/40 text-accent rounded-lg text-sm hover:bg-accent/30 transition-colors"
+                >
+                  <FolderOpen size={15} />
+                  選擇備份資料夾
+                </button>
+              </>
+            )}
+            {isFolderBackupSupported() && folderStatus?.folderName && (
+              <div className="space-y-3">
+                <div className="flex items-center gap-2 text-sm text-ink-subtle">
+                  <FolderCheck size={15} className="text-success" />
+                  備份資料夾：<span className="font-medium">{folderStatus.folderName}</span>
+                </div>
+                <div className="text-xs text-ink-faint">
+                  上次備份：{folderStatus.lastBackupAt ? formatDateTime(folderStatus.lastBackupAt) : '尚未備份'}
+                </div>
+                {folderStatus.permission !== 'granted' && (
+                  <div className="text-xs text-warning">
+                    瀏覽器已收回資料夾權限（隔一段時間會發生），請重新授權以繼續自動備份。
+                  </div>
+                )}
+                <div className="flex items-center gap-3 flex-wrap">
+                  {folderStatus.permission !== 'granted' ? (
+                    <button
+                      type="button"
+                      onClick={handleReauthorize}
+                      className="px-3 py-1.5 bg-warning/20 border border-warning/40 text-warning rounded-lg text-xs hover:bg-warning/30 transition-colors"
+                    >
+                      重新授權
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleBackupNow}
+                      className="px-3 py-1.5 bg-surface border border-edge text-ink-subtle rounded-lg text-xs hover:bg-raised transition-colors"
+                    >
+                      立即備份
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleDisable}
+                    className="px-3 py-1.5 text-ink-faint hover:text-ink-subtle text-xs transition-colors"
+                  >
+                    停用自動備份
+                  </button>
+                </div>
+              </div>
+            )}
+            {backupMessage && (
+              <p className={`text-xs ${backupMessage.tone === 'error' ? 'text-danger' : 'text-success'}`}>
+                {backupMessage.text}
+              </p>
+            )}
+          </section>
+
+          {/* 資料快照 */}
+          <section className="p-5 bg-panel/60 border border-edge rounded-xl space-y-3">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2 text-sm font-semibold text-ink-subtle">
+                <History size={15} className="text-accent" aria-hidden="true" />
+                <span>資料快照</span>
+                <span className="text-xs font-normal text-ink-faint">（保留 5 份）</span>
+              </div>
+              <button
+                type="button"
+                onClick={handleSaveSnapshotNow}
+                className="flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg bg-surface border border-edge text-ink-subtle hover:border-accent/40 hover:text-accent transition-colors"
+              >
+                <Camera size={13} aria-hidden="true" />
+                立即留存快照
+              </button>
+            </div>
+            <p className="text-xs text-ink-faint">
+              每天第一次打開 App 自動保留一份當時的資料，大改排程前也可先手動留存還原點。
+            </p>
+            {snapshotMessage && <p className="text-xs text-success">{snapshotMessage}</p>}
+            {snapshots.length === 0 && <p className="text-xs text-ink-faint">還沒有快照。</p>}
+            <div className="space-y-2">
+              {snapshots.map((s) => (
+                <div key={s.date} className="flex items-center justify-between bg-surface/50 border border-edge/50 rounded-lg px-3 py-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <History size={14} className="text-ink-faint shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-sm font-mono text-ink-subtle">{s.date}</div>
+                      <div className="text-[11px] text-ink-faint truncate">
+                        {s.counts.map((c) => `${c.label} ${c.value}`).join(' · ')}
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleRestore(s.date)}
+                    onMouseLeave={() => { if (confirmRestoreDate === s.date) setConfirmRestoreDate(null); }}
+                    className={`text-xs px-3 py-1 rounded-lg shrink-0 ml-3 transition-colors ${
+                      confirmRestoreDate === s.date
+                        ? 'bg-danger/20 border border-danger/40 text-danger'
+                        : 'bg-surface border border-edge text-ink-muted hover:text-ink'
+                    }`}
+                  >
+                    {confirmRestoreDate === s.date ? '確認還原?' : '還原'}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {/* 手動備份 */}
+          <section className="p-5 bg-panel/60 border border-edge rounded-xl space-y-3">
+            <div className="flex items-center gap-2 text-sm font-semibold text-ink-subtle">
+              <Download size={15} className="text-accent" aria-hidden="true" />
+              <span>手動備份與還原</span>
+            </div>
+            <p className="text-xs text-ink-faint">
+              所有資料存在瀏覽器本機。匯出的 JSON 可以在其他電腦或瀏覽器匯入還原。
+            </p>
+            <div className="flex items-center gap-3 flex-wrap">
+              <button
+                type="button"
+                onClick={exportBackup}
+                className="flex items-center gap-2 px-4 py-2 bg-accent/20 border border-accent/40 text-accent rounded-lg text-sm hover:bg-accent/30 transition-colors"
+              >
+                <Download size={15} />
+                匯出備份 JSON
+              </button>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="flex items-center gap-2 px-4 py-2 bg-surface border border-edge text-ink-subtle rounded-lg text-sm hover:bg-raised transition-colors"
+              >
+                <Upload size={15} />
+                匯入還原
+              </button>
+              <input ref={fileInputRef} type="file" accept=".json" className="hidden" onChange={handleImport} />
+              {importStatus === 'ok' && <span className="text-xs text-success">匯入成功，重新載入中...</span>}
+              {importStatus === 'error' && (
+                <span className="text-xs text-danger">{importError || '檔案格式錯誤，請確認是正確的備份檔。'}</span>
+              )}
+            </div>
+            {pendingImport && (
+              <div className="mt-2 p-3 rounded-lg bg-warning/10 border border-warning/30 space-y-2">
+                <div className="text-xs text-ink font-medium">
+                  確認從「{pendingImport.fileName}」還原備份？
+                </div>
+                <div className="text-[11px] text-ink-muted">
+                  內容摘要：{pendingImport.summary.map((c) => `${c.label} ${c.value}`).join(' · ')}
+                </div>
+                <div className="text-[11px] text-ink-faint">
+                  匯入將會覆蓋目前全部資料（系統會先自動把現在的資料存成今日快照供反悔）。
+                </div>
+                <div className="flex items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={handleConfirmImport}
+                    className="px-3 py-1 rounded-lg text-xs bg-danger/20 border border-danger/40 text-danger hover:bg-danger/30 transition-colors"
+                  >
+                    確認覆蓋還原
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPendingImport(null)}
+                    className="px-3 py-1 rounded-lg text-xs bg-surface border border-edge text-ink-muted hover:text-ink transition-colors"
+                  >
+                    取消
+                  </button>
+                </div>
+              </div>
+            )}
+          </section>
         </div>
-        {pendingImport && (
-          <div className="mt-4 p-3 rounded-lg bg-warning/10 border border-warning/30 space-y-2">
-            <div className="text-xs text-ink font-medium">
-              確認從「{pendingImport.fileName}」還原備份？
-            </div>
-            <div className="text-[11px] text-ink-muted">
-              內容摘要：{pendingImport.summary.map((c) => `${c.label} ${c.value}`).join(' · ')}
-            </div>
-            <div className="text-[11px] text-ink-faint">
-              匯入將會覆蓋目前全部資料（系統會先自動把現在的資料存成今日快照供反悔）。
-            </div>
-            <div className="flex items-center gap-2 pt-1">
-              <button
-                onClick={handleConfirmImport}
-                className="px-3 py-1 rounded-lg text-xs bg-danger/20 border border-danger/40 text-danger hover:bg-danger/30 transition-colors"
-              >
-                確認覆蓋還原
-              </button>
-              <button
-                onClick={() => setPendingImport(null)}
-                className="px-3 py-1 rounded-lg text-xs bg-surface border border-edge text-ink-muted hover:text-ink transition-colors"
-              >
-                取消
-              </button>
-            </div>
-          </div>
-        )}
-      </section>
+      </div>
     </div>
   );
 }

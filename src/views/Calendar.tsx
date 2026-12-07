@@ -105,8 +105,9 @@ export default function Calendar({ tasksApi, projectsApi, programsApi, onNavigat
   }
 
   // 收集全部待辦（預計完成日 dueDate ＋ 下次追蹤日 followUpDate）與專案里程碑（預計完成日 plannedDate）
-  const { entriesByDate, earlierOverdueTaskCount } = useMemo(() => {
+  const { entriesByDate, earlierOverdueTaskCount, monthAgenda } = useMemo(() => {
     const map = new Map<string, CalendarEntry[]>();
+    const monthPrefix = `${year}-${String(month + 1).padStart(2, '0')}-`;
     const monthStartStr = toDateStr(year, month, 1);
     let earlierOverdueTasks = 0;
 
@@ -213,7 +214,15 @@ export default function Calendar({ tasksApi, projectsApi, programsApi, onNavigat
       });
     }
 
-    return { entriesByDate: map, earlierOverdueTaskCount: earlierOverdueTasks };
+    const agenda: Array<{ date: string; entries: CalendarEntry[] }> = [];
+    for (const [date, list] of map.entries()) {
+      if (date.startsWith(monthPrefix) && list.length > 0) {
+        agenda.push({ date, entries: list });
+      }
+    }
+    agenda.sort((a, b) => a.date.localeCompare(b.date));
+
+    return { entriesByDate: map, earlierOverdueTaskCount: earlierOverdueTasks, monthAgenda: agenda };
   }, [tasks, projects, programs, realProjects, projectById, kindFilter, scopeFilter, hideCompleted, todayStr, year, month]);
 
   function prevMonth() {
@@ -262,13 +271,14 @@ export default function Calendar({ tasksApi, projectsApi, programsApi, onNavigat
     ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
   ];
   while (cells.length % 7 !== 0) cells.push(null);
+  const weekCount = cells.length / 7;
 
   const selectedEntries = entriesByDate.get(selectedDate) ?? [];
 
   return (
-    <div>
+    <div className="flex flex-col h-[calc(100vh-4rem)] min-h-[620px]">
       {/* 頂部標題與控制列（對齊專案／總表／待辦頁） */}
-      <div className="mb-4 flex items-center justify-between gap-3 flex-wrap">
+      <div className="mb-3 flex items-center justify-between gap-3 flex-wrap shrink-0">
         <div className="flex items-center gap-3 flex-wrap">
           <h1 className="text-2xl font-semibold">行事曆</h1>
           <div className="flex items-center gap-1 rounded-lg border border-edge bg-panel/60 px-1.5 py-1">
@@ -354,7 +364,7 @@ export default function Calendar({ tasksApi, projectsApi, programsApi, onNavigat
       </div>
 
       {/* 圖例 ＋ 前期逾期待辦提示 */}
-      <div className="flex items-center justify-between gap-3 flex-wrap mb-3 text-xs text-ink-muted">
+      <div className="flex items-center justify-between gap-3 flex-wrap mb-3 text-xs text-ink-muted shrink-0">
         <div className="flex items-center gap-4 flex-wrap">
           <span className="flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-info inline-block" /> 待辦預計完成
@@ -381,10 +391,11 @@ export default function Calendar({ tasksApi, projectsApi, programsApi, onNavigat
         )}
       </div>
 
-      {/* 左月曆（8 欄）＋ 右當日詳情面板（4 欄） */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <div className="lg:col-span-8 min-w-0">
-          <div className="grid grid-cols-7 gap-px bg-surface border border-edge rounded-xl overflow-hidden">
+      {/* 左月曆（9 欄，撐滿視窗高度）＋ 右當日詳情與本月總覽（3 欄） */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 flex-1 min-h-0">
+        <div className="lg:col-span-9 min-w-0 flex flex-col min-h-0 border border-edge rounded-xl overflow-hidden bg-surface">
+          {/* 星期標題列 */}
+          <div className="grid grid-cols-7 gap-px bg-surface border-b border-edge shrink-0">
             {WEEKDAY_LABELS.map((w, idx) => (
               <div
                 key={w}
@@ -395,18 +406,24 @@ export default function Calendar({ tasksApi, projectsApi, programsApi, onNavigat
                 {w}
               </div>
             ))}
+          </div>
 
+          {/* 滿版均分週列的日期格 */}
+          <div
+            className="grid grid-cols-7 gap-px bg-surface flex-1 min-h-0"
+            style={{ gridTemplateRows: `repeat(${weekCount}, minmax(0, 1fr))` }}
+          >
             {cells.map((day, i) => {
               const isWeekend = i % 7 === 0 || i % 7 === 6;
               if (day === null) {
-                return <div key={`empty-${i}`} className={`${isWeekend ? 'bg-panel/30' : 'bg-canvas'} min-h-[6.75rem]`} />;
+                return <div key={`empty-${i}`} className={isWeekend ? 'bg-panel/30' : 'bg-canvas'} />;
               }
 
               const dateStr = toDateStr(year, month, day);
               const entries = entriesByDate.get(dateStr) ?? [];
               const isToday = dateStr === todayStr;
               const isSelected = dateStr === selectedDate;
-              const visibleEntries = entries.slice(0, 3);
+              const visibleEntries = entries.slice(0, 5);
 
               return (
                 <div
@@ -421,7 +438,7 @@ export default function Calendar({ tasksApi, projectsApi, programsApi, onNavigat
                       setSelectedDate(dateStr);
                     }
                   }}
-                  className={`min-h-[6.75rem] p-1.5 text-left cursor-pointer transition-colors outline-none ${
+                  className={`p-1.5 text-left cursor-pointer transition-colors outline-none overflow-hidden flex flex-col ${
                     isSelected
                       ? 'bg-accent/5 ring-1 ring-inset ring-accent'
                       : isWeekend
@@ -429,7 +446,7 @@ export default function Calendar({ tasksApi, projectsApi, programsApi, onNavigat
                         : 'bg-canvas hover:bg-panel/40'
                   }`}
                 >
-                  <div className="flex items-center justify-between mb-1">
+                  <div className="flex items-center justify-between mb-1 shrink-0">
                     <span
                       className={`text-xs inline-flex items-center justify-center ${
                         isToday
@@ -446,7 +463,7 @@ export default function Calendar({ tasksApi, projectsApi, programsApi, onNavigat
                     )}
                   </div>
 
-                  <div className="space-y-0.5">
+                  <div className="space-y-0.5 min-h-0 overflow-hidden">
                     {visibleEntries.map((e) => {
                       const pillText =
                         e.kind === 'followUp'
@@ -457,16 +474,16 @@ export default function Calendar({ tasksApi, projectsApi, programsApi, onNavigat
                       return (
                         <div
                           key={e.id}
-                          className={`w-full text-[11px] leading-tight px-1 py-0.5 rounded truncate ${pillStyle(e)}`}
+                          className={`w-full text-[11px] leading-tight px-1.5 py-0.5 rounded truncate ${pillStyle(e)}`}
                           title={e.projectName ? `${e.projectName}：${e.label}` : e.label}
                         >
                           {pillText}
                         </div>
                       );
                     })}
-                    {entries.length > 3 && (
+                    {entries.length > 5 && (
                       <div className="text-[10px] text-accent px-1 font-medium">
-                        +{entries.length - 3} 更多
+                        +{entries.length - 5} 更多
                       </div>
                     )}
                   </div>
@@ -476,9 +493,9 @@ export default function Calendar({ tasksApi, projectsApi, programsApi, onNavigat
           </div>
         </div>
 
-        {/* 右側當日詳情與快速記待辦面板 */}
-        <aside className="lg:col-span-4 bg-panel/60 border border-edge rounded-xl p-4 space-y-4 lg:sticky lg:top-6">
-          <div className="flex items-center justify-between gap-2 border-b border-edge pb-3">
+        {/* 右側滿版面板：上半部當日詳情＋快速新增，下半部本月排程總覽 */}
+        <aside className="lg:col-span-3 min-w-0 bg-panel/60 border border-edge rounded-xl p-4 flex flex-col min-h-0 overflow-hidden">
+          <div className="flex items-center justify-between gap-2 border-b border-edge pb-2.5 shrink-0">
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-sm font-semibold text-ink">{formatChineseDate(selectedDate)}</h2>
@@ -490,91 +507,131 @@ export default function Calendar({ tasksApi, projectsApi, programsApi, onNavigat
             </div>
           </div>
 
-          {selectedEntries.length === 0 ? (
-            <p className="text-xs text-ink-faint py-4 text-center">這一天沒有符合篩選條件的待辦或里程碑。</p>
-          ) : (
-            <div className="space-y-2 max-h-[55vh] overflow-y-auto pr-0.5">
-              {selectedEntries.map((e) => (
-                <div
-                  key={e.id}
-                  className={`rounded-lg border p-2.5 space-y-1.5 transition-colors ${
-                    e.done
-                      ? 'border-edge/60 bg-surface/30 opacity-65'
-                      : e.overdue
-                        ? 'border-danger/30 bg-danger/5'
-                        : 'border-edge bg-surface/50'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span
-                        className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${
-                          e.kind === 'task'
-                            ? 'bg-info/15 text-info'
-                            : e.kind === 'followUp'
-                              ? 'bg-accent/15 text-accent'
-                              : 'bg-warning/15 text-warning'
-                        }`}
-                      >
-                        {e.kind === 'task' ? '待辦到期' : e.kind === 'followUp' ? '待辦追蹤' : '里程碑'}
-                      </span>
-                      {e.overdue && !e.done && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-danger/15 text-danger font-medium">
-                          逾期
+          <div className="flex-1 min-h-0 overflow-y-auto py-3 space-y-4 pr-0.5">
+            {selectedEntries.length === 0 ? (
+              <p className="text-xs text-ink-faint py-3 text-center">這一天沒有符合篩選條件的待辦或里程碑。</p>
+            ) : (
+              <div className="space-y-2">
+                {selectedEntries.map((e) => (
+                  <div
+                    key={e.id}
+                    className={`rounded-lg border p-2.5 space-y-1.5 transition-colors ${
+                      e.done
+                        ? 'border-edge/60 bg-surface/30 opacity-65'
+                        : e.overdue
+                          ? 'border-danger/30 bg-danger/5'
+                          : 'border-edge bg-surface/50'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span
+                          className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${
+                            e.kind === 'task'
+                              ? 'bg-info/15 text-info'
+                              : e.kind === 'followUp'
+                                ? 'bg-accent/15 text-accent'
+                                : 'bg-warning/15 text-warning'
+                          }`}
+                        >
+                          {e.kind === 'task' ? '待辦到期' : e.kind === 'followUp' ? '待辦追蹤' : '里程碑'}
                         </span>
-                      )}
+                        {e.overdue && !e.done && (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-danger/15 text-danger font-medium">
+                            逾期
+                          </span>
+                        )}
+                      </div>
+
+                      {e.kind === 'milestone' && e.projectId ? (
+                        <button
+                          type="button"
+                          onClick={() => onOpenProject(e.projectId!)}
+                          className="text-[11px] text-accent hover:underline flex items-center gap-0.5 shrink-0"
+                        >
+                          開啟專案 <ArrowUpRight size={11} />
+                        </button>
+                      ) : e.taskId ? (
+                        <select
+                          aria-label={`${e.label} 狀態`}
+                          value={e.taskStatus ?? '待辦'}
+                          onChange={(ev) => setStatus(e.taskId!, ev.target.value as TaskStatus)}
+                          className={`text-[11px] rounded border px-1.5 py-0.5 outline-none cursor-pointer shrink-0 ${
+                            TASK_STATUS_STYLE[e.taskStatus ?? '待辦']
+                          }`}
+                        >
+                          <option value="待辦" className="bg-panel text-ink">待辦</option>
+                          <option value="進行中" className="bg-panel text-ink">進行中</option>
+                          <option value="已完成" className="bg-panel text-ink">已完成</option>
+                        </select>
+                      ) : null}
                     </div>
 
-                    {e.kind === 'milestone' && e.projectId ? (
+                    <div className={`text-sm font-medium leading-snug break-words ${e.done ? 'line-through text-ink-muted' : 'text-ink'}`}>
+                      {e.label}
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-ink-faint">
+                      <span className="truncate">{e.projectName ?? '日常行政/雜項'}</span>
+                      {e.kind === 'followUp' && e.dueDate && (
+                        <span className="font-mono shrink-0">到期 {e.dueDate}</span>
+                      )}
+                      {e.kind !== 'milestone' && (
+                        <button
+                          type="button"
+                          onClick={() => onNavigate('TASKS')}
+                          className="text-accent hover:underline shrink-0"
+                        >
+                          待辦頁 →
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* 本月排程總覽（善用右側下半部空間，點日期即可切換檢視） */}
+            {monthAgenda.length > 0 && (
+              <div className="pt-3 border-t border-edge/70 space-y-1.5">
+                <div className="flex items-center justify-between text-[11px] font-semibold text-ink-muted">
+                  <span>{month + 1} 月排程一覽</span>
+                  <span className="font-mono font-normal text-ink-faint">{monthAgenda.length} 天有事項</span>
+                </div>
+                <div className="space-y-1">
+                  {monthAgenda.map(({ date, entries }) => {
+                    const active = date === selectedDate;
+                    const hasOverdue = entries.some((e) => e.overdue && !e.done);
+                    return (
                       <button
+                        key={date}
                         type="button"
-                        onClick={() => onOpenProject(e.projectId!)}
-                        className="text-[11px] text-accent hover:underline flex items-center gap-0.5 shrink-0"
-                      >
-                        開啟專案 <ArrowUpRight size={11} />
-                      </button>
-                    ) : e.taskId ? (
-                      <select
-                        aria-label={`${e.label} 狀態`}
-                        value={e.taskStatus ?? '待辦'}
-                        onChange={(ev) => setStatus(e.taskId!, ev.target.value as TaskStatus)}
-                        className={`text-[11px] rounded border px-1.5 py-0.5 outline-none cursor-pointer shrink-0 ${
-                          TASK_STATUS_STYLE[e.taskStatus ?? '待辦']
+                        onClick={() => setSelectedDate(date)}
+                        className={`w-full flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors ${
+                          active
+                            ? 'bg-accent/15 text-accent ring-1 ring-inset ring-accent/30'
+                            : 'hover:bg-surface/70 text-ink-muted'
                         }`}
                       >
-                        <option value="待辦" className="bg-panel text-ink">待辦</option>
-                        <option value="進行中" className="bg-panel text-ink">進行中</option>
-                        <option value="已完成" className="bg-panel text-ink">已完成</option>
-                      </select>
-                    ) : null}
-                  </div>
-
-                  <div className={`text-sm font-medium leading-snug break-words ${e.done ? 'line-through text-ink-muted' : 'text-ink'}`}>
-                    {e.label}
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2 text-[11px] text-ink-faint">
-                    <span className="truncate">{e.projectName ?? '日常行政/雜項'}</span>
-                    {e.kind === 'followUp' && e.dueDate && (
-                      <span className="font-mono shrink-0">到期 {e.dueDate}</span>
-                    )}
-                    {e.kind !== 'milestone' && (
-                      <button
-                        type="button"
-                        onClick={() => onNavigate('TASKS')}
-                        className="text-accent hover:underline shrink-0"
-                      >
-                        待辦頁 →
+                        <span className={`font-mono shrink-0 text-[11px] ${hasOverdue && !active ? 'text-danger' : ''}`}>
+                          {date.slice(5)}
+                        </span>
+                        <span className="truncate flex-1 text-[11px] text-ink-subtle">
+                          {entries[0].label}
+                        </span>
+                        <span className="text-[10px] font-mono text-ink-faint shrink-0">
+                          {entries.length} 項
+                        </span>
                       </button>
-                    )}
-                  </div>
+                    );
+                  })}
                 </div>
-              ))}
-            </div>
-          )}
+              </div>
+            )}
+          </div>
 
-          {/* 單行快速新增該日待辦 */}
-          <div className="pt-2 border-t border-edge">
+          {/* 固定於底部的快速新增該日待辦 */}
+          <div className="pt-2.5 border-t border-edge shrink-0">
             <div className="flex items-center gap-2 rounded-lg border border-edge bg-surface px-2.5 py-1.5">
               <Plus size={14} className="text-ink-faint shrink-0" aria-hidden="true" />
               <input
