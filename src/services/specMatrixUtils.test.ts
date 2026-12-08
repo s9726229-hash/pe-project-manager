@@ -2,15 +2,21 @@ import { describe, expect, it } from 'vitest';
 import type { Program, Project, SpecFieldDef } from '../types';
 import {
   buildProgramSpans,
+  consolidateFieldsByGroup,
+  formatVerificationCell,
   groupSpecFields,
+  normalizeSpecFieldType,
   parseSpecLine,
+  parseVerificationCell,
   sortProjectsForMatrix,
+  stringifySpecValue,
+  stripGroupPrefix,
 } from './specMatrixUtils';
 
 const field = (id: string, label: string, order: number, group?: string): SpecFieldDef => ({
   id,
   label,
-  type: '長文字',
+  type: '文字',
   order,
   group,
 });
@@ -65,6 +71,61 @@ describe('specMatrixUtils', () => {
     expect(sections[1].items.map((i) => i.displayLabel)).toEqual(['TDR確認', '安規']);
     expect(sections[2].items.map((i) => i.displayLabel)).toEqual(['480GB', '960GB']);
     expect(sections[3].items.map((i) => i.displayLabel)).toEqual(['480GB', '960GB']);
+  });
+
+  it('merges non-adjacent fields sharing the same explicit group and strips redundant group prefix', () => {
+    const sections = groupSpecFields([
+      field('f1', 'PCB料號', 0),
+      field('f2', 'AML01 PCBA Approve 480GB', 1, 'AML01'),
+      field('f3', 'AML02 PCBA Approve 480GB', 2, 'AML02'),
+      field('f4', 'AML01 Reliability 960GB', 3, ' AML01 '),
+      field('f5', 'AML02 PCBA Approve 1920GB', 4, 'AML02'),
+      field('f6', '備用項', 5),
+    ]);
+
+    expect(sections.map((s) => s.title)).toEqual(['規格追蹤', 'AML01', 'AML02']);
+    expect(sections[0].items.map((i) => i.displayLabel)).toEqual(['PCB料號', '備用項']);
+    expect(sections[1].items.map((i) => i.displayLabel)).toEqual(['PCBA Approve 480GB', 'Reliability 960GB']);
+    expect(sections[2].items.map((i) => i.displayLabel)).toEqual(['PCBA Approve 480GB', 'PCBA Approve 1920GB']);
+    expect(stripGroupPrefix('AML01', 'AML01')).toBe('AML01');
+  });
+
+  it('consolidates fields into contiguous group blocks with normalized order', () => {
+    const consolidated = consolidateFieldsByGroup([
+      field('f1', 'A', 0),
+      field('f2', 'B', 1, 'AML01'),
+      field('f3', 'C', 2, 'AML02'),
+      field('f4', 'D', 3, 'AML01'),
+      field('f5', 'E', 4),
+    ]);
+
+    expect(consolidated.map((f) => [f.id, f.group ?? '', f.order])).toEqual([
+      ['f1', '', 0],
+      ['f5', '', 1],
+      ['f2', 'AML01', 2],
+      ['f4', 'AML01', 3],
+      ['f3', 'AML02', 4],
+    ]);
+  });
+
+  it('parses and formats verification status cells and normalizes legacy field types', () => {
+    expect(parseVerificationCell('PASS')).toEqual({ status: 'PASS', note: '' });
+    expect(parseVerificationCell('ok')).toEqual({ status: 'PASS', note: '' });
+    expect(parseVerificationCell('Ongoing\nT1553 / REL2607035')).toEqual({
+      status: 'Ongoing',
+      note: 'T1553 / REL2607035',
+    });
+    expect(parseVerificationCell('T1553 / REL2607035')).toEqual({
+      status: '',
+      note: 'T1553 / REL2607035',
+    });
+    expect(formatVerificationCell('PASS', 'REL2607035')).toBe('PASS\nREL2607035');
+    expect(formatVerificationCell('待測', '')).toBe('待測');
+    expect(formatVerificationCell('', '純備註')).toBe('純備註');
+    expect(stringifySpecValue(['line 1', 'line 2'])).toBe('line 1\nline 2');
+    expect(normalizeSpecFieldType('長文字')).toBe('文字');
+    expect(normalizeSpecFieldType('清單')).toBe('文字');
+    expect(normalizeSpecFieldType('驗證狀態')).toBe('驗證狀態');
   });
 
   it('sorts projects by program with active projects first and merges adjacent program spans', () => {

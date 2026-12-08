@@ -31,6 +31,7 @@ function makeApi(overrides: Partial<ReturnType<typeof useKnowledge>> = {}): Retu
     addCategory: vi.fn(() => 'c-new'),
     renameCategory: vi.fn(),
     moveCategory: vi.fn(),
+    reorderCategory: vi.fn(),
     deleteCategory: vi.fn(),
     addNote: vi.fn(() => 'n-new'),
     updateNote: vi.fn(),

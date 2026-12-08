@@ -58,6 +58,20 @@ export function useTemplates() {
     });
   }
 
+  function reorderCategory(dragId: string, targetId: string, position: 'before' | 'after' = 'before') {
+    if (dragId === targetId) return;
+    setCategories((prev) => {
+      const fromIdx = prev.findIndex((c) => c.id === dragId);
+      if (fromIdx === -1) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(fromIdx, 1);
+      const toIdx = next.findIndex((c) => c.id === targetId);
+      if (toIdx === -1) return prev;
+      next.splice(position === 'after' ? toIdx + 1 : toIdx, 0, moved);
+      return next;
+    });
+  }
+
   function deleteCategory(id: string, reassignToCategoryId?: string) {
     setCategories((prev) => prev.filter((c) => c.id !== id));
     if (reassignToCategoryId && reassignToCategoryId !== id) {
@@ -122,6 +136,7 @@ export function useTemplates() {
     addCategory,
     renameCategory,
     moveCategory,
+    reorderCategory,
     deleteCategory,
     addTemplate,
     duplicateTemplate,

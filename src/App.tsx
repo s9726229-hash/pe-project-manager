@@ -11,6 +11,7 @@ import Settings from './views/Settings';
 import TemplateManager from './views/TemplateManager';
 import Changelog from './views/Changelog';
 import SpecMatrix from './views/SpecMatrix';
+import UserGuide from './views/UserGuide';
 import { useProjects } from './hooks/useProjects';
 import { useTemplates } from './hooks/useTemplates';
 import { usePrograms } from './hooks/usePrograms';
@@ -20,7 +21,7 @@ import { useKnowledge } from './hooks/useKnowledge';
 import { useSpecFields } from './hooks/useSpecFields';
 import { initAutoBackup } from './services/autoBackup';
 
-export type ViewState = 'DASHBOARD' | 'PROJECTS' | 'TASKS' | 'CALENDAR' | 'KNOWLEDGE_BASE' | 'TEMPLATE_MANAGER' | 'SPEC_MATRIX' | 'CHANGELOG' | 'SETTINGS';
+export type ViewState = 'DASHBOARD' | 'PROJECTS' | 'TASKS' | 'CALENDAR' | 'KNOWLEDGE_BASE' | 'TEMPLATE_MANAGER' | 'SPEC_MATRIX' | 'USER_GUIDE' | 'CHANGELOG' | 'SETTINGS';
 
 export default function App() {
   const [view, setView] = useState<ViewState>('DASHBOARD');
@@ -105,6 +106,7 @@ export default function App() {
             onOpenProject={openProject}
           />
         )}
+        {view === 'USER_GUIDE' && <UserGuide onNavigate={handleNavigate} />}
         {view === 'CHANGELOG' && <Changelog />}
         {view === 'SETTINGS' && <Settings />}
       </main>

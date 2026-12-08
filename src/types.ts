@@ -27,9 +27,10 @@ export interface Project {
   specValues?: Record<string, string | string[]>;
 }
 
-// 規格欄位是使用者自訂的（比照範本管理），型別本身不限制輸入——
-// 「選項」只是提供常見值建議（datalist），仍然可以自由輸入清單以外的文字。
-export type SpecFieldType = '文字' | '長文字' | '選項' | '人員' | '驗證狀態' | '清單';
+// 規格欄位是使用者自訂的（比照範本管理），精簡為兩種：
+// - 文字：通用單／多行純文字（料號、封裝、備註等）
+// - 驗證狀態：支援下拉選取狀態燈（待測 / Ongoing / PASS / FAIL / N/A）並可附掛單號或備註
+export type SpecFieldType = '文字' | '驗證狀態';
 
 export interface SpecFieldDef {
   id: string;
@@ -37,7 +38,6 @@ export interface SpecFieldDef {
   type: SpecFieldType;
   order: number;
   group?: string;
-  options?: string[]; // 僅「選項」型別使用，作為建議清單
 }
 
 export interface ChecklistItem {

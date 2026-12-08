@@ -4,7 +4,6 @@ import {
   ChevronRight,
   ChevronsDownUp,
   ChevronsUpDown,
-  ChevronUp,
   Folder,
   FolderCog,
   FolderOpen,
@@ -20,6 +19,7 @@ import type { useKnowledge } from '../hooks/useKnowledge';
 import type { KnowledgeNote } from '../types';
 import { extractPreviewText, hasHtmlTable } from '../services/richText';
 
+import ListManagerDrawer from '../components/common/ListManagerDrawer';
 import RichTextEditor from '../components/common/RichTextEditor';
 
 interface KnowledgeBaseProps {
@@ -44,6 +44,7 @@ export default function KnowledgeBase({ knowledgeApi }: KnowledgeBaseProps) {
     addCategory,
     renameCategory,
     moveCategory,
+    reorderCategory,
     deleteCategory,
     addNote,
     updateNote,
@@ -55,9 +56,6 @@ export default function KnowledgeBase({ knowledgeApi }: KnowledgeBaseProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [collapsedCatIds, setCollapsedCatIds] = useState<Set<string>>(() => new Set());
   const [managingCategories, setManagingCategories] = useState(false);
-  const [newCategoryName, setNewCategoryName] = useState('');
-  const [confirmDeleteCatId, setConfirmDeleteCatId] = useState<string | null>(null);
-  const [reassignTargetId, setReassignTargetId] = useState<string>('');
   const [confirmDeleteNoteId, setConfirmDeleteNoteId] = useState<string | null>(null);
   const [recentlyDeletedNote, setRecentlyDeletedNote] = useState<KnowledgeNote | null>(null);
   const deleteToastTimerRef = useRef<number | null>(null);
@@ -91,14 +89,6 @@ export default function KnowledgeBase({ knowledgeApi }: KnowledgeBaseProps) {
     orderedAllNotes[0] ??
     null;
 
-  const normalizedCatCounts = new Map<string, number>();
-  for (const c of categories) {
-    const key = c.name.trim().toLowerCase();
-    normalizedCatCounts.set(key, (normalizedCatCounts.get(key) ?? 0) + 1);
-  }
-  const duplicateNewCat =
-    !!newCategoryName.trim() && normalizedCatCounts.has(newCategoryName.trim().toLowerCase());
-
   const allCollapsed = categories.length > 0 && categories.every((c) => collapsedCatIds.has(c.id));
 
   useEffect(() => {
@@ -123,26 +113,6 @@ export default function KnowledgeBase({ knowledgeApi }: KnowledgeBaseProps) {
     } else {
       setCollapsedCatIds(new Set(categories.map((c) => c.id)));
     }
-  }
-
-  function handleAddCategorySubmit() {
-    if (!newCategoryName.trim() || duplicateNewCat) return;
-    addCategory(newCategoryName.trim());
-    setNewCategoryName('');
-  }
-
-  function handleStartDeleteCategory(catId: string) {
-    setConfirmDeleteCatId(catId);
-    const fallback = categories.find((c) => c.id !== catId);
-    setReassignTargetId(fallback?.id ?? '');
-  }
-
-  function handleConfirmDeleteCategory(catId: string) {
-    const noteCount = notes.filter((n) => n.categoryId === catId).length;
-    const target = noteCount > 0 && reassignTargetId ? reassignTargetId : undefined;
-    deleteCategory(catId, target);
-    setConfirmDeleteCatId(null);
-    setReassignTargetId('');
   }
 
   function handleCreateNote(targetCategoryId?: string) {
@@ -273,10 +243,7 @@ export default function KnowledgeBase({ knowledgeApi }: KnowledgeBaseProps) {
         <div className="flex items-center gap-2.5 flex-wrap">
           <button
             type="button"
-            onClick={() => {
-              setManagingCategories((v) => !v);
-              setConfirmDeleteCatId(null);
-            }}
+            onClick={() => setManagingCategories((v) => !v)}
             className={`flex items-center gap-1.5 text-sm rounded-lg px-3 py-1.5 border transition-colors ${
               managingCategories
                 ? 'bg-accent/15 border-accent/40 text-accent'
@@ -296,163 +263,38 @@ export default function KnowledgeBase({ knowledgeApi }: KnowledgeBaseProps) {
         </div>
       </div>
 
-      {/* 內嵌分類管理面板（同「管理主控/Other」「管理欄位」） */}
-      {managingCategories && (
-        <section className="mb-4 p-4 rounded-xl border border-edge bg-panel/60 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-3 flex-wrap">
-              <h2 className="text-sm font-semibold text-ink-subtle">知識庫分類管理</h2>
-              <span className="text-xs text-ink-faint">
-                可新增、改名、調順序或刪除分類；刪除時可將底下筆記安全移轉至其他分類。
-              </span>
-            </div>
-            <button
-              type="button"
-              aria-label="關閉分類管理"
-              onClick={() => {
-                setManagingCategories(false);
-                setConfirmDeleteCatId(null);
-              }}
-              className="text-ink-faint hover:text-ink p-1 rounded transition-colors shrink-0"
-            >
-              <X size={15} />
-            </button>
-          </div>
-
-          {categories.length === 0 ? (
-            <p className="text-xs text-ink-faint">目前尚未建立任何分類，請由下方新增。</p>
-          ) : (
-            <div className="max-h-64 overflow-y-auto space-y-1.5 pr-1">
-              {categories.map((c, idx) => {
-                const noteCount = notes.filter((n) => n.categoryId === c.id).length;
-                const confirming = confirmDeleteCatId === c.id;
-                const otherCats = categories.filter((other) => other.id !== c.id);
-                const isDuplicate = (normalizedCatCounts.get(c.name.trim().toLowerCase()) ?? 0) > 1;
-                return (
-                  <div key={c.id} className="bg-surface/60 rounded-lg px-3 py-2 space-y-2">
-                    <div className="flex items-center gap-2">
-                      <div className="flex flex-col shrink-0">
-                        <button
-                          type="button"
-                          aria-label={`上移分類 ${c.name}`}
-                          onClick={() => moveCategory(c.id, 'up')}
-                          disabled={idx === 0}
-                          className="text-ink-faint hover:text-ink disabled:opacity-20"
-                        >
-                          <ChevronUp size={13} />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`下移分類 ${c.name}`}
-                          onClick={() => moveCategory(c.id, 'down')}
-                          disabled={idx === categories.length - 1}
-                          className="text-ink-faint hover:text-ink disabled:opacity-20"
-                        >
-                          <ChevronDown size={13} />
-                        </button>
-                      </div>
-
-                      <input
-                        aria-label={`分類名稱 ${c.name}`}
-                        className="flex-1 min-w-0 bg-transparent text-sm text-ink outline-none border-b border-transparent focus:border-accent"
-                        value={c.name}
-                        onChange={(e) => renameCategory(c.id, e.target.value)}
-                      />
-
-                      {isDuplicate && (
-                        <span className="text-[11px] px-1.5 py-0.5 rounded bg-warning/15 text-warning shrink-0">
-                          重複名稱
-                        </span>
-                      )}
-
-                      <span className="text-xs text-ink-faint shrink-0 tabular-nums">{noteCount} 則</span>
-
-                      {!confirming && (
-                        <button
-                          type="button"
-                          aria-label={`刪除分類 ${c.name}`}
-                          onClick={() => handleStartDeleteCategory(c.id)}
-                          className="text-ink-faint hover:text-danger p-1 shrink-0"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      )}
-                    </div>
-
-                    {confirming && (
-                      <div className="flex items-center justify-between gap-2 flex-wrap border-t border-edge/60 pt-2 text-xs">
-                        {noteCount > 0 && otherCats.length > 0 ? (
-                          <label className="flex items-center gap-2 text-ink-muted">
-                            將 {noteCount} 則筆記移至
-                            <select
-                              aria-label="移轉目標分類"
-                              value={reassignTargetId}
-                              onChange={(e) => setReassignTargetId(e.target.value)}
-                              className="bg-panel border border-edge rounded px-2 py-0.5 text-xs text-ink outline-none"
-                            >
-                              {otherCats.map((other) => (
-                                <option key={other.id} value={other.id} className="bg-panel text-ink">
-                                  {other.name}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                        ) : (
-                          <span className="text-danger">
-                            {noteCount > 0
-                              ? `確認刪除此分類與底下 ${noteCount} 則筆記？（無其他分類可移轉）`
-                              : '確認刪除此空分類？'}
-                          </span>
-                        )}
-                        <div className="flex items-center gap-2 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => handleConfirmDeleteCategory(c.id)}
-                            className="text-danger font-medium hover:underline"
-                          >
-                            確認刪除
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteCatId(null)}
-                            className="text-ink-faint hover:text-ink-subtle"
-                          >
-                            取消
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          <div className="space-y-1 pt-1">
-            <div className="flex items-center gap-2">
-              <input
-                aria-label="新分類名稱"
-                className="flex-1 max-w-xs bg-surface border border-edge rounded-lg px-2.5 py-1.5 text-xs text-ink outline-none focus:border-accent"
-                placeholder="新分類名稱..."
-                value={newCategoryName}
-                onChange={(e) => setNewCategoryName(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleAddCategorySubmit()}
-              />
-              <button
-                type="button"
-                onClick={handleAddCategorySubmit}
-                disabled={!newCategoryName.trim() || duplicateNewCat}
-                className="flex items-center gap-1 text-xs px-3 py-1.5 rounded-lg bg-accent/20 border border-accent/40 text-accent hover:bg-accent/30 disabled:opacity-40"
-              >
-                <Plus size={13} /> 新增分類
-              </button>
-            </div>
-            {duplicateNewCat && (
-              <p className="text-[11px] text-warning">此分類名稱已存在，請輸入不同名稱。</p>
-            )}
-          </div>
-        </section>
-      )}
+      {/* 右側抽屜式分類管理 */}
+      <ListManagerDrawer
+        open={managingCategories}
+        onClose={() => setManagingCategories(false)}
+        title="知識庫分類管理"
+        countSummary={`${categories.length} 分類`}
+        hint="拖曳可調整分類樹狀順序 · 刪除分類時可將底下筆記安全移轉至其他分類"
+        itemNoun="分類"
+        closeAriaLabel="關閉分類管理"
+        emptyMessage="目前尚未建立任何分類，請由下方新增。"
+        addPlaceholder="新分類名稱..."
+        duplicateAddMessage="此分類名稱已存在，請輸入不同名稱。"
+        items={categories.map((c) => {
+          const noteCount = notes.filter((n) => n.categoryId === c.id).length;
+          return {
+            id: c.id,
+            name: c.name,
+            count: noteCount,
+            countLabel: `${noteCount} 則`,
+            isEmpty: noteCount === 0,
+          };
+        })}
+        onAdd={(name) => { addCategory(name); }}
+        onRename={renameCategory}
+        onMove={moveCategory}
+        onReorder={reorderCategory}
+        onDelete={deleteCategory}
+        reassignMode="required-if-others"
+        reassignLabel={(item) => `將 ${item.count} 則筆記移至`}
+        emptyDeleteConfirm="確認刪除此空分類？"
+        noOtherDeleteWarning={(item) => `確認刪除此分類與底下 ${item.count} 則筆記？（無其他分類可移轉）`}
+      />
 
       {/* 方案 A 主工作區：左側分類樹狀目錄 ＋ 右側寬編輯器 */}
       <div className="flex gap-4 flex-1 min-h-[540px] h-[calc(100vh-8.5rem)]">

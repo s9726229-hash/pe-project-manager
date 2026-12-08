@@ -49,6 +49,20 @@ export function useKnowledge() {
     });
   }
 
+  function reorderCategory(dragId: string, targetId: string, position: 'before' | 'after' = 'before') {
+    if (dragId === targetId) return;
+    setCategories((prev) => {
+      const fromIdx = prev.findIndex((c) => c.id === dragId);
+      if (fromIdx === -1) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(fromIdx, 1);
+      const toIdx = next.findIndex((c) => c.id === targetId);
+      if (toIdx === -1) return prev;
+      next.splice(position === 'after' ? toIdx + 1 : toIdx, 0, moved);
+      return next;
+    });
+  }
+
   /**
    * 刪除分類：若指定了 reassignToCategoryId，將該分類底下的筆記安全移轉至目標分類，
    * 否則一併清除該分類底下的筆記（僅在無其他分類時使用）。
@@ -88,6 +102,7 @@ export function useKnowledge() {
     addCategory,
     renameCategory,
     moveCategory,
+    reorderCategory,
     deleteCategory,
     addNote,
     updateNote,

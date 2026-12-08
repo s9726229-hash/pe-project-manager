@@ -1,6 +1,7 @@
-import { ChevronDown, ChevronRight, FolderCog, Plus, Search, Trash2, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, FolderCog, Plus, Search, X } from 'lucide-react';
 import { useState } from 'react';
 import type { Program, Project, Task } from '../../types';
+import ListManagerDrawer from '../common/ListManagerDrawer';
 import {
   computeProgressPercent,
   flattenLeaves,
@@ -22,7 +23,9 @@ interface ProjectListProps {
   onDelete?: (id: string) => void;
   onAddProgram?: (name: string) => string;
   onRenameProgram?: (id: string, name: string) => void;
-  onDeleteProgram?: (id: string) => void;
+  onMoveProgram?: (id: string, direction: 'up' | 'down') => void;
+  onReorderProgram?: (dragId: string, targetId: string, position: 'before' | 'after') => void;
+  onDeleteProgram?: (id: string, reassignToProgramId?: string) => void;
 }
 
 type ProjectTab = '全部' | '進行中' | '有風險' | '已完成';
@@ -317,6 +320,8 @@ export default function ProjectList({
   onNewProject,
   onAddProgram,
   onRenameProgram,
+  onMoveProgram,
+  onReorderProgram,
   onDeleteProgram,
 }: ProjectListProps) {
   const realProjects = projects.filter((project) => project.id !== DEFAULT_PROJECT_ID);
@@ -329,11 +334,9 @@ export default function ProjectList({
   const [colWidths, setColWidths] = useState<string[]>(loadColWidths);
   const [collapsedProgramIds, setCollapsedProgramIds] = useState<Set<string>>(() => new Set());
   const [managingPrograms, setManagingPrograms] = useState(false);
-  const [newProgramName, setNewProgramName] = useState('');
-  const [confirmDeleteProgramId, setConfirmDeleteProgramId] = useState<string | null>(null);
 
   const customized = colWidths.some((width, index) => width !== DEFAULT_COL_WIDTHS[index]);
-  const canManagePrograms = !!(onAddProgram || onRenameProgram || onDeleteProgram);
+  const canManagePrograms = !!(onAddProgram || onRenameProgram || onDeleteProgram || onMoveProgram || onReorderProgram);
 
   const programNameById = new Map(programs.map((pg) => [pg.id, pg.name]));
   const trimmedQuery = searchQuery.trim();
@@ -353,20 +356,6 @@ export default function ProjectList({
     '有風險': riskProjects.length,
     '已完成': closedProjects.length,
   };
-
-  // 重複名稱偵測（用來提醒管理面板裡已存在的同名主控，例如兩個「呆滯顆粒」）
-  const normalizedNameCounts = new Map<string, number>();
-  for (const pg of programs) {
-    const key = pg.name.trim().toLowerCase();
-    normalizedNameCounts.set(key, (normalizedNameCounts.get(key) ?? 0) + 1);
-  }
-  const duplicateNewProgram = !!newProgramName.trim() && normalizedNameCounts.has(newProgramName.trim().toLowerCase());
-
-  function handleAddProgramSubmit() {
-    if (!onAddProgram || !newProgramName.trim() || duplicateNewProgram) return;
-    onAddProgram(newProgramName.trim());
-    setNewProgramName('');
-  }
 
   function resizeCol(index: number, px: number) {
     setColWidths((previous) => {
@@ -420,7 +409,7 @@ export default function ProjectList({
           {canManagePrograms && (
             <button
               type="button"
-              onClick={() => { setManagingPrograms((open) => !open); setConfirmDeleteProgramId(null); }}
+              onClick={() => setManagingPrograms((open) => !open)}
               className={`flex items-center gap-1.5 text-sm rounded-lg px-3 py-1.5 border transition-colors ${
                 managingPrograms
                   ? 'bg-accent/15 border-accent/40 text-accent'
@@ -440,106 +429,43 @@ export default function ProjectList({
         </div>
       </div>
 
-      {/* 主控/Other 管理面板 */}
-      {managingPrograms && canManagePrograms && (
-        <section className="mb-5 p-4 rounded-xl border border-edge bg-panel/60 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-3 flex-wrap">
-              <h2 className="text-sm font-semibold text-ink-subtle">主控/Other 清單管理</h2>
-              <span className="text-xs text-ink-faint">刪除群組不會刪除專案，底下機種改為未歸屬、平台任務移至日常行政/雜項。</span>
-            </div>
-            <button
-              type="button"
-              aria-label="關閉主控管理"
-              onClick={() => { setManagingPrograms(false); setConfirmDeleteProgramId(null); }}
-              className="text-ink-faint hover:text-ink p-1 rounded transition-colors shrink-0"
-            >
-              <X size={15} />
-            </button>
-          </div>
-          {programs.length === 0 ? (
-            <p className="text-xs text-ink-faint">目前尚未建立任何主控/Other 群組。</p>
-          ) : (
-            <div className="space-y-2">
-              {programs.map((program) => {
-                const count = realProjects.filter((p) => p.programId === program.id).length;
-                const platformTaskCount = tasks.filter((t) => t.projectId === toProgramTaskProjectId(program.id)).length;
-                const isDuplicate = (normalizedNameCounts.get(program.name.trim().toLowerCase()) ?? 0) > 1;
-                const confirming = confirmDeleteProgramId === program.id;
-                return (
-                  <div key={program.id} className="flex items-center gap-3 bg-surface/60 rounded-lg px-3 py-2">
-                    <input
-                      aria-label={`主控名稱 ${program.name}`}
-                      className="flex-1 min-w-0 bg-transparent text-sm text-ink outline-none border-b border-transparent focus:border-accent"
-                      value={program.name}
-                      onChange={(e) => onRenameProgram?.(program.id, e.target.value)}
-                      disabled={!onRenameProgram}
-                    />
-                    {isDuplicate && (
-                      <span className="text-[11px] px-1.5 py-0.5 rounded bg-warning/15 text-warning shrink-0">重複名稱</span>
-                    )}
-                    <span className="text-xs text-ink-faint shrink-0">
-                      {count} 個機種{platformTaskCount > 0 ? ` · ${platformTaskCount} 筆平台任務` : ''}
-                    </span>
-                    {onDeleteProgram && (
-                      confirming ? (
-                        <div className="flex items-center gap-2 shrink-0 text-xs">
-                          <button
-                            type="button"
-                            onClick={() => { onDeleteProgram(program.id); setConfirmDeleteProgramId(null); }}
-                            className="text-danger hover:underline"
-                          >
-                            確認刪除
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteProgramId(null)}
-                            className="text-ink-faint hover:text-ink-subtle"
-                          >
-                            取消
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          aria-label={`刪除主控 ${program.name}`}
-                          onClick={() => setConfirmDeleteProgramId(program.id)}
-                          className="text-ink-faint hover:text-danger p-1 shrink-0"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      )
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-          {onAddProgram && (
-            <div className="space-y-1 pt-1">
-              <div className="flex items-center gap-2">
-                <input
-                  className="flex-1 max-w-xs bg-surface border border-edge rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-accent"
-                  placeholder="新增主控/Other 名稱..."
-                  value={newProgramName}
-                  onChange={(e) => setNewProgramName(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && handleAddProgramSubmit()}
-                />
-                <button
-                  type="button"
-                  onClick={handleAddProgramSubmit}
-                  disabled={!newProgramName.trim() || duplicateNewProgram}
-                  className="text-xs px-3 py-1.5 rounded-lg bg-accent/20 border border-accent/40 text-accent hover:bg-accent/30 disabled:opacity-40"
-                >
-                  新增
-                </button>
-              </div>
-              {duplicateNewProgram && (
-                <p className="text-[11px] text-warning">此主控名稱已存在，請直接選用或輸入不同名稱。</p>
-              )}
-            </div>
-          )}
-        </section>
+      {/* 主控/Other 右側抽屜管理面板 */}
+      {canManagePrograms && (
+        <ListManagerDrawer
+          open={managingPrograms}
+          onClose={() => setManagingPrograms(false)}
+          title="主控/Other 清單管理"
+          countSummary={`${programs.length} 組`}
+          hint="拖曳可調整群組順序（同步影響專案總表欄序）· 刪除時可選擇改為未歸屬或合併至其他主控"
+          itemNoun="主控"
+          closeAriaLabel="關閉主控管理"
+          emptyMessage="目前尚未建立任何主控/Other 群組。"
+          addPlaceholder="新增主控/Other 名稱..."
+          duplicateAddMessage="此主控名稱已存在，請直接選用或輸入不同名稱。"
+          items={programs.map((program) => {
+            const count = realProjects.filter((p) => p.programId === program.id).length;
+            const platformTaskCount = tasks.filter((t) => t.projectId === toProgramTaskProjectId(program.id)).length;
+            const hasDeps = count > 0 || platformTaskCount > 0;
+            return {
+              id: program.id,
+              name: program.name,
+              count,
+              countLabel: `${count} 個機種${platformTaskCount > 0 ? ` · ${platformTaskCount} 任務` : ''}`,
+              isEmpty: !hasDeps,
+              hasDependents: hasDeps,
+            };
+          })}
+          onAdd={onAddProgram ? (name) => { onAddProgram(name); } : undefined}
+          onRename={onRenameProgram}
+          onMove={onMoveProgram}
+          onReorder={onReorderProgram}
+          onDelete={onDeleteProgram}
+          reassignMode="optional-unassign"
+          reassignLabel={() => '機種與任務處理'}
+          unassignOptionLabel="設為未歸屬／任務移至雜項"
+          emptyDeleteConfirm="確認刪除此空主控？"
+          noOtherDeleteWarning={() => '刪除後底下機種改為未歸屬、平台任務移至日常行政/雜項，確認刪除？'}
+        />
       )}
 
       {/* 狀態頁籤（與待辦頁同款） */}

@@ -96,6 +96,11 @@ export function useProjects() {
     setProjects((prev) => prev.map((p) => (p.programId === programId ? { ...p, programId: undefined } : p)));
   }
 
+  function reassignProgramForProjects(fromProgramId: string, toProgramId: string) {
+    if (fromProgramId === toProgramId) return;
+    setProjects((prev) => prev.map((p) => (p.programId === fromProgramId ? { ...p, programId: toProgramId } : p)));
+  }
+
   // 規格欄位在「清單 ↔ 文字」間切換型別時，自動把既有專案的欄位值轉成對應型別，避免資料隱形。
   function convertSpecFieldValues(fieldId: string, toList: boolean) {
     setProjects((prev) =>
@@ -132,6 +137,7 @@ export function useProjects() {
     updateMilestones,
     deleteProject,
     clearProgramFromProjects,
+    reassignProgramForProjects,
     convertSpecFieldValues,
     removeSpecFieldFromProjects,
   };

@@ -36,10 +36,10 @@ export default function Projects({
   listSignal = 0,
   onFocusConsumed
 }: ProjectsProps) {
-  const { projects, addProject, updateProject, updateMilestones, deleteProject, clearProgramFromProjects } = projectsApi;
+  const { projects, addProject, updateProject, updateMilestones, deleteProject, clearProgramFromProjects, reassignProgramForProjects } = projectsApi;
   const { tasks, addTask, updateTask, postponeTask, addSubTask, deleteTask, reassignTasksByProject } = tasksApi;
   const { categories, templates } = templatesApi;
-  const { programs, addProgram, renameProgram, deleteProgram } = programsApi;
+  const { programs, addProgram, renameProgram, moveProgram, reorderProgram, deleteProgram } = programsApi;
   const { notes, saveNote, deleteNotesByProject } = notesApi;
 
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
@@ -67,9 +67,14 @@ export default function Projects({
 
   const selectedProject = projects.find((p) => p.id === selectedProjectId) ?? null;
 
-  function handleDeleteProgram(programId: string) {
-    reassignTasksByProject(toProgramTaskProjectId(programId), DEFAULT_PROJECT_ID);
-    clearProgramFromProjects(programId);
+  function handleDeleteProgram(programId: string, reassignToProgramId?: string) {
+    if (reassignToProgramId && reassignToProgramId !== programId) {
+      reassignTasksByProject(toProgramTaskProjectId(programId), toProgramTaskProjectId(reassignToProgramId));
+      reassignProgramForProjects(programId, reassignToProgramId);
+    } else {
+      reassignTasksByProject(toProgramTaskProjectId(programId), DEFAULT_PROJECT_ID);
+      clearProgramFromProjects(programId);
+    }
     deleteProgram(programId);
   }
 
@@ -132,6 +137,8 @@ export default function Projects({
         onDelete={handleDeleteProject}
         onAddProgram={addProgram}
         onRenameProgram={renameProgram}
+        onMoveProgram={moveProgram}
+        onReorderProgram={reorderProgram}
         onDeleteProgram={handleDeleteProgram}
       />
       {showNewProject && (

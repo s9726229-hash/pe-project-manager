@@ -2,33 +2,35 @@ import { Fragment, useState } from 'react';
 import {
   ChevronDown,
   ChevronRight,
-  ChevronUp,
   EyeOff,
-  Plus,
   Search,
   SlidersHorizontal,
-  Trash2,
   X,
 } from 'lucide-react';
 import type { useProjects } from '../hooks/useProjects';
 import type { useSpecFields } from '../hooks/useSpecFields';
 import type { usePrograms } from '../hooks/usePrograms';
-import type { Project, ProjectStatus, SpecFieldDef, SpecFieldType } from '../types';
+import type { Project, ProjectStatus, SpecFieldDef } from '../types';
 import type { ProjectDetailTab } from '../components/projects/ProjectDetail';
+import SpecFieldManagerDrawer from '../components/spec/SpecFieldManagerDrawer';
 import { DEFAULT_PROJECT_ID } from '../hooks/useProjects';
 import {
   buildProgramSpans,
+  formatVerificationCell,
   groupSpecFields,
   isSpecValueFilled,
   parseSpecLine,
+  parseVerificationCell,
   sortProjectsForMatrix,
+  stringifySpecValue,
+  VERIFICATION_STATUS_OPTIONS,
   type CellStatusTone,
+  type VerificationStatus,
 } from '../services/specMatrixUtils';
 
 type MatrixTab = '進行中' | '全部' | '已完成';
 
 const MATRIX_TABS: MatrixTab[] = ['進行中', '全部', '已完成'];
-const TYPE_OPTIONS: SpecFieldType[] = ['長文字', '文字', '選項', '人員', '驗證狀態', '清單'];
 
 const PROGRAM_TOP_ACCENTS = [
   'border-t-accent/70',
@@ -48,6 +50,7 @@ const TONE_BADGE_STYLE: Record<Exclude<CellStatusTone, null>, string> = {
   success: 'bg-success/15 text-success border-success/30',
   warning: 'bg-warning/15 text-warning border-warning/30',
   danger: 'bg-danger/15 text-danger border-danger/30',
+  info: 'bg-info/15 text-info border-info/30',
   muted: 'bg-surface/80 text-ink-faint border-edge/70',
 };
 
@@ -76,26 +79,15 @@ function isClosedProject(project: Project): boolean {
 }
 
 function renderCellDisplay(project: Project, field: SpecFieldDef) {
-  const value = project.specValues?.[field.id];
-
-  if (field.type === '清單') {
-    const list = Array.isArray(value) ? value.map((s) => s.trim()).filter(Boolean) : [];
-    if (list.length === 0) return <span className="text-ink-faint/60">—</span>;
-    return (
-      <div className="space-y-0.5 text-xs text-ink-subtle" title={list.join('\n')}>
-        {list.slice(0, 3).map((item, idx) => (
-          <div key={idx} className="break-words leading-snug">
-            · {item}
-          </div>
-        ))}
-        {list.length > 3 && <div className="text-[11px] text-ink-faint">＋ 其餘 {list.length - 3} 項</div>}
-      </div>
-    );
-  }
-
-  const str = typeof value === 'string' ? value.trim() : '';
+  const str = stringifySpecValue(project.specValues?.[field.id]).trim();
   if (!str) return <span className="text-ink-faint/60">—</span>;
 
+  // 純文字欄位：不自動套用狀態燈，保持乾淨純文字多行顯示
+  if (field.type !== '驗證狀態') {
+    return <div className="text-xs text-ink-subtle whitespace-pre-wrap break-words leading-snug">{str}</div>;
+  }
+
+  // 驗證狀態欄位：獨立辨識狀態燈（含首行狀態＋下方單號/備註，或逐行尾端狀態）
   const lines = str
     .split(/\r?\n/)
     .map((line) => line.trim())
@@ -139,8 +131,7 @@ function renderCellDisplay(project: Project, field: SpecFieldDef) {
 
 export default function SpecMatrix({ projectsApi, specFieldsApi, programsApi, onOpenProject }: SpecMatrixProps) {
   const realProjects = projectsApi.projects.filter((p) => p.id !== DEFAULT_PROJECT_ID);
-  const { fields, addField, renameField, setFieldGroup, changeFieldType, setFieldOptions, deleteField, moveField } =
-    specFieldsApi;
+  const { fields } = specFieldsApi;
   const programs = programsApi.programs;
 
   const [activeTab, setActiveTab] = useState<MatrixTab>('進行中');
@@ -150,16 +141,10 @@ export default function SpecMatrix({ projectsApi, specFieldsApi, programsApi, on
   const [managingFields, setManagingFields] = useState(false);
   const [collapsedSections, setCollapsedSections] = useState<Set<string>>(() => new Set());
 
-  // 內建欄位管理狀態
-  const [newLabel, setNewLabel] = useState('');
-  const [newGroup, setNewGroup] = useState('');
-  const [newType, setNewType] = useState<SpecFieldType>('長文字');
-  const [confirmDeleteFieldId, setConfirmDeleteFieldId] = useState<string | null>(null);
-  const [optionDrafts, setOptionDrafts] = useState<Record<string, string>>({});
-
   // 儲存格編輯狀態
   const [editingCell, setEditingCell] = useState<{ projectId: string; fieldId: string } | null>(null);
   const [cellDraft, setCellDraft] = useState('');
+  const [statusDraft, setStatusDraft] = useState<VerificationStatus | ''>('');
 
   const programNameById = new Map(programs.map((pg) => [pg.id, pg.name]));
   const trimmedQuery = searchQuery.trim().toLowerCase();
@@ -208,11 +193,6 @@ export default function SpecMatrix({ projectsApi, specFieldsApi, programsApi, on
     : fields;
   const sections = groupSpecFields(visibleFields);
 
-  // 供「管理欄位」分組輸入框自動建議的既有分組清單
-  const existingGroupNames = Array.from(
-    new Set(fields.map((f) => f.group?.trim()).filter((g): g is string => !!g))
-  );
-
   // 僅列出目前有專案的主控選項（避免無關的空主控佔選單）
   const usedProgramIds = new Set(realProjects.map((p) => p.programId).filter((id): id is string => !!id));
   const filterablePrograms = programs.filter((pg) => usedProgramIds.has(pg.id));
@@ -227,47 +207,24 @@ export default function SpecMatrix({ projectsApi, specFieldsApi, programsApi, on
     });
   }
 
-  function handleAddField() {
-    if (!newLabel.trim()) return;
-    addField(newLabel.trim(), newType, newGroup.trim() || undefined);
-    setNewLabel('');
-  }
-
-  function handleFieldTypeChange(id: string, prevType: SpecFieldType, nextType: SpecFieldType) {
-    changeFieldType(id, nextType);
-    if ((prevType === '清單') !== (nextType === '清單')) {
-      projectsApi.convertSpecFieldValues(id, nextType === '清單');
-    }
-  }
-
-  function handleFieldOptionsInput(id: string, raw: string) {
-    setOptionDrafts((prev) => ({ ...prev, [id]: raw }));
-    const options = raw
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
-    setFieldOptions(id, options);
-  }
-
-  function handleConfirmDeleteField(id: string) {
-    deleteField(id);
-    projectsApi.removeSpecFieldFromProjects(id);
-    setConfirmDeleteFieldId(null);
-  }
-
   function startEditCell(project: Project, field: SpecFieldDef) {
-    if (field.type === '清單') {
-      onOpenProject(project.id, 'SPEC');
-      return;
-    }
     const raw = project.specValues?.[field.id];
     setEditingCell({ projectId: project.id, fieldId: field.id });
-    setCellDraft(typeof raw === 'string' ? raw : '');
+    if (field.type === '驗證狀態') {
+      const parsed = parseVerificationCell(raw);
+      setStatusDraft(parsed.status);
+      setCellDraft(parsed.note);
+    } else {
+      setStatusDraft('');
+      setCellDraft(stringifySpecValue(raw));
+    }
   }
 
-  function commitEditCell(project: Project, fieldId: string) {
+  function commitEditCell(project: Project, field: SpecFieldDef, nextStatus = statusDraft, nextNote = cellDraft) {
+    const nextValue =
+      field.type === '驗證狀態' ? formatVerificationCell(nextStatus, nextNote) : nextNote;
     projectsApi.updateProject(project.id, {
-      specValues: { ...(project.specValues ?? {}), [fieldId]: cellDraft },
+      specValues: { ...(project.specValues ?? {}), [field.id]: nextValue },
     });
     setEditingCell(null);
   }
@@ -337,10 +294,7 @@ export default function SpecMatrix({ projectsApi, specFieldsApi, programsApi, on
 
           <button
             type="button"
-            onClick={() => {
-              setManagingFields((v) => !v);
-              setConfirmDeleteFieldId(null);
-            }}
+            onClick={() => setManagingFields((v) => !v)}
             className={`flex items-center gap-1.5 text-sm rounded-lg px-3 py-1.5 border transition-colors ${
               managingFields
                 ? 'bg-accent/15 border-accent/40 text-accent'
@@ -352,181 +306,14 @@ export default function SpecMatrix({ projectsApi, specFieldsApi, programsApi, on
         </div>
       </div>
 
-      {/* 內嵌規格欄位管理面板（取代側邊欄獨立頁與底部新增列） */}
-      {managingFields && (
-        <section className="mb-5 p-4 rounded-xl border border-edge bg-panel/60 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-3 flex-wrap">
-              <h2 className="text-sm font-semibold text-ink-subtle">規格欄位管理</h2>
-              <span className="text-xs text-ink-faint">
-                可自由新增、改名、設分組或排序；未填分組但同前綴（如 AML01）也會自動成組。
-              </span>
-            </div>
-            <button
-              type="button"
-              aria-label="關閉欄位管理"
-              onClick={() => {
-                setManagingFields(false);
-                setConfirmDeleteFieldId(null);
-              }}
-              className="text-ink-faint hover:text-ink p-1 rounded transition-colors shrink-0"
-            >
-              <X size={15} />
-            </button>
-          </div>
-
-          <datalist id="spec-group-suggestions">
-            {existingGroupNames.map((g) => (
-              <option key={g} value={g} />
-            ))}
-          </datalist>
-
-          {fields.length === 0 ? (
-            <p className="text-xs text-ink-faint">目前尚未定義任何規格欄位，請由下方新增。</p>
-          ) : (
-            <div className="max-h-72 overflow-y-auto space-y-1.5 pr-1">
-              {fields.map((f, idx) => {
-                const confirming = confirmDeleteFieldId === f.id;
-                return (
-                  <div key={f.id} className="bg-surface/60 rounded-lg px-2.5 py-2 space-y-1.5">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <div className="flex flex-col shrink-0">
-                        <button
-                          type="button"
-                          aria-label={`上移欄位 ${f.label}`}
-                          onClick={() => moveField(f.id, 'up')}
-                          disabled={idx === 0}
-                          className="text-ink-faint hover:text-ink disabled:opacity-20"
-                        >
-                          <ChevronUp size={13} />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`下移欄位 ${f.label}`}
-                          onClick={() => moveField(f.id, 'down')}
-                          disabled={idx === fields.length - 1}
-                          className="text-ink-faint hover:text-ink disabled:opacity-20"
-                        >
-                          <ChevronDown size={13} />
-                        </button>
-                      </div>
-
-                      <input
-                        aria-label={`欄位名稱 ${f.label}`}
-                        className="flex-1 min-w-[9rem] bg-panel/70 border border-edge/60 rounded px-2 py-1 text-xs text-ink outline-none focus:border-accent"
-                        value={f.label}
-                        onChange={(e) => renameField(f.id, e.target.value)}
-                      />
-
-                      <input
-                        aria-label={`欄位分組 ${f.label}`}
-                        list="spec-group-suggestions"
-                        className="w-28 bg-panel/70 border border-edge/60 rounded px-2 py-1 text-xs text-ink-subtle placeholder:text-ink-faint outline-none focus:border-accent"
-                        placeholder="分組（選填）"
-                        value={f.group ?? ''}
-                        onChange={(e) => setFieldGroup(f.id, e.target.value)}
-                      />
-
-                      <select
-                        aria-label={`欄位型別 ${f.label}`}
-                        className="bg-panel/70 border border-edge/60 rounded px-2 py-1 text-xs text-ink-subtle outline-none shrink-0"
-                        value={f.type}
-                        onChange={(e) => handleFieldTypeChange(f.id, f.type, e.target.value as SpecFieldType)}
-                      >
-                        {TYPE_OPTIONS.map((t) => (
-                          <option key={t} value={t} className="bg-panel text-ink">
-                            {t}
-                          </option>
-                        ))}
-                      </select>
-
-                      {confirming ? (
-                        <div className="flex items-center gap-2 shrink-0 text-xs">
-                          <button
-                            type="button"
-                            onClick={() => handleConfirmDeleteField(f.id)}
-                            className="text-danger font-medium hover:underline"
-                          >
-                            確認刪除
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteFieldId(null)}
-                            className="text-ink-faint hover:text-ink-subtle"
-                          >
-                            取消
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          aria-label={`刪除欄位 ${f.label}`}
-                          onClick={() => setConfirmDeleteFieldId(f.id)}
-                          className="text-ink-faint hover:text-danger p-1 shrink-0"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      )}
-                    </div>
-
-                    {f.type === '選項' && (
-                      <div className="pl-6">
-                        <input
-                          className="w-full bg-panel/70 border border-edge/60 rounded px-2 py-1 text-xs text-ink outline-none focus:border-accent"
-                          placeholder="建議選項，用逗號分隔（例：BGA152, BGA154, BGA178）"
-                          value={optionDrafts[f.id] ?? (f.options ?? []).join(', ')}
-                          onChange={(e) => handleFieldOptionsInput(f.id, e.target.value)}
-                        />
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          {/* 新增欄位列 */}
-          <div className="flex items-center gap-2 flex-wrap pt-1">
-            <input
-              aria-label="新規格欄位名稱"
-              className="flex-1 min-w-[11rem] max-w-xs bg-surface border border-edge rounded-lg px-2.5 py-1.5 text-xs text-ink outline-none focus:border-accent"
-              placeholder="新規格欄位名稱（例：PCBA approve）"
-              value={newLabel}
-              onChange={(e) => setNewLabel(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleAddField()}
-            />
-            <input
-              aria-label="新規格欄位分組"
-              list="spec-group-suggestions"
-              className="w-32 bg-surface border border-edge rounded-lg px-2.5 py-1.5 text-xs text-ink outline-none focus:border-accent"
-              placeholder="分組（選填）"
-              value={newGroup}
-              onChange={(e) => setNewGroup(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleAddField()}
-            />
-            <select
-              aria-label="新規格欄位型別"
-              className="bg-surface border border-edge rounded-lg px-2.5 py-1.5 text-xs text-ink outline-none"
-              value={newType}
-              onChange={(e) => setNewType(e.target.value as SpecFieldType)}
-            >
-              {TYPE_OPTIONS.map((t) => (
-                <option key={t} value={t} className="bg-panel text-ink">
-                  {t}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              onClick={handleAddField}
-              disabled={!newLabel.trim()}
-              className="flex items-center gap-1 text-xs px-3 py-1.5 rounded-lg bg-accent/20 border border-accent/40 text-accent hover:bg-accent/30 disabled:opacity-40"
-            >
-              <Plus size={13} /> 新增欄位
-            </button>
-          </div>
-        </section>
-      )}
+      {/* 右側抽屜式規格欄位管理（依分組卡片＋拖曳排序＋批次/複製） */}
+      <SpecFieldManagerDrawer
+        open={managingFields}
+        onClose={() => setManagingFields(false)}
+        specFieldsApi={specFieldsApi}
+        projects={realProjects}
+        onRemoveFieldValues={(fieldId) => projectsApi.removeSpecFieldFromProjects(fieldId)}
+      />
 
       {/* 狀態篩選頁籤（與專案頁／待辦頁同款） */}
       {realProjects.length > 0 && (
@@ -713,7 +500,6 @@ export default function SpecMatrix({ projectsApi, specFieldsApi, programsApi, on
 
                       {!collapsed &&
                         section.items.map(({ field: f, displayLabel }, rowIdx) => {
-                          const datalistId = f.type === '選項' ? `matrix-opt-${f.id}` : undefined;
                           const filledCount = visibleColumns.filter((p) => isSpecValueFilled(p.specValues?.[f.id])).length;
                           const zebra = rowIdx % 2 === 1 ? 'bg-surface/15' : '';
                           return (
@@ -735,19 +521,11 @@ export default function SpecMatrix({ projectsApi, specFieldsApi, programsApi, on
                                     {filledCount}/{visibleColumns.length}
                                   </span>
                                 </div>
-                                {datalistId && (
-                                  <datalist id={datalistId}>
-                                    {(f.options ?? []).map((o) => (
-                                      <option key={o} value={o} />
-                                    ))}
-                                  </datalist>
-                                )}
                               </td>
 
                               {visibleColumns.map((p) => {
                                 const isEditing = editingCell?.projectId === p.id && editingCell?.fieldId === f.id;
                                 const closed = isClosedProject(p);
-                                const useSingleLineInput = f.type === '選項';
                                 return (
                                   <td
                                     key={p.id}
@@ -759,20 +537,72 @@ export default function SpecMatrix({ projectsApi, specFieldsApi, programsApi, on
                                     }}
                                   >
                                     {isEditing ? (
-                                      useSingleLineInput ? (
-                                        <input
-                                          autoFocus
-                                          list={datalistId}
-                                          className="w-full bg-surface border border-accent rounded px-2 py-1 text-xs text-ink outline-none"
-                                          value={cellDraft}
-                                          onChange={(e) => setCellDraft(e.target.value)}
-                                          onBlur={() => commitEditCell(p, f.id)}
-                                          onKeyDown={(e) => {
-                                            if (e.key === 'Enter') commitEditCell(p, f.id);
-                                            if (e.key === 'Escape') cancelEditCell();
-                                          }}
+                                      f.type === '驗證狀態' ? (
+                                        <div
+                                          className="space-y-1.5"
                                           onClick={(e) => e.stopPropagation()}
-                                        />
+                                          onBlur={(e) => {
+                                            if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                                              commitEditCell(p, f);
+                                            }
+                                          }}
+                                        >
+                                          <select
+                                            autoFocus
+                                            aria-label={`選擇 ${p.name} ${f.label} 狀態`}
+                                            value={statusDraft}
+                                            onChange={(e) => setStatusDraft(e.target.value as VerificationStatus | '')}
+                                            onKeyDown={(e) => {
+                                              if (e.key === 'Enter') {
+                                                e.preventDefault();
+                                                commitEditCell(p, f);
+                                              }
+                                              if (e.key === 'Escape') {
+                                                e.preventDefault();
+                                                cancelEditCell();
+                                              }
+                                            }}
+                                            className="w-full bg-surface border border-accent rounded px-2 py-1 text-xs text-ink outline-none"
+                                          >
+                                            <option value="" className="bg-panel text-ink">
+                                              — 未設定狀態
+                                            </option>
+                                            {VERIFICATION_STATUS_OPTIONS.map((opt) => (
+                                              <option key={opt} value={opt} className="bg-panel text-ink">
+                                                {opt}
+                                              </option>
+                                            ))}
+                                          </select>
+                                          <textarea
+                                            aria-label={`編輯 ${p.name} ${f.label} 備註`}
+                                            placeholder="單號／備註（選填）"
+                                            rows={Math.max(1, Math.min(4, cellDraft.split(/\r?\n/).length))}
+                                            className="w-full min-w-[10.5rem] bg-surface border border-edge rounded px-2 py-1 text-xs text-ink placeholder:text-ink-faint outline-none focus:border-accent resize-y leading-snug"
+                                            value={cellDraft}
+                                            onChange={(e) => setCellDraft(e.target.value)}
+                                            onKeyDown={(e) => {
+                                              if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                                                e.preventDefault();
+                                                commitEditCell(p, f);
+                                              }
+                                              if (e.key === 'Escape') {
+                                                e.preventDefault();
+                                                cancelEditCell();
+                                              }
+                                            }}
+                                          />
+                                          <div className="flex items-center justify-between text-[10px] text-ink-faint">
+                                            <span>Ctrl+Enter / 點外部儲存</span>
+                                            <button
+                                              type="button"
+                                              onMouseDown={(e) => e.preventDefault()}
+                                              onClick={() => commitEditCell(p, f)}
+                                              className="text-accent hover:underline font-medium"
+                                            >
+                                              完成
+                                            </button>
+                                          </div>
+                                        </div>
                                       ) : (
                                         <div className="space-y-1" onClick={(e) => e.stopPropagation()}>
                                           <textarea
@@ -782,11 +612,11 @@ export default function SpecMatrix({ projectsApi, specFieldsApi, programsApi, on
                                             className="w-full min-w-[10.5rem] bg-surface border border-accent rounded px-2 py-1 text-xs text-ink outline-none resize-y leading-snug"
                                             value={cellDraft}
                                             onChange={(e) => setCellDraft(e.target.value)}
-                                            onBlur={() => commitEditCell(p, f.id)}
+                                            onBlur={() => commitEditCell(p, f)}
                                             onKeyDown={(e) => {
                                               if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
                                                 e.preventDefault();
-                                                commitEditCell(p, f.id);
+                                                commitEditCell(p, f);
                                               }
                                               if (e.key === 'Escape') {
                                                 e.preventDefault();

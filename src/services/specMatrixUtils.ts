@@ -1,6 +1,9 @@
-import type { Program, Project, SpecFieldDef } from '../types';
+import type { Program, Project, SpecFieldDef, SpecFieldType } from '../types';
 
-export type CellStatusTone = 'success' | 'warning' | 'danger' | 'muted' | null;
+export type CellStatusTone = 'success' | 'warning' | 'danger' | 'info' | 'muted' | null;
+
+export const VERIFICATION_STATUS_OPTIONS = ['待測', 'Ongoing', 'PASS', 'FAIL', 'N/A'] as const;
+export type VerificationStatus = (typeof VERIFICATION_STATUS_OPTIONS)[number];
 
 export interface ParsedLine {
   prefix: string;
@@ -24,14 +27,29 @@ export interface ProgramColumnSpan {
   span: number;
 }
 
-const PURE_STATUS_PATTERNS: Array<{ re: RegExp; tone: Exclude<CellStatusTone, null> }> = [
-  { re: /^(pass|ok|done|已完成|通過)$/i, tone: 'success' },
-  { re: /^(ongoing|wip|in[\s-]?progress|進行中|驗證中|送測中)$/i, tone: 'warning' },
-  { re: /^(fail|ng|failed|不通過)$/i, tone: 'danger' },
-  { re: /^(na|n\/a|不需要|免測|不適用|-)$/i, tone: 'muted' },
+const PURE_STATUS_PATTERNS: Array<{ re: RegExp; tone: Exclude<CellStatusTone, null>; canonical: VerificationStatus }> = [
+  { re: /^(pass|ok|done|已完成|通過)$/i, tone: 'success', canonical: 'PASS' },
+  { re: /^(ongoing|wip|in[\s-]?progress|進行中|驗證中|送測中)$/i, tone: 'warning', canonical: 'Ongoing' },
+  { re: /^(fail|ng|failed|不通過)$/i, tone: 'danger', canonical: 'FAIL' },
+  { re: /^(待測|pending|待驗)$/i, tone: 'info', canonical: '待測' },
+  { re: /^(na|n\/a|不需要|免測|不適用|-)$/i, tone: 'muted', canonical: 'N/A' },
 ];
 
-const TRAILING_STATUS_RE = /^(.*?\S)\s+(pass|ok|done|ongoing|wip|fail|ng|na|n\/a|進行中|已完成|不需要)$/i;
+const TRAILING_STATUS_RE = /^(.*?\S)\s+(pass|ok|done|ongoing|wip|fail|ng|na|n\/a|待測|pending|進行中|已完成|不需要)$/i;
+
+export function normalizeSpecFieldType(raw: unknown): SpecFieldType {
+  return raw === '驗證狀態' ? '驗證狀態' : '文字';
+}
+
+export function stringifySpecValue(value: string | string[] | undefined): string {
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => item.trim())
+      .filter(Boolean)
+      .join('\n');
+  }
+  return typeof value === 'string' ? value : '';
+}
 
 export function detectStatusTone(token: string): CellStatusTone {
   const trimmed = token.trim();
@@ -40,6 +58,43 @@ export function detectStatusTone(token: string): CellStatusTone {
     if (re.test(trimmed)) return tone;
   }
   return null;
+}
+
+export function matchCanonicalStatus(token: string): VerificationStatus | '' {
+  const trimmed = token.trim();
+  if (!trimmed) return '';
+  for (const { re, canonical } of PURE_STATUS_PATTERNS) {
+    if (re.test(trimmed)) return canonical;
+  }
+  return '';
+}
+
+/**
+ * 解析「驗證狀態」欄位的儲存值為「狀態下拉值 ＋ 選填單號/備註」：
+ * - 若第一行本身是狀態字眼（如 PASS / OK / Ongoing / 待測 / N/A），拆出為 status，其餘行為 note。
+ * - 若第一行不是純狀態（如 `T1553 / REL2607035` 或 `18-Q280000000 OK`），保留原文於 note、status 維持未選。
+ */
+export function parseVerificationCell(raw: string | string[] | undefined): {
+  status: VerificationStatus | '';
+  note: string;
+} {
+  const text = stringifySpecValue(raw).trim();
+  if (!text) return { status: '', note: '' };
+  const lines = text.split(/\r?\n/);
+  const firstLine = lines[0].trim();
+  const status = matchCanonicalStatus(firstLine);
+  if (status) {
+    const rest = lines.slice(1).join('\n').trim();
+    return { status, note: rest };
+  }
+  return { status: '', note: text };
+}
+
+export function formatVerificationCell(status: VerificationStatus | '', note: string): string {
+  const trimmedNote = note.trim();
+  if (status && trimmedNote) return `${status}\n${trimmedNote}`;
+  if (status) return status;
+  return trimmedNote;
 }
 
 /**
@@ -77,29 +132,77 @@ function extractSpacePrefix(label: string): { prefix: string; rest: string } | n
 }
 
 /**
+ * 若欄位名稱以所屬分組名稱＋空白開頭（例如分組 `AML01` 底下的 `AML01 PCBA Approve 480GB`），
+ * 顯示時自動省去重複的分組前綴以節省左欄空間；若去掉後為空則維持原名。
+ */
+export function stripGroupPrefix(label: string, group: string): string {
+  const trimmedLabel = label.trim();
+  const trimmedGroup = group.trim();
+  if (!trimmedLabel || !trimmedGroup) return label;
+  if (trimmedLabel.toLowerCase().startsWith(trimmedGroup.toLowerCase())) {
+    const remainder = trimmedLabel.slice(trimmedGroup.length);
+    if (/^\s+/.test(remainder)) {
+      const rest = remainder.trim();
+      if (rest) return rest;
+    }
+  }
+  return label;
+}
+
+/**
+ * 將規格欄位依所屬 `group`（忽略前後空白）整併為相鄰區塊並重編連續 `order = 0..n-1`，
+ * 維持各分組首次出現順序與分組內的相對順序。
+ */
+export function consolidateFieldsByGroup(fields: SpecFieldDef[]): SpecFieldDef[] {
+  const sorted = [...fields].sort((a, b) => a.order - b.order);
+  const buckets = new Map<string, SpecFieldDef[]>();
+  for (const f of sorted) {
+    const key = f.group?.trim() ?? '';
+    const normalized: SpecFieldDef = { ...f, group: key || undefined };
+    const list = buckets.get(key);
+    if (list) list.push(normalized);
+    else buckets.set(key, [normalized]);
+  }
+  const result: SpecFieldDef[] = [];
+  for (const list of buckets.values()) {
+    result.push(...list);
+  }
+  return result.map((f, order) => ({ ...f, order }));
+}
+
+/**
  * 將規格欄位歸組為可收合區段：
- * 1. 有明確 `field.group` 時優先使用該分組名稱。
- * 2. 若未設 `group`，但連續 2 個以上欄位共享同一個空白前綴（例如 `AML01 480GB`..`AML01 3840GB`），
- *    自動歸入該前綴區段並以精簡子標籤（`480GB`）顯示，免手動重填即可整潔分層。
- * 3. 其餘未分組欄位集中歸入「規格追蹤」。
+ * 1. 有明確 `field.group` 時，同名分組（忽略前後空白）一律歸併到同一區段，不再因 `order` 穿插而碎裂，
+ *    並自動精簡重複的分組前綴。
+ * 2. 未設 `group` 但連續 2 個以上欄位共享同一個空白前綴（例如 `AML01 480GB`..`AML01 3840GB`），
+ *    自動歸入該前綴區段並以精簡子標籤（`480GB`）顯示。
+ * 3. 其餘未分組欄位一律歸併至單一「規格追蹤」區段。
  */
 export function groupSpecFields(fields: SpecFieldDef[]): SpecFieldSection[] {
   const sections: SpecFieldSection[] = [];
-  let i = 0;
+  const sectionByKey = new Map<string, SpecFieldSection>();
 
+  function getOrCreateSection(key: string, id: string, title: string): SpecFieldSection {
+    const existing = sectionByKey.get(key);
+    if (existing) return existing;
+    const created: SpecFieldSection = { id, title, items: [] };
+    sections.push(created);
+    sectionByKey.set(key, created);
+    return created;
+  }
+
+  let i = 0;
   while (i < fields.length) {
     const current = fields[i];
     const explicitGroup = current.group?.trim();
 
     if (explicitGroup) {
-      const items: SpecFieldSectionItem[] = [{ field: current, displayLabel: current.label }];
-      let j = i + 1;
-      while (j < fields.length && fields[j].group?.trim() === explicitGroup) {
-        items.push({ field: fields[j], displayLabel: fields[j].label });
-        j++;
-      }
-      sections.push({ id: `group:${explicitGroup}:${i}`, title: explicitGroup, items });
-      i = j;
+      const section = getOrCreateSection(`group:${explicitGroup}`, `group:${explicitGroup}`, explicitGroup);
+      section.items.push({
+        field: current,
+        displayLabel: stripGroupPrefix(current.label, explicitGroup),
+      });
+      i++;
       continue;
     }
 
@@ -113,28 +216,18 @@ export function groupSpecFields(fields: SpecFieldDef[]): SpecFieldSection[] {
         j++;
       }
       if (j - i >= 2) {
-        const items: SpecFieldSectionItem[] = [];
+        const section = getOrCreateSection(`group:${pref.prefix}`, `prefix:${pref.prefix}`, pref.prefix);
         for (let k = i; k < j; k++) {
           const p = extractSpacePrefix(fields[k].label)!;
-          items.push({ field: fields[k], displayLabel: p.rest });
+          section.items.push({ field: fields[k], displayLabel: p.rest });
         }
-        sections.push({ id: `prefix:${pref.prefix}:${i}`, title: pref.prefix, items });
         i = j;
         continue;
       }
     }
 
-    // 歸入「規格追蹤」（若上一段也是未命名「規格追蹤」，直接合併）
-    const prev = sections[sections.length - 1];
-    if (prev && prev.id === 'default:specs') {
-      prev.items.push({ field: current, displayLabel: current.label });
-    } else {
-      sections.push({
-        id: sections.some((s) => s.id === 'default:specs') ? `default:specs:${i}` : 'default:specs',
-        title: '規格追蹤',
-        items: [{ field: current, displayLabel: current.label }],
-      });
-    }
+    const defaultSection = getOrCreateSection('default:specs', 'default:specs', '規格追蹤');
+    defaultSection.items.push({ field: current, displayLabel: current.label });
     i++;
   }
 

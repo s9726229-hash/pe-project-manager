@@ -22,9 +22,34 @@ export function usePrograms() {
     setPrograms((prev) => prev.map((p) => (p.id === id ? { ...p, name } : p)));
   }
 
+  function moveProgram(id: string, direction: 'up' | 'down') {
+    setPrograms((prev) => {
+      const idx = prev.findIndex((p) => p.id === id);
+      const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
+      if (idx === -1 || swapIdx < 0 || swapIdx >= prev.length) return prev;
+      const next = [...prev];
+      [next[idx], next[swapIdx]] = [next[swapIdx], next[idx]];
+      return next;
+    });
+  }
+
+  function reorderProgram(dragId: string, targetId: string, position: 'before' | 'after' = 'before') {
+    if (dragId === targetId) return;
+    setPrograms((prev) => {
+      const fromIdx = prev.findIndex((p) => p.id === dragId);
+      if (fromIdx === -1) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(fromIdx, 1);
+      const toIdx = next.findIndex((p) => p.id === targetId);
+      if (toIdx === -1) return prev;
+      next.splice(position === 'after' ? toIdx + 1 : toIdx, 0, moved);
+      return next;
+    });
+  }
+
   function deleteProgram(id: string) {
     setPrograms((prev) => prev.filter((p) => p.id !== id));
   }
 
-  return { programs, addProgram, renameProgram, deleteProgram };
+  return { programs, addProgram, renameProgram, moveProgram, reorderProgram, deleteProgram };
 }
