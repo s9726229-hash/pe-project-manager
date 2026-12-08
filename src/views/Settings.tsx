@@ -232,7 +232,7 @@ export default function Settings() {
                 <span>關於與資料概覽</span>
               </div>
               <span className="text-xs text-accent font-mono bg-accent/10 border border-accent/25 px-2 py-0.5 rounded">
-                v1.9
+                v1.12
               </span>
             </div>
 

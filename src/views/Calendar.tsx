@@ -497,10 +497,10 @@ export default function Calendar({ tasksApi, projectsApi, programsApi, onNavigat
         <aside className="lg:col-span-3 min-w-0 bg-panel/60 border border-edge rounded-xl p-4 flex flex-col min-h-0 overflow-hidden">
           <div className="flex items-center justify-between gap-2 border-b border-edge pb-2.5 shrink-0">
             <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-sm font-semibold text-ink">{formatChineseDate(selectedDate)}</h2>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-sm font-semibold text-ink whitespace-nowrap">{formatChineseDate(selectedDate)}</h2>
                 {selectedDate === todayStr && (
-                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-accent/20 text-accent font-medium">今天</span>
+                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-accent/20 text-accent font-medium whitespace-nowrap shrink-0">今天</span>
                 )}
               </div>
               <p className="text-xs text-ink-faint mt-0.5">共 {selectedEntries.length} 項排程</p>

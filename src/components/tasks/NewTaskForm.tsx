@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Plus, SlidersHorizontal } from 'lucide-react';
 import { DEFAULT_PROJECT_ID } from '../../hooks/useProjects';
 import type { Program, Project, TaskHorizon, TaskWaitingOn } from '../../types';
 import { localTodayIso } from '../../services/dateUtils';
@@ -25,6 +25,9 @@ export default function NewTaskForm({ projects, programs = [], onCreate }: NewTa
   const [waitingOn, setWaitingOn] = useState<TaskWaitingOn>('me');
   const [horizon, setHorizon] = useState<TaskHorizon>('short');
   const [projectId, setProjectId] = useState(DEFAULT_PROJECT_ID);
+  const [showMore, setShowMore] = useState(false);
+
+  const hasCustomOptions = waitingOn === 'other' || horizon === 'long' || urgent;
 
   function handleSubmit() {
     if (!title.trim()) return;
@@ -43,86 +46,115 @@ export default function NewTaskForm({ projects, programs = [], onCreate }: NewTa
   }
 
   return (
-    <div className="flex items-center gap-2 flex-wrap bg-panel/60 border border-edge rounded-lg p-3 mb-4">
-      <input
-        className="flex-1 min-w-[10rem] bg-surface rounded px-2 py-1.5 text-sm"
-        placeholder="新增待辦事項..."
-        value={title}
-        onChange={(e) => setTitle(e.target.value)}
-        onKeyDown={(e) => e.key === 'Enter' && handleSubmit()}
-      />
-      <select
-        aria-label="選擇所屬專案"
-        className="bg-surface rounded px-2 py-1.5 text-sm"
-        value={projectId}
-        onChange={(event) => setProjectId(event.target.value)}
-      >
-        <option value={DEFAULT_PROJECT_ID}>日常行政/雜項</option>
-        {programs.length > 0 && (
-          <optgroup label="主控/Other（平台級）">
-            {programs.map((program) => (
-              <option key={program.id} value={toProgramTaskProjectId(program.id)}>
-                主控：{program.name}
+    <div className="bg-panel/60 border border-edge rounded-xl px-3 py-2.5 mb-4 space-y-2">
+      <div className="flex items-center gap-2 flex-wrap">
+        <input
+          className="flex-1 min-w-[12rem] bg-surface border border-edge/70 rounded-lg px-2.5 py-1.5 text-sm outline-none focus:border-accent"
+          placeholder="新增待辦事項..."
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && handleSubmit()}
+        />
+        <select
+          aria-label="選擇所屬專案"
+          className="bg-surface border border-edge/70 rounded-lg px-2 py-1.5 text-xs text-ink outline-none max-w-[12rem]"
+          value={projectId}
+          onChange={(event) => setProjectId(event.target.value)}
+        >
+          <option value={DEFAULT_PROJECT_ID}>日常行政/雜項</option>
+          {programs.length > 0 && (
+            <optgroup label="主控/Other（平台級）">
+              {programs.map((program) => (
+                <option key={program.id} value={toProgramTaskProjectId(program.id)}>
+                  主控：{program.name}
+                </option>
+              ))}
+            </optgroup>
+          )}
+          {projects
+            .filter((project) => project.id !== DEFAULT_PROJECT_ID && project.status !== '取消' && project.status !== '已完成')
+            .map((project) => (
+              <option key={project.id} value={project.id}>
+                {formatProjectFullLabel(project, programs)}
               </option>
             ))}
-          </optgroup>
-        )}
-        {projects
-          .filter((project) => project.id !== DEFAULT_PROJECT_ID && project.status !== '取消' && project.status !== '已完成')
-          .map((project) => (
-            <option key={project.id} value={project.id}>
-              {formatProjectFullLabel(project, programs)}
-            </option>
-          ))}
-      </select>
-      <input
-        type="date"
-        className="bg-surface rounded px-2 py-1.5 text-sm"
-        value={dueDate}
-        onChange={(e) => setDueDate(e.target.value)}
-      />
-      <div className="inline-flex rounded bg-surface p-0.5 text-xs border border-edge/70" role="group" aria-label="球權歸屬">
+        </select>
+        <input
+          type="date"
+          aria-label="新待辦到期日"
+          className="bg-surface border border-edge/70 rounded-lg px-2 py-1.5 text-xs font-mono text-ink outline-none"
+          value={dueDate}
+          onChange={(e) => setDueDate(e.target.value)}
+        />
         <button
           type="button"
-          onClick={() => setWaitingOn('me')}
-          className={`rounded px-2 py-1 transition-colors ${waitingOn === 'me' ? 'bg-accent/20 text-accent font-medium' : 'text-ink-faint hover:text-ink'}`}
+          onClick={() => setShowMore((v) => !v)}
+          aria-expanded={showMore}
+          className={`inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg border transition-colors ${
+            showMore || hasCustomOptions
+              ? 'border-accent/45 bg-accent/10 text-accent'
+              : 'border-edge/70 bg-surface text-ink-muted hover:text-ink'
+          }`}
         >
-          待我處理
+          <SlidersHorizontal size={12} aria-hidden="true" />
+          選項{hasCustomOptions ? ' •' : ''}
         </button>
         <button
           type="button"
-          onClick={() => setWaitingOn('other')}
-          className={`rounded px-2 py-1 transition-colors ${waitingOn === 'other' ? 'bg-warning/20 text-warning font-medium' : 'text-ink-faint hover:text-ink'}`}
+          onClick={handleSubmit}
+          className="flex items-center gap-1 text-xs font-medium bg-accent text-canvas hover:bg-accent/85 rounded-lg px-3 py-1.5 shrink-0"
         >
-          等對方
+          <Plus size={14} /> 新增
         </button>
       </div>
-      <div className="inline-flex rounded bg-surface p-0.5 text-xs border border-edge/70" role="group" aria-label="短期或長期">
-        <button
-          type="button"
-          onClick={() => setHorizon('short')}
-          className={`rounded px-2 py-1 transition-colors ${horizon === 'short' ? 'bg-panel text-ink font-medium' : 'text-ink-faint hover:text-ink'}`}
-        >
-          短期
-        </button>
-        <button
-          type="button"
-          onClick={() => setHorizon('long')}
-          className={`rounded px-2 py-1 transition-colors ${horizon === 'long' ? 'bg-info/20 text-info font-medium' : 'text-ink-faint hover:text-ink'}`}
-        >
-          長期
-        </button>
-      </div>
-      <button
-        type="button"
-        onClick={() => setUrgent((v) => !v)}
-        className={`text-sm px-2 py-1.5 rounded ${urgent ? 'bg-danger/10 text-danger' : 'bg-surface text-ink-faint'}`}
-      >
-        急件
-      </button>
-      <button type="button" onClick={handleSubmit} className="flex items-center gap-1 text-sm bg-accent text-canvas hover:bg-accent/80 rounded-lg px-3 py-1.5">
-        <Plus size={16} /> 新增
-      </button>
+
+      {showMore && (
+        <div className="flex items-center gap-2 flex-wrap pt-1 border-t border-edge/50 text-xs">
+          <div className="inline-flex rounded-md bg-surface p-0.5 border border-edge/70" role="group" aria-label="球權歸屬">
+            <button
+              type="button"
+              onClick={() => setWaitingOn('me')}
+              className={`rounded px-2 py-0.5 transition-colors ${waitingOn === 'me' ? 'bg-accent/20 text-accent font-medium' : 'text-ink-faint hover:text-ink'}`}
+            >
+              待我處理
+            </button>
+            <button
+              type="button"
+              onClick={() => setWaitingOn('other')}
+              className={`rounded px-2 py-0.5 transition-colors ${waitingOn === 'other' ? 'bg-warning/20 text-warning font-medium' : 'text-ink-faint hover:text-ink'}`}
+            >
+              等對方
+            </button>
+          </div>
+          <div className="inline-flex rounded-md bg-surface p-0.5 border border-edge/70" role="group" aria-label="短期或長期">
+            <button
+              type="button"
+              onClick={() => setHorizon('short')}
+              className={`rounded px-2 py-0.5 transition-colors ${horizon === 'short' ? 'bg-panel text-ink font-medium' : 'text-ink-faint hover:text-ink'}`}
+            >
+              短期
+            </button>
+            <button
+              type="button"
+              onClick={() => setHorizon('long')}
+              className={`rounded px-2 py-0.5 transition-colors ${horizon === 'long' ? 'bg-info/20 text-info font-medium' : 'text-ink-faint hover:text-ink'}`}
+            >
+              長期
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => setUrgent((v) => !v)}
+            className={`px-2.5 py-1 rounded-md border transition-colors ${
+              urgent
+                ? 'border-danger/45 bg-danger/15 text-danger font-medium'
+                : 'border-edge/70 bg-surface text-ink-faint hover:text-danger'
+            }`}
+          >
+            急件
+          </button>
+        </div>
+      )}
     </div>
   );
 }

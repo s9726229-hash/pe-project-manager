@@ -155,7 +155,7 @@ export default function Sidebar({ currentView, onNavigate, onOpenSearch }: Sideb
         </button>
         <button
           onClick={() => onNavigate('CHANGELOG')}
-          title={collapsed ? '版本記錄 v1.11' : undefined}
+          title={collapsed ? '版本記錄 v1.12' : undefined}
           aria-label="版本記錄"
           className={`w-full flex items-center ${collapsed ? 'justify-center px-0 py-2' : 'gap-3 px-3 py-2'} rounded-lg text-sm transition-colors ${
             currentView === 'CHANGELOG' ? 'bg-accent/20 text-accent' : 'text-ink-faint hover:bg-surface hover:text-ink-subtle'
@@ -165,7 +165,7 @@ export default function Sidebar({ currentView, onNavigate, onOpenSearch }: Sideb
           {!collapsed && (
             <>
               <span className="flex-1 text-left">版本記錄</span>
-              <span className="text-xs font-mono text-ink-faint">v1.11</span>
+              <span className="text-xs font-mono text-ink-faint">v1.12</span>
             </>
           )}
         </button>
