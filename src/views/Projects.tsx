@@ -121,6 +121,7 @@ export default function Projects({
         notes={notes}
         onSaveNote={saveNote}
         specFields={specFieldsApi.fields}
+        specSheets={specFieldsApi.sheets}
         initialTab={detailInitialTab}
       />
     );

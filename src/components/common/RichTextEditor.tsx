@@ -1,6 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { Columns, Minus, Plus, Rows, Table2, Undo2 } from 'lucide-react';
-import { buildTableHtml, extractExcelTable, sanitizeRichHtml } from '../../services/richText';
+import { Bold, Columns, Download, ImagePlus, Minus, Palette, Plus, Rows, Table2, Trash2, Undo2, X } from 'lucide-react';
+import {
+  buildImageHtml,
+  buildTableHtml,
+  extractExcelTable,
+  normalizeSentinelColorNodes,
+  RICH_COLOR_SENTINELS,
+  sanitizeRichHtml,
+  stripImageSrcForStorage,
+  type RichTextColorKey,
+} from '../../services/richText';
+import { getImageDataUrl, saveImageFromFile } from '../../services/imageStore';
 import {
   deleteCurrentColumn,
   deleteCurrentRow,
@@ -14,6 +24,12 @@ interface RichTextEditorProps {
   onChange: (html: string) => void;
   placeholder?: string;
   className?: string;
+}
+
+interface LightboxImage {
+  id: string;
+  src: string;
+  alt: string;
 }
 
 function placeCaretInCell(cell: HTMLTableCellElement) {
@@ -32,34 +48,86 @@ function placeCaretInCell(cell: HTMLTableCellElement) {
 
 const MAX_UNDO_STEPS = 20;
 
-// 極簡的 contentEditable 富文字編輯器：純文字 + 表格插入／增刪列欄 + 復原 + 從 Excel 貼上自動轉表格。
+const TEXT_COLOR_SWATCHES: Array<{ key: RichTextColorKey; label: string; dotClass: string }> = [
+  { key: 'default', label: '預設字色（清除）', dotClass: 'bg-ink-subtle' },
+  { key: 'danger', label: '紅色（警示／重要）', dotClass: 'bg-danger' },
+  { key: 'warning', label: '橘黃（注意／待確認）', dotClass: 'bg-warning' },
+  { key: 'success', label: '綠色（通過／OK）', dotClass: 'bg-success' },
+  { key: 'accent', label: '藍色（重點標記）', dotClass: 'bg-accent' },
+  { key: 'muted', label: '灰色（次要備註）', dotClass: 'bg-ink-faint' },
+];
+
+// 極簡的 contentEditable 富文字編輯器：純文字 + 表格插入／增刪列欄 + 截圖貼上／插圖（IndexedDB）+ 點圖放大 + 復原。
 export default function RichTextEditor({ value, onChange, placeholder, className }: RichTextEditorProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
   const [showTablePicker, setShowTablePicker] = useState(false);
+  const [showColorPicker, setShowColorPicker] = useState(false);
   const [rows, setRows] = useState(3);
   const [cols, setCols] = useState(3);
   const [inTable, setInTable] = useState(false);
   const [canUndo, setCanUndo] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [imageError, setImageError] = useState<string | null>(null);
+  const [lightbox, setLightbox] = useState<LightboxImage | null>(null);
+
   const activeCellRef = useRef<HTMLTableCellElement | null>(null);
   const undoStackRef = useRef<string[]>([]);
   const typedSinceSnapshotRef = useRef(false);
   const savedRange = useRef<Range | null>(null);
   const lastEmittedRef = useRef<string | null>(null);
+  const lastSyncedHtmlRef = useRef<string>('');
+
+  function getStorageHtml(): string {
+    return stripImageSrcForStorage(ref.current?.innerHTML ?? '');
+  }
+
+  function hydrateImagesInDom(container: HTMLElement | null) {
+    if (!container) return;
+    const imgs = container.querySelectorAll<HTMLImageElement>('img[data-img-id]');
+    imgs.forEach((img) => {
+      const id = img.getAttribute('data-img-id');
+      if (!id) return;
+      if (img.getAttribute('src')?.startsWith('data:image/')) return;
+      void getImageDataUrl(id).then((dataUrl) => {
+        if (!dataUrl || !container.contains(img)) return;
+        img.src = dataUrl;
+      });
+    });
+  }
 
   // 只有「外部換了一則不同的筆記或載入存檔」才淨化並覆寫 DOM，避免每次打字（onChange 回流）洗掉游標位置。
   useEffect(() => {
     if (!ref.current) return;
-    if (value === lastEmittedRef.current) return;
+    if (value === lastEmittedRef.current) {
+      // 此次變動來自編輯器自身剛剛送出的內容，略過覆寫 DOM 並清除標記，
+      // 避免之後切換至其他筆記再切回同一則筆記時誤判為同一次回流而跳過更新。
+      lastEmittedRef.current = null;
+      return;
+    }
+    lastEmittedRef.current = null;
     const clean = sanitizeRichHtml(value || '');
-    if (ref.current.innerHTML !== clean) {
+    if (stripImageSrcForStorage(ref.current.innerHTML) !== clean) {
       ref.current.innerHTML = clean;
     }
+    lastSyncedHtmlRef.current = stripImageSrcForStorage(ref.current.innerHTML);
+    hydrateImagesInDom(ref.current);
     activeCellRef.current = null;
     undoStackRef.current = [];
     typedSinceSnapshotRef.current = false;
     setCanUndo(false);
     setInTable(false);
+    setLightbox(null);
   }, [value]);
+
+  useEffect(() => {
+    if (!lightbox) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') setLightbox(null);
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [lightbox]);
 
   function findCellFromSelection(): HTMLTableCellElement | null {
     const editor = ref.current;
@@ -100,7 +168,7 @@ export default function RichTextEditor({ value, onChange, placeholder, className
   }, []);
 
   function pushUndoSnapshot() {
-    const html = ref.current?.innerHTML ?? '';
+    const html = getStorageHtml();
     const stack = undoStackRef.current;
     if (stack[stack.length - 1] !== html) {
       stack.push(html);
@@ -116,14 +184,22 @@ export default function RichTextEditor({ value, onChange, placeholder, className
     typedSinceSnapshotRef.current = false;
     if (prevHtml === undefined || !ref.current) return;
     ref.current.innerHTML = prevHtml;
+    hydrateImagesInDom(ref.current);
     emitChange();
     syncActiveCell();
   }
 
   function emitChange() {
-    const html = ref.current?.innerHTML ?? '';
-    lastEmittedRef.current = html;
-    onChange(html);
+    const storageHtml = getStorageHtml();
+    lastEmittedRef.current = storageHtml;
+    lastSyncedHtmlRef.current = storageHtml;
+    onChange(storageHtml);
+  }
+
+  function handleBlur() {
+    const storageHtml = getStorageHtml();
+    if (storageHtml === lastSyncedHtmlRef.current) return;
+    emitChange();
   }
 
   function handleInput() {
@@ -131,11 +207,71 @@ export default function RichTextEditor({ value, onChange, placeholder, className
     emitChange();
   }
 
+  function restoreRangeIfValid(range: Range | null): boolean {
+    const editor = ref.current;
+    if (!editor || !range) return false;
+    if (!editor.contains(range.commonAncestorContainer)) return false;
+    const sel = window.getSelection();
+    if (!sel) return false;
+    sel.removeAllRanges();
+    sel.addRange(range);
+    return true;
+  }
+
   function insertHtmlAtCursor(html: string) {
-    ref.current?.focus();
-    document.execCommand('insertHTML', false, html);
+    const editor = ref.current;
+    if (!editor) return;
+    editor.focus();
+    const executed =
+      typeof document.execCommand === 'function' ? document.execCommand('insertHTML', false, html) : false;
+    if (!executed) {
+      editor.insertAdjacentHTML('beforeend', html);
+    }
     emitChange();
     syncActiveCell();
+  }
+
+  async function insertImageFiles(files: Blob[], targetRange: Range | null = null) {
+    const imageFiles = files.filter((f) => !f.type || f.type.startsWith('image/'));
+    if (imageFiles.length === 0 || !ref.current) return;
+
+    setUploadingImage(true);
+    setImageError(null);
+    try {
+      pushUndoSnapshot();
+      const storedList = [];
+      for (const file of imageFiles) {
+        const name = file instanceof File && file.name ? file.name : '貼上圖片';
+        const stored = await saveImageFromFile(file, name);
+        storedList.push(stored);
+      }
+
+      if (!ref.current) return;
+      const html = storedList.map((s) => buildImageHtml(s.id, s.name ?? '圖片')).join('');
+      const hasRange = restoreRangeIfValid(targetRange);
+      if (hasRange && typeof document.execCommand === 'function') {
+        ref.current.focus();
+        const ok = document.execCommand('insertHTML', false, html);
+        if (!ok) {
+          ref.current.insertAdjacentHTML('beforeend', html);
+        }
+      } else {
+        ref.current.insertAdjacentHTML('beforeend', html);
+      }
+
+      // 立即把剛剛儲存好的 dataUrl 掛到 DOM，免閃爍
+      for (const stored of storedList) {
+        const imgEl = ref.current.querySelector<HTMLImageElement>(`img[data-img-id="${stored.id}"]`);
+        if (imgEl) imgEl.src = stored.dataUrl;
+      }
+
+      emitChange();
+      syncActiveCell();
+    } catch {
+      setImageError('圖片讀取或壓縮失敗，請換一張圖片再試。');
+    } finally {
+      setUploadingImage(false);
+    }
   }
 
   function runTableAction(action: (cell: HTMLTableCellElement) => HTMLTableCellElement | null) {
@@ -156,7 +292,7 @@ export default function RichTextEditor({ value, onChange, placeholder, className
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
-    // 剛做完表格操作後直接按 Ctrl+Z / Cmd+Z，優先復原該次表格異動；若中途已打過字，則保留原生文字復原並可點工具列「復原」鈕。
+    // 剛做完表格／圖片異動後直接按 Ctrl+Z / Cmd+Z，優先復原該次異動；若中途已打過字，則保留原生文字復原並可點工具列「復原」鈕。
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
       if (undoStackRef.current.length > 0 && !typedSinceSnapshotRef.current) {
         e.preventDefault();
@@ -197,6 +333,29 @@ export default function RichTextEditor({ value, onChange, placeholder, className
   }
 
   function handlePaste(e: React.ClipboardEvent<HTMLDivElement>) {
+    // 1) 優先偵測剪貼簿圖片（Win+Shift+S 截圖、複製圖片檔等）
+    const imageFiles: Blob[] = [];
+    if (e.clipboardData.items) {
+      for (const item of Array.from(e.clipboardData.items)) {
+        if (item.kind === 'file' && item.type.startsWith('image/')) {
+          const f = item.getAsFile();
+          if (f) imageFiles.push(f);
+        }
+      }
+    }
+    if (imageFiles.length === 0 && e.clipboardData.files?.length) {
+      for (const f of Array.from(e.clipboardData.files)) {
+        if (f.type.startsWith('image/')) imageFiles.push(f);
+      }
+    }
+    if (imageFiles.length > 0) {
+      e.preventDefault();
+      const sel = window.getSelection();
+      const range = sel && sel.rangeCount > 0 ? sel.getRangeAt(0).cloneRange() : null;
+      void insertImageFiles(imageFiles, range);
+      return;
+    }
+
     e.preventDefault();
     const html = e.clipboardData.getData('text/html');
     if (html && /<table/i.test(html)) {
@@ -217,6 +376,11 @@ export default function RichTextEditor({ value, onChange, placeholder, className
 
   function handleDrop(e: React.DragEvent<HTMLDivElement>) {
     e.preventDefault();
+    const droppedImages = Array.from(e.dataTransfer.files ?? []).filter((f) => f.type.startsWith('image/'));
+    if (droppedImages.length > 0) {
+      void insertImageFiles(droppedImages, null);
+      return;
+    }
     const text = e.dataTransfer.getData('text/plain');
     if (text) {
       ref.current?.focus();
@@ -228,18 +392,131 @@ export default function RichTextEditor({ value, onChange, placeholder, className
   function openTablePicker() {
     const sel = window.getSelection();
     savedRange.current = sel && sel.rangeCount > 0 ? sel.getRangeAt(0).cloneRange() : null;
-    setShowTablePicker(true);
+    setShowColorPicker(false);
+    setShowTablePicker((v) => !v);
+  }
+
+  function applyBold() {
+    const editor = ref.current;
+    if (!editor) return;
+    editor.focus();
+    pushUndoSnapshot();
+    if (typeof document.execCommand === 'function') {
+      document.execCommand('bold', false);
+    }
+    emitChange();
+  }
+
+  function applyTextColor(colorKey: RichTextColorKey) {
+    const editor = ref.current;
+    if (!editor) return;
+    const sel = window.getSelection();
+    const hasLiveRange =
+      !!sel &&
+      sel.rangeCount > 0 &&
+      editor.contains(sel.getRangeAt(0).commonAncestorContainer);
+    if (!hasLiveRange) {
+      restoreRangeIfValid(savedRange.current);
+    }
+    const activeSel = window.getSelection();
+    if (!activeSel || activeSel.rangeCount === 0 || activeSel.isCollapsed) {
+      setShowColorPicker(false);
+      return;
+    }
+    const range = activeSel.getRangeAt(0);
+    if (!editor.contains(range.commonAncestorContainer)) {
+      setShowColorPicker(false);
+      return;
+    }
+
+    pushUndoSnapshot();
+    const sentinel = RICH_COLOR_SENTINELS[colorKey];
+    let appliedByExec = false;
+    if (typeof document.execCommand === 'function') {
+      try {
+        document.execCommand('styleWithCSS', false, 'false');
+        appliedByExec = document.execCommand('foreColor', false, sentinel.hex);
+      } catch {
+        appliedByExec = false;
+      }
+    }
+
+    if (appliedByExec) {
+      normalizeSentinelColorNodes(editor);
+    } else {
+      // Fallback（如無 execCommand 的測試環境）
+      const fragment = range.extractContents();
+      if (colorKey === 'default') {
+        range.insertNode(fragment);
+      } else {
+        const span = document.createElement('span');
+        span.setAttribute('data-color', colorKey);
+        span.appendChild(fragment);
+        range.insertNode(span);
+      }
+    }
+
+    emitChange();
+    setShowColorPicker(false);
+  }
+
+  function openImagePicker() {
+    const sel = window.getSelection();
+    savedRange.current = sel && sel.rangeCount > 0 ? sel.getRangeAt(0).cloneRange() : null;
+    imageInputRef.current?.click();
+  }
+
+  function handleImageFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = '';
+    if (files.length === 0) return;
+    void insertImageFiles(files, savedRange.current);
   }
 
   function confirmInsertTable() {
-    if (savedRange.current) {
-      const sel = window.getSelection();
-      sel?.removeAllRanges();
-      sel?.addRange(savedRange.current);
-    }
+    restoreRangeIfValid(savedRange.current);
     pushUndoSnapshot();
     insertHtmlAtCursor(buildTableHtml(rows, cols));
     setShowTablePicker(false);
+  }
+
+  function handleEditorClick(e: React.MouseEvent<HTMLDivElement>) {
+    const target = e.target as HTMLElement | null;
+    if (!target || target.tagName !== 'IMG') return;
+    const img = target as HTMLImageElement;
+    const id = img.getAttribute('data-img-id');
+    const src = img.getAttribute('src');
+    if (!id || !src) return;
+    setLightbox({ id, src, alt: img.getAttribute('alt') || '圖片預覽' });
+  }
+
+  function handleDeleteLightboxImage() {
+    if (!lightbox || !ref.current) return;
+    const imgEl = ref.current.querySelector<HTMLImageElement>(`img[data-img-id="${lightbox.id}"]`);
+    if (imgEl) {
+      pushUndoSnapshot();
+      const parentP = imgEl.parentElement;
+      imgEl.remove();
+      if (parentP && parentP !== ref.current && parentP.tagName === 'P' && !parentP.textContent?.trim() && parentP.children.length === 0) {
+        parentP.remove();
+      }
+      emitChange();
+    }
+    setLightbox(null);
+  }
+
+  function handleDownloadLightboxImage() {
+    if (!lightbox) return;
+    const a = document.createElement('a');
+    a.href = lightbox.src;
+    const ext = lightbox.src.startsWith('data:image/webp')
+      ? 'webp'
+      : lightbox.src.startsWith('data:image/jpeg')
+        ? 'jpg'
+        : 'png';
+    const baseName = lightbox.alt.replace(/[\\/:*?"<>|]/g, '_').replace(/\.[a-z0-9]+$/i, '') || 'image';
+    a.download = `${baseName}.${ext}`;
+    a.click();
   }
 
   return (
@@ -247,11 +524,94 @@ export default function RichTextEditor({ value, onChange, placeholder, className
       <div className="relative flex items-center gap-1.5 px-3 py-1.5 border-b border-edge shrink-0 flex-wrap">
         <button
           type="button"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={applyBold}
+          title="粗體 (Ctrl+B)"
+          aria-label="粗體"
+          className="flex items-center justify-center text-xs text-ink-muted hover:text-ink px-1.5 py-1 rounded hover:bg-surface transition-colors"
+        >
+          <Bold size={13} />
+        </button>
+
+        <div className="relative">
+          <button
+            type="button"
+            onMouseDown={(e) => {
+              e.preventDefault();
+              const sel = window.getSelection();
+              if (sel && sel.rangeCount > 0 && ref.current?.contains(sel.getRangeAt(0).commonAncestorContainer)) {
+                savedRange.current = sel.getRangeAt(0).cloneRange();
+              }
+            }}
+            onClick={() => {
+              setShowTablePicker(false);
+              setShowColorPicker((v) => !v);
+            }}
+            title="選取文字後點擊設定字體顏色（自動適配暗色／暖白主題）"
+            aria-label="字體顏色"
+            aria-expanded={showColorPicker}
+            className={`flex items-center gap-1 text-xs px-2 py-1 rounded transition-colors ${
+              showColorPicker
+                ? 'bg-accent/15 text-accent'
+                : 'text-ink-muted hover:text-ink hover:bg-surface'
+            }`}
+          >
+            <Palette size={13} />
+            <span>字色</span>
+          </button>
+
+          {showColorPicker && (
+            <div
+              role="menu"
+              aria-label="選擇字體顏色"
+              className="absolute top-full left-0 mt-1 z-20 flex items-center gap-1.5 rounded-lg border border-edge bg-panel px-2.5 py-1.5 shadow-xl"
+            >
+              {TEXT_COLOR_SWATCHES.map((swatch) => (
+                <button
+                  key={swatch.key}
+                  type="button"
+                  title={swatch.label}
+                  aria-label={swatch.label}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => applyTextColor(swatch.key)}
+                  className="flex h-6 w-6 items-center justify-center rounded-md border border-edge/80 bg-surface/60 hover:border-accent hover:scale-105 transition-all"
+                >
+                  <span className={`h-3.5 w-3.5 rounded-full ${swatch.dotClass}`} />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <span className="h-3.5 w-px bg-edge mx-0.5" aria-hidden="true" />
+
+        <button
+          type="button"
           onClick={openTablePicker}
           className="flex items-center gap-1.5 text-xs text-ink-muted hover:text-ink px-2 py-1 rounded hover:bg-surface transition-colors"
         >
           <Table2 size={13} /> 插入表格
         </button>
+
+        <button
+          type="button"
+          onClick={openImagePicker}
+          disabled={uploadingImage}
+          title="插入圖片（也可直接 Ctrl+V 貼上截圖或拖曳圖片進來）"
+          className="flex items-center gap-1.5 text-xs text-ink-muted hover:text-ink px-2 py-1 rounded hover:bg-surface disabled:opacity-50 transition-colors"
+        >
+          <ImagePlus size={13} />
+          <span>{uploadingImage ? '圖片處理中...' : '插入圖片'}</span>
+        </button>
+        <input
+          ref={imageInputRef}
+          aria-label="選擇要插入的圖片"
+          type="file"
+          accept="image/*"
+          multiple
+          onChange={handleImageFileChange}
+          className="hidden"
+        />
 
         {inTable ? (
           <>
@@ -304,7 +664,11 @@ export default function RichTextEditor({ value, onChange, placeholder, className
           </>
         ) : (
           <span className="text-[11px] text-ink-faint">
-            也可以直接從 Excel 複製貼上（點進表格即可快速增刪列／欄）
+            {imageError ? (
+              <span className="text-danger">{imageError}</span>
+            ) : (
+              '支援 Excel 貼上表格與 Ctrl+V 貼上截圖（點圖片可放大）'
+            )}
           </span>
         )}
 
@@ -313,7 +677,7 @@ export default function RichTextEditor({ value, onChange, placeholder, className
             type="button"
             onMouseDown={(e) => e.preventDefault()}
             onClick={handleUndo}
-            title="復原上一步表格異動 (Ctrl+Z)"
+            title="復原上一步表格或圖片異動 (Ctrl+Z)"
             className="ml-auto flex items-center gap-1 text-xs px-2 py-1 rounded border border-warning/40 bg-warning/10 text-warning hover:bg-warning/20 transition-colors"
           >
             <Undo2 size={12} />
@@ -358,12 +722,62 @@ export default function RichTextEditor({ value, onChange, placeholder, className
         onKeyUp={syncActiveCell}
         onMouseUp={syncActiveCell}
         onFocus={syncActiveCell}
+        onClick={handleEditorClick}
         onPaste={handlePaste}
         onDrop={handleDrop}
-        onBlur={emitChange}
+        onBlur={handleBlur}
         data-placeholder={placeholder}
         className={`rich-editor flex-1 outline-none overflow-auto ${className ?? ''}`}
       />
+
+      {/* 點圖放大檢視燈箱 */}
+      {lightbox && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="放大檢視圖片"
+          onClick={() => setLightbox(null)}
+          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="mb-3 flex w-full max-w-4xl items-center justify-between gap-3 rounded-xl border border-edge bg-panel/95 px-4 py-2 text-xs text-ink shadow-xl"
+          >
+            <span className="truncate font-medium">{lightbox.alt}</span>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleDownloadLightboxImage}
+                className="inline-flex items-center gap-1 rounded-md border border-edge bg-surface px-2.5 py-1 text-ink-subtle hover:text-ink transition-colors"
+              >
+                <Download size={12} aria-hidden="true" /> 下載
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteLightboxImage}
+                className="inline-flex items-center gap-1 rounded-md border border-danger/35 bg-danger/10 px-2.5 py-1 text-danger hover:bg-danger/20 transition-colors"
+              >
+                <Trash2 size={12} aria-hidden="true" /> 從筆記移除
+              </button>
+              <button
+                type="button"
+                aria-label="關閉圖片預覽"
+                onClick={() => setLightbox(null)}
+                className="rounded-md p-1 text-ink-muted hover:bg-surface hover:text-ink"
+              >
+                <X size={15} />
+              </button>
+            </div>
+          </div>
+
+          <img
+            src={lightbox.src}
+            alt={lightbox.alt}
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[82vh] max-w-[92vw] rounded-lg border border-edge/60 bg-panel object-contain shadow-2xl"
+          />
+        </div>
+      )}
     </div>
   );
 }

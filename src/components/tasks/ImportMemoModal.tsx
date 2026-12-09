@@ -69,11 +69,20 @@ export default function ImportMemoModal({
   function parseAndPreview(markdown: string, label: string) {
     setParseError(null);
     const parsed = parseWorkMemoMarkdown(markdown);
-    if (parsed.items.length === 0) {
-      setParseError('找不到可解析的待辦表格。請確認內容包含「## 短期｜待我處理」、「## 短期｜等對方回覆」、「## 長期｜待我處理」或「## 長期｜等對方回覆」與 Markdown 表格。');
+    if (parsed.items.length === 0 && parsed.removedItems.length === 0) {
+      if (parsed.sectionCount > 0) {
+        setParseError('這份 Markdown 檔案內沒有包含任何新增、更新或移除項目。');
+      } else {
+        setParseError(
+          '找不到可解析的待辦表格。請確認內容包含完整清單（「## 短期｜待我處理」等）或每日異動（「## 今日新增」、「## 項目進展（狀態更新）」、「## 已移除（結案）」）與 Markdown 表格。'
+        );
+      }
       return;
     }
-    const nextPlan = buildMemoImportPlan(parsed.items, existingTasks, projects, programs);
+    const nextPlan = buildMemoImportPlan(parsed.items, existingTasks, projects, programs, {
+      mode: parsed.mode,
+      removedItems: parsed.removedItems,
+    });
     setSourceLabel(label);
     setLastUpdated(parsed.lastUpdated);
     setPlan(nextPlan);
@@ -297,7 +306,7 @@ export default function ImportMemoModal({
                 <Upload size={28} className="mb-3 text-accent/80" />
                 <p className="text-sm font-medium text-ink">選擇公司下載的待辦備忘 `.md` 檔案</p>
                 <p className="mt-1 text-xs text-ink-faint">
-                  支援四分區表格（短期／長期 × 待我處理／等對方回覆），重複匯入會依編號增量更新、不產生重複項。
+                  支援完整四分區清單與「每日異動（今日新增／項目進展／已移除）」格式，重複匯入會依編號增量更新、不產生重複項。
                 </p>
                 <input
                   ref={fileInputRef}
@@ -350,6 +359,11 @@ export default function ImportMemoModal({
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-edge bg-surface/40 px-5 py-2.5">
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <span className="font-medium text-ink">{sourceLabel}</span>
+                {plan.mode === 'delta' && (
+                  <span className="rounded-full border border-accent/35 bg-accent/10 px-2 py-0.5 text-[11px] text-accent">
+                    每日異動
+                  </span>
+                )}
                 {lastUpdated && <span className="font-mono text-ink-faint">MD 更新：{lastUpdated}</span>}
                 <span className="rounded-full border border-accent/30 bg-accent/10 px-2 py-0.5 text-accent">
                   新增 {selectedCreateCount}/{plan.createItems.length}
@@ -560,12 +574,14 @@ export default function ImportMemoModal({
                 </section>
               )}
 
-              {/* 3) Missing from new MD */}
+              {/* 3) Missing / removed from new MD */}
               {plan.missingTasks.length > 0 && (
                 <section className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="text-xs font-semibold text-warning">
-                      新 MD 已移除的進行中項目（{plan.missingTasks.length} 筆）
+                      {plan.mode === 'delta'
+                        ? `MD 標記已移除／結案的進行中項目（${plan.missingTasks.length} 筆）`
+                        : `新 MD 已移除的進行中項目（${plan.missingTasks.length} 筆）`}
                     </h3>
                     <span className="text-[11px] text-ink-faint">勾選可一併標記為「已完成」</span>
                   </div>
@@ -582,7 +598,19 @@ export default function ImportMemoModal({
                             onChange={() => toggleMissingSelection(draft.taskId)}
                             className="h-3.5 w-3.5 shrink-0 accent-accent"
                           />
-                          <span className="truncate text-ink">{draft.task.title}</span>
+                          {draft.displayRef && (
+                            <span className="shrink-0 rounded bg-surface px-1.5 py-0.5 font-mono text-[11px] text-ink-muted">
+                              {draft.displayRef}
+                            </span>
+                          )}
+                          <div className="min-w-0">
+                            <span className="block truncate text-ink">{draft.task.title}</span>
+                            {draft.reason && (
+                              <span className="block truncate text-[11px] text-ink-muted">
+                                結案依據：{draft.reason}
+                              </span>
+                            )}
+                          </div>
                         </div>
                         <span className="shrink-0 text-[11px] text-ink-faint">
                           {resolveTaskScopeLabel(draft.task.projectId, projects, programs)}

@@ -25,11 +25,43 @@ export function getAppliedTheme(
   return isTheme(root.dataset.theme) ? root.dataset.theme : DEFAULT_THEME;
 }
 
+export const THEME_CHANGE_EVENT = 'pe-pm:theme-change';
+let switchFrameId: number | null = null;
+
 export function applyTheme(
   theme: Theme,
   root: HTMLElement = document.documentElement,
 ): void {
+  const prev = root.dataset.theme;
+  if (prev === theme) return;
+
+  // 若是從既有主題切換（非初次載入），暫停過渡動畫一幀讓全頁同步瞬切、避免頓挫
+  const isSwitching = !!prev;
+  if (isSwitching && root.classList) {
+    root.classList.add('theme-switching');
+  }
+
   root.dataset.theme = theme;
+
+  if (isSwitching && root.classList) {
+    // 強制結算該幀樣式後於下一幀恢復 hover 過渡
+    void root.offsetHeight;
+    if (typeof requestAnimationFrame === 'function') {
+      if (switchFrameId !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(switchFrameId);
+      }
+      switchFrameId = requestAnimationFrame(() => {
+        root.classList.remove('theme-switching');
+        switchFrameId = null;
+      });
+    } else {
+      root.classList.remove('theme-switching');
+    }
+  }
+
+  if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+    window.dispatchEvent(new CustomEvent<Theme>(THEME_CHANGE_EVENT, { detail: theme }));
+  }
 }
 
 export function persistTheme(

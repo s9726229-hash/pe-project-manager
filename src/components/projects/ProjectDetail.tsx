@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, Trash2 } from 'lucide-react';
-import type { Note, Program, Project, ProjectStatus, SpecFieldDef, Task, TaskHorizon, TaskWaitingOn } from '../../types';
+import type { Note, Program, Project, ProjectStatus, SpecFieldDef, SpecSheet, Task, TaskHorizon, TaskWaitingOn } from '../../types';
 import { rescheduleFromStart } from '../../services/scheduling';
 import { isValidIsoDate, localTodayIso } from '../../services/dateUtils';
 import { computeProgressPercent, flattenLeaves, getTargetMpDate, isMilestoneDone } from '../../services/milestoneUtils';
@@ -42,6 +42,7 @@ interface ProjectDetailProps {
   notes: Note[];
   onSaveNote: (projectId: string, content: string) => void;
   specFields: SpecFieldDef[];
+  specSheets?: SpecSheet[];
   initialTab?: ProjectDetailTab;
 }
 
@@ -87,6 +88,7 @@ export default function ProjectDetail({
   notes,
   onSaveNote,
   specFields,
+  specSheets,
   initialTab
 }: ProjectDetailProps) {
   const [tab, setTab] = useState<ProjectDetailTab>(initialTab ?? 'SCHEDULE');
@@ -392,10 +394,11 @@ export default function ProjectDetail({
             onDelete={onDeleteTask}
           />
         )}
-        {tab === 'NOTES' && <NotesTab note={projectNote} onSave={(content) => onSaveNote(project.id, content)} />}
+        {tab === 'NOTES' && <NotesTab key={project.id} note={projectNote} onSave={(content) => onSaveNote(project.id, content)} />}
         {tab === 'SPEC' && (
           <SpecTab
             specFields={specFields}
+            specSheets={specSheets}
             values={project.specValues ?? {}}
             onChange={(specValues) => field({ specValues })}
           />

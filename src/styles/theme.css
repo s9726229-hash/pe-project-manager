@@ -41,10 +41,11 @@
   --theme-success: 39 107 76;
 }
 
-:root[data-theme] * {
-  transition-duration: 150ms;
-  transition-property: background-color, border-color, color, fill, stroke;
-  transition-timing-function: ease;
+/* 切換主題當下暫時關閉過渡動畫，避免數千個表格／SVG 節點同時觸發主執行緒重繪造成頓挫 */
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition: none !important;
 }
 
 .rich-editor {
@@ -64,8 +65,44 @@
   background: rgb(var(--theme-ink-muted) / 0.08);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  :root[data-theme] * {
-    transition-duration: 0ms;
-  }
+.rich-editor img {
+  display: block;
+  max-width: 100%;
+  max-height: 420px;
+  width: auto;
+  height: auto;
+  border-radius: 0.5rem;
+  border: 1px solid rgb(var(--theme-edge));
+  margin: 0.5rem 0;
+  cursor: zoom-in;
+  object-fit: contain;
+  background: rgb(var(--theme-surface) / 0.5);
+}
+
+.rich-editor img:hover {
+  border-color: rgb(var(--theme-accent) / 0.75);
+}
+
+.rich-editor [data-color='danger'] {
+  color: rgb(var(--theme-danger));
+}
+
+.rich-editor [data-color='warning'] {
+  color: rgb(var(--theme-warning));
+}
+
+.rich-editor [data-color='success'] {
+  color: rgb(var(--theme-success));
+}
+
+.rich-editor [data-color='accent'] {
+  color: rgb(var(--theme-accent));
+}
+
+.rich-editor [data-color='muted'] {
+  color: rgb(var(--theme-ink-faint));
+}
+
+.rich-editor [data-color='default'] {
+  color: rgb(var(--theme-ink-subtle));
 }

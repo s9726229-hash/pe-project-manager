@@ -278,3 +278,59 @@ export function isSpecValueFilled(value: string | string[] | undefined): boolean
   if (Array.isArray(value)) return value.some((item) => item.trim().length > 0);
   return typeof value === 'string' && value.trim().length > 0;
 }
+
+/**
+ * 判斷儲存格是否包含需要關注的未結案驗證狀態（Ongoing / FAIL / 待測）。
+ * 同時相容「驗證狀態」與舊有「文字」欄位內的狀態關鍵字。
+ */
+export function isAttentionSpecValue(value: string | string[] | undefined): boolean {
+  const str = stringifySpecValue(value).trim();
+  if (!str) return false;
+  const lines = str
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  return lines.some((line) => {
+    const parsed = parseSpecLine(line);
+    const tone = parsed.badge?.tone;
+    return tone === 'warning' || tone === 'danger' || tone === 'info';
+  });
+}
+
+function escapeCsvCell(raw: string): string {
+  if (/[",\r\n]/.test(raw)) {
+    return `"${raw.replace(/"/g, '""')}"`;
+  }
+  return raw;
+}
+
+/**
+ * 依目前畫面顯示的專案欄與分組列產生 UTF-8 BOM CSV（Excel 直接開啟不亂碼）。
+ */
+export function buildSpecMatrixCsv(
+  columns: Project[],
+  sections: SpecFieldSection[],
+  programs: Program[],
+): string {
+  const programNameById = new Map(programs.map((pg) => [pg.id, pg.name]));
+  const rows: string[][] = [
+    ['主控', ...columns.map((p) => (p.programId ? (programNameById.get(p.programId) ?? '未歸屬') : '未歸屬'))],
+    ['專案機種', ...columns.map((p) => (p.notes?.trim() ? `${p.name} (${p.notes.trim()})` : p.name))],
+    ['PCB板號', ...columns.map((p) => p.productLine?.trim() ?? '')],
+    ['產品等級', ...columns.map((p) => p.grade?.trim() ?? '')],
+    ['負責窗口', ...columns.map((p) => p.owner?.trim() ?? '')],
+  ];
+
+  for (const section of sections) {
+    for (const { field, displayLabel } of section.items) {
+      const rowLabel =
+        section.title === '規格追蹤' ? displayLabel : `${section.title} - ${displayLabel}`;
+      rows.push([
+        rowLabel,
+        ...columns.map((p) => stringifySpecValue(p.specValues?.[field.id]).trim()),
+      ]);
+    }
+  }
+
+  return '\uFEFF' + rows.map((row) => row.map(escapeCsvCell).join(',')).join('\r\n');
+}

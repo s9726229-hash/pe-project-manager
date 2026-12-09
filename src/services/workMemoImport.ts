@@ -4,6 +4,8 @@ import { DEFAULT_PROJECT_ID } from '../hooks/useProjects';
 import { toProgramTaskProjectId } from './projectUtils';
 import { getEffectiveStatus } from './taskUtils';
 
+export type WorkMemoMode = 'full' | 'delta';
+
 export interface ParsedMemoItem {
   externalRef: string;
   displayRef: string; // e.g. "#100" or "#L2"
@@ -16,10 +18,22 @@ export interface ParsedMemoItem {
   recordedDate?: string;
   dueDate?: string;
   suggestClose?: boolean;
+  statusOnly?: boolean;
+}
+
+export interface ParsedRemovedMemoItem {
+  externalRef: string;
+  displayRef: string;
+  memoNumber?: string;
+  horizon: TaskHorizon;
+  title: string;
+  reason?: string;
 }
 
 export interface ParsedWorkMemoResult {
+  mode: WorkMemoMode;
   items: ParsedMemoItem[];
+  removedItems: ParsedRemovedMemoItem[];
   lastUpdated?: string;
   sectionCount: number;
 }
@@ -53,28 +67,58 @@ export interface MemoMissingDraft {
   taskId: string;
   task: Task;
   selected: boolean;
+  reason?: string;
+  displayRef?: string;
 }
 
 export interface MemoImportPlan {
+  mode: WorkMemoMode;
   createItems: MemoCreateDraft[];
   updateItems: MemoUpdateDraft[];
   missingTasks: MemoMissingDraft[];
   unchangedCount: number;
 }
 
+function stripMarkdownInline(raw: string): string {
+  return raw.replace(/^\s*(?:\*\*|__|`)([\s\S]*?)(?:\*\*|__|`)\s*$/, '$1').trim();
+}
+
 function cleanCell(raw: string | undefined): string | undefined {
   if (!raw) return undefined;
   const trimmed = raw.replace(/\\\|/g, '|').trim();
-  if (!trimmed || trimmed === '—' || trimmed === '-' || trimmed === '–' || trimmed === '無' || trimmed === 'N/A') {
+  const unwrapped = stripMarkdownInline(trimmed);
+  if (
+    !unwrapped ||
+    unwrapped === '—' ||
+    unwrapped === '-' ||
+    unwrapped === '–' ||
+    unwrapped === '無' ||
+    unwrapped === '（無）' ||
+    unwrapped === '(無)' ||
+    unwrapped === '無異動' ||
+    unwrapped === '本日無異動' ||
+    unwrapped.toUpperCase() === 'N/A'
+  ) {
     return undefined;
   }
-  return trimmed;
+  return unwrapped;
+}
+
+function parseMemoNumberCell(raw: string | undefined): { num?: string; impliedHorizon?: TaskHorizon } {
+  const cleaned = cleanCell(raw);
+  if (!cleaned) return {};
+  const noHash = cleaned.replace(/^#\s*/, '').trim();
+  const longMatch = noHash.match(/^L(\d+)$/i);
+  if (longMatch) {
+    return { num: longMatch[1], impliedHorizon: 'long' };
+  }
+  return { num: noHash };
 }
 
 function parseIsoDateCell(raw: string | undefined): string | undefined {
   const cleaned = cleanCell(raw);
   if (!cleaned) return undefined;
-  const match = cleaned.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+  const match = cleaned.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[\sT].*)?$/);
   if (!match) return undefined;
   const [, y, m, d] = match;
   return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
@@ -104,41 +148,67 @@ function splitMarkdownRow(line: string): string[] {
 
 function isSeparatorRow(line: string): boolean {
   const cells = splitMarkdownRow(line);
-  return cells.length >= 2 && cells.every((cell) => /^:?-{2,}:?$/.test(cell.replace(/\s+/g, '')));
+  return cells.length >= 2 && cells.every((cell) => /^:?-{1,}:?$/.test(cell.replace(/\s+/g, '')));
+}
+
+function detectHorizon(text: string): TaskHorizon | null {
+  if (text.includes('短期')) return 'short';
+  if (text.includes('長期')) return 'long';
+  return null;
+}
+
+function detectWaitingOn(text: string): TaskWaitingOn | null {
+  if (text.includes('等對方') || text.includes('等待對方')) return 'other';
+  if (text.includes('待我') || text.includes('待本人')) return 'me';
+  return null;
 }
 
 function detectSection(headingText: string): { horizon: TaskHorizon; waitingOn: TaskWaitingOn } | null {
-  const horizon: TaskHorizon | null = headingText.includes('短期')
-    ? 'short'
-    : headingText.includes('長期')
-      ? 'long'
-      : null;
+  // 先剝除括號內補充（例如「短期・待我處理（自「等對方回覆」移入）」），避免被舊分類文字干擾。
+  const core = headingText.replace(/[（(][^）)]*[）)]/g, '').trim();
+  const horizon = detectHorizon(core) ?? detectHorizon(headingText);
   if (!horizon) return null;
 
-  const waitingOn: TaskWaitingOn | null =
-    headingText.includes('等對方') || headingText.includes('等待對方')
-      ? 'other'
-      : headingText.includes('待我') || headingText.includes('待本人')
-        ? 'me'
-        : null;
+  const waitingOn = detectWaitingOn(core) ?? detectWaitingOn(headingText);
   if (!waitingOn) return null;
 
   return { horizon, waitingOn };
 }
 
-type ColumnRole = 'num' | 'title' | 'description' | 'source' | 'recordedDate' | 'dueDate' | 'status';
+type DeltaSectionKind = 'add' | 'update' | 'remove';
+
+function detectDeltaSection(headingText: string): DeltaSectionKind | null {
+  if (/已移除|移除|已結案|結案|刪除/.test(headingText)) return 'remove';
+  if (/進展|狀態更新|項目更新|狀態異動|異動|變更|更新/.test(headingText)) return 'update';
+  if (/新增|新項目|新建立/.test(headingText)) return 'add';
+  return null;
+}
+
+type ColumnRole = 'num' | 'title' | 'description' | 'source' | 'recordedDate' | 'dueDate' | 'status' | 'category' | 'closeReason';
 
 function mapHeaderColumns(headers: string[]): Map<ColumnRole, number> {
   const map = new Map<ColumnRole, number>();
   headers.forEach((raw, index) => {
-    const h = raw.trim().toLowerCase();
-    if (h === '#' || h === '編號' || h === 'id' || h === '項次') map.set('num', index);
-    else if (h.includes('項目') || h.includes('標題') || h.includes('事項') || h.includes('待辦')) map.set('title', index);
-    else if (h.includes('說明') || h.includes('備註') || h.includes('內容')) map.set('description', index);
-    else if (h.includes('來源')) map.set('source', index);
-    else if (h.includes('記錄日期') || h.includes('建立日期') || h === '日期') map.set('recordedDate', index);
-    else if (h.includes('期限') || h.includes('到期')) map.set('dueDate', index);
-    else if (h.includes('狀態') || h.includes('進度')) map.set('status', index);
+    const h = stripMarkdownInline(raw).toLowerCase();
+    if (h === '#' || h === '編號' || h === 'id' || h === '項次' || h === '序號' || h === 'no' || h === 'no.' || h.includes('編號')) {
+      map.set('num', index);
+    } else if (h.includes('項目') || h.includes('標題') || h.includes('事項') || h.includes('待辦') || h.includes('任務')) {
+      map.set('title', index);
+    } else if (h.includes('說明') || h.includes('備註') || h.includes('內容') || h.includes('細節')) {
+      map.set('description', index);
+    } else if (h.includes('來源') || h.includes('管道') || h.includes('窗口')) {
+      map.set('source', index);
+    } else if (h.includes('期限') || h.includes('到期') || h.includes('截止') || h.includes('due')) {
+      map.set('dueDate', index);
+    } else if (h.includes('記錄日期') || h.includes('建立日期') || h.includes('新增日期') || h === '日期') {
+      map.set('recordedDate', index);
+    } else if (h.includes('分類') || h.includes('象限') || h.includes('類別') || h.includes('歸類') || h.includes('球權')) {
+      map.set('category', index);
+    } else if (h.includes('結案') || h.includes('依據') || h.includes('原因') || h.includes('理由')) {
+      map.set('closeReason', index);
+    } else if (h.includes('狀態') || h.includes('進度') || h.includes('進展')) {
+      map.set('status', index);
+    }
   });
   return map;
 }
@@ -154,28 +224,47 @@ function buildMemoNotes(description?: string, statusText?: string): string | und
 export function parseWorkMemoMarkdown(markdown: string): ParsedWorkMemoResult {
   const lines = markdown.split(/\r?\n/);
   const items: ParsedMemoItem[] = [];
+  const removedItems: ParsedRemovedMemoItem[] = [];
   const seenRefs = new Set<string>();
+  const seenRemovedRefs = new Set<string>();
   let lastUpdated: string | undefined;
-  let sectionCount = 0;
+  let fullSectionCount = 0;
+  let deltaSectionCount = 0;
 
-  let currentSection: { horizon: TaskHorizon; waitingOn: TaskWaitingOn } | null = null;
+  type ActiveSection =
+    | { kind: 'full'; horizon: TaskHorizon; waitingOn: TaskWaitingOn }
+    | { kind: 'delta'; deltaKind: DeltaSectionKind };
+
+  let currentSection: ActiveSection | null = null;
   let activeColumns: Map<ColumnRole, number> | null = null;
 
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i].trim();
 
     if (!lastUpdated) {
-      const updatedMatch = line.match(/最後更新[＊*：:\s]+(\d{4}[-/]\d{1,2}[-/]\d{1,2})/);
+      const updatedMatch = line.match(/(?:最後更新|產出時間)[＊*：:\s]+(\d{4}[-/]\d{1,2}[-/]\d{1,2})/);
       if (updatedMatch) {
         lastUpdated = parseIsoDateCell(updatedMatch[1]);
       }
     }
 
-    const headingMatch = line.match(/^#{2,3}\s+(.+)$/);
+    const headingMatch = line.match(/^#{2,4}\s+(.+)$/);
     if (headingMatch) {
-      currentSection = detectSection(headingMatch[1]);
+      const heading = headingMatch[1];
+      const fullSec = detectSection(heading);
+      if (fullSec) {
+        currentSection = { kind: 'full', ...fullSec };
+        fullSectionCount += 1;
+      } else {
+        const deltaKind = detectDeltaSection(heading);
+        if (deltaKind) {
+          currentSection = { kind: 'delta', deltaKind };
+          deltaSectionCount += 1;
+        } else {
+          currentSection = null;
+        }
+      }
       activeColumns = null;
-      if (currentSection) sectionCount += 1;
       continue;
     }
 
@@ -208,7 +297,57 @@ export function parseWorkMemoMarkdown(markdown: string): ParsedWorkMemoResult {
     const title = cleanCell(getCol('title'));
     if (!title) continue;
 
-    const memoNumber = cleanCell(getCol('num'));
+    const { num: memoNumber, impliedHorizon } = parseMemoNumberCell(getCol('num'));
+
+    if (currentSection.kind === 'delta' && currentSection.deltaKind === 'remove') {
+      const categoryRaw = cleanCell(getCol('category')) ?? '';
+      const categoryCore = categoryRaw.replace(/[（(][^）)]*[）)]/g, '').trim();
+      const horizon: TaskHorizon =
+        detectHorizon(categoryCore) ?? detectHorizon(categoryRaw) ?? impliedHorizon ?? 'short';
+      const baseRef = memoNumber
+        ? `${horizon}:${memoNumber}`
+        : `${horizon}:title:${title.slice(0, 40)}`;
+      let externalRef = baseRef;
+      let suffix = 2;
+      while (seenRemovedRefs.has(externalRef)) {
+        externalRef = `${baseRef}#${suffix}`;
+        suffix += 1;
+      }
+      seenRemovedRefs.add(externalRef);
+
+      const displayRef = memoNumber
+        ? horizon === 'long'
+          ? `#L${memoNumber}`
+          : `#${memoNumber}`
+        : horizon === 'long'
+          ? '長期'
+          : '短期';
+
+      removedItems.push({
+        externalRef,
+        displayRef,
+        memoNumber,
+        horizon,
+        title,
+        reason: cleanCell(getCol('closeReason')) ?? cleanCell(getCol('status')),
+      });
+      continue;
+    }
+
+    let horizon: TaskHorizon;
+    let waitingOn: TaskWaitingOn;
+    if (currentSection.kind === 'full') {
+      horizon = currentSection.horizon;
+      waitingOn = currentSection.waitingOn;
+    } else {
+      const categoryRaw = cleanCell(getCol('category')) ?? '';
+      const parsedCategory = detectSection(categoryRaw);
+      const categoryCore = categoryRaw.replace(/[（(][^）)]*[）)]/g, '').trim();
+      horizon =
+        parsedCategory?.horizon ?? detectHorizon(categoryCore) ?? detectHorizon(categoryRaw) ?? impliedHorizon ?? 'short';
+      waitingOn = parsedCategory?.waitingOn ?? detectWaitingOn(categoryCore) ?? detectWaitingOn(categoryRaw) ?? 'me';
+    }
+
     const description = cleanCell(getCol('description'));
     const source = cleanCell(getCol('source'));
     const recordedDate = parseIsoDateCell(getCol('recordedDate'));
@@ -216,10 +355,11 @@ export function parseWorkMemoMarkdown(markdown: string): ParsedWorkMemoResult {
     const statusText = cleanCell(getCol('status'));
     const notes = buildMemoNotes(description, statusText);
     const suggestClose = statusText ? /建議結案/.test(statusText) : false;
+    const statusOnly = currentSection.kind === 'delta' && currentSection.deltaKind === 'update' && !activeColumns.has('description');
 
     const baseRef = memoNumber
-      ? `${currentSection.horizon}:${memoNumber}`
-      : `${currentSection.horizon}:title:${title.slice(0, 40)}`;
+      ? `${horizon}:${memoNumber}`
+      : `${horizon}:title:${title.slice(0, 40)}`;
     let externalRef = baseRef;
     let suffix = 2;
     while (seenRefs.has(externalRef)) {
@@ -229,10 +369,10 @@ export function parseWorkMemoMarkdown(markdown: string): ParsedWorkMemoResult {
     seenRefs.add(externalRef);
 
     const displayRef = memoNumber
-      ? currentSection.horizon === 'long'
+      ? horizon === 'long'
         ? `#L${memoNumber}`
         : `#${memoNumber}`
-      : currentSection.horizon === 'long'
+      : horizon === 'long'
         ? '長期'
         : '短期';
 
@@ -240,18 +380,20 @@ export function parseWorkMemoMarkdown(markdown: string): ParsedWorkMemoResult {
       externalRef,
       displayRef,
       memoNumber,
-      horizon: currentSection.horizon,
-      waitingOn: currentSection.waitingOn,
+      horizon,
+      waitingOn,
       title,
       notes,
       source,
       recordedDate,
       dueDate,
       suggestClose,
+      statusOnly,
     });
   }
 
-  return { items, lastUpdated, sectionCount };
+  const mode: WorkMemoMode = deltaSectionCount > 0 && fullSectionCount === 0 ? 'delta' : 'full';
+  return { mode, items, removedItems, lastUpdated, sectionCount: fullSectionCount + deltaSectionCount };
 }
 
 function escapeRegExp(text: string): string {
@@ -364,17 +506,24 @@ export function buildMemoImportPlan(
   parsedItems: ParsedMemoItem[],
   existingTasks: Task[],
   projects: Project[],
-  programs: Program[]
+  programs: Program[],
+  options?: { mode?: WorkMemoMode; removedItems?: ParsedRemovedMemoItem[] }
 ): MemoImportPlan {
+  const mode: WorkMemoMode = options?.mode ?? 'full';
+  const removedItems = options?.removedItems ?? [];
   const byExternalRef = new Map<string, Task>();
   const byOpenTitle = new Map<string, Task>();
+  const byAnyTitle = new Map<string, Task>();
 
   for (const task of existingTasks) {
+    const normTitle = normalizeTitle(task.title);
     if (task.externalRef) {
       byExternalRef.set(task.externalRef, task);
-    } else if (getEffectiveStatus(task) !== '已完成') {
-      byOpenTitle.set(normalizeTitle(task.title), task);
     }
+    if (getEffectiveStatus(task) !== '已完成') {
+      if (!byOpenTitle.has(normTitle)) byOpenTitle.set(normTitle, task);
+    }
+    if (!byAnyTitle.has(normTitle)) byAnyTitle.set(normTitle, task);
   }
 
   const createItems: MemoCreateDraft[] = [];
@@ -384,7 +533,11 @@ export function buildMemoImportPlan(
 
   for (const item of parsedItems) {
     matchedRefs.add(item.externalRef);
-    const existing = byExternalRef.get(item.externalRef) ?? byOpenTitle.get(normalizeTitle(item.title));
+    const normTitle = normalizeTitle(item.title);
+    const existing =
+      byExternalRef.get(item.externalRef) ??
+      byOpenTitle.get(normTitle) ??
+      (!item.memoNumber ? byAnyTitle.get(normTitle) : undefined);
 
     if (!existing) {
       const suggestion = suggestProjectIdForMemo(item, projects, programs);
@@ -396,6 +549,10 @@ export function buildMemoImportPlan(
         selected: true,
       });
       continue;
+    }
+
+    if (existing.externalRef) {
+      matchedRefs.add(existing.externalRef);
     }
 
     const patch: Partial<Task> = {};
@@ -417,8 +574,20 @@ export function buildMemoImportPlan(
       patch.horizon = item.horizon;
       changes.push(item.horizon === 'long' ? '層級→長期' : '層級→短期');
     }
-    const nextNote = item.notes?.trim() || undefined;
     const prevNote = existing.notes?.trim() || undefined;
+    let nextNote = item.notes?.trim() || undefined;
+    // 每日異動「項目進展（狀態更新）」僅含最新狀態、沒有原本的「說明」欄，
+    // 若既有備註採「說明\n進展：...」格式，保留前段說明只更新進展段。
+    if (item.statusOnly && nextNote && prevNote) {
+      const progressMarker = '\n進展：';
+      const markerIdx = prevNote.indexOf(progressMarker);
+      if (markerIdx !== -1) {
+        const prevDesc = prevNote.slice(0, markerIdx).trim();
+        if (prevDesc) {
+          nextNote = `${prevDesc}${progressMarker}${nextNote}`;
+        }
+      }
+    }
     if (nextNote && nextNote !== prevNote) {
       patch.notes = nextNote;
       changes.push('進展備註');
@@ -458,20 +627,45 @@ export function buildMemoImportPlan(
     }
   }
 
-  const missingTasks: MemoMissingDraft[] = existingTasks
-    .filter(
-      (task) =>
-        !!task.externalRef &&
-        getEffectiveStatus(task) !== '已完成' &&
-        !matchedRefs.has(task.externalRef)
-    )
-    .map((task) => ({
-      taskId: task.id,
-      task,
-      selected: false,
-    }));
+  let missingTasks: MemoMissingDraft[] = [];
+  if (mode === 'delta') {
+    const seenTaskIds = new Set<string>();
+    for (const removed of removedItems) {
+      const normTitle = normalizeTitle(removed.title);
+      const existing =
+        byExternalRef.get(removed.externalRef) ??
+        byOpenTitle.get(normTitle) ??
+        (!removed.memoNumber ? byAnyTitle.get(normTitle) : undefined);
+      if (!existing || seenTaskIds.has(existing.id)) continue;
+      seenTaskIds.add(existing.id);
+      if (getEffectiveStatus(existing) === '已完成') {
+        unchangedCount += 1;
+        continue;
+      }
+      missingTasks.push({
+        taskId: existing.id,
+        task: existing,
+        selected: true,
+        reason: removed.reason,
+        displayRef: removed.displayRef,
+      });
+    }
+  } else {
+    missingTasks = existingTasks
+      .filter(
+        (task) =>
+          !!task.externalRef &&
+          getEffectiveStatus(task) !== '已完成' &&
+          !matchedRefs.has(task.externalRef)
+      )
+      .map((task) => ({
+        taskId: task.id,
+        task,
+        selected: false,
+      }));
+  }
 
-  return { createItems, updateItems, missingTasks, unchangedCount };
+  return { mode, createItems, updateItems, missingTasks, unchangedCount };
 }
 
 export function buildSyncMemoBatch(plan: MemoImportPlan): SyncMemoBatch {

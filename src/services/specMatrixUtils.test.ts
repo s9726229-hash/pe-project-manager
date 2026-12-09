@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import type { Program, Project, SpecFieldDef } from '../types';
 import {
   buildProgramSpans,
+  buildSpecMatrixCsv,
   consolidateFieldsByGroup,
   formatVerificationCell,
   groupSpecFields,
+  isAttentionSpecValue,
   normalizeSpecFieldType,
   parseSpecLine,
   parseVerificationCell,
@@ -149,5 +151,32 @@ describe('specMatrixUtils', () => {
       { key: 'E28-1', label: 'E28', span: 2 },
       { key: '未歸屬-2', label: '未歸屬', span: 1 },
     ]);
+  });
+
+  it('detects attention verification values and builds UTF-8 BOM CSV with escaped cells', () => {
+    expect(isAttentionSpecValue('Ongoing\nT1553')).toBe(true);
+    expect(isAttentionSpecValue('FAIL')).toBe(true);
+    expect(isAttentionSpecValue('待測')).toBe(true);
+    expect(isAttentionSpecValue('PASS\nREL001')).toBe(false);
+    expect(isAttentionSpecValue('N/A')).toBe(false);
+    expect(isAttentionSpecValue('')).toBe(false);
+
+    const programs: Program[] = [{ id: 'pg1', name: 'E28' }];
+    const p1: Project = {
+      ...project('p1', 'U.2', 'pg1', '進行中'),
+      productLine: 'Q3010284',
+      grade: 'DC',
+      owner: 'WJ',
+      notes: 'Dell',
+      specValues: { f1: 'Ongoing\nREL "123", note' },
+    };
+    const sections = groupSpecFields([field('f1', 'AML01 480GB', 0, 'AML01')]);
+    const csv = buildSpecMatrixCsv([p1], sections, programs);
+
+    expect(csv.startsWith('\uFEFF')).toBe(true);
+    expect(csv).toContain('主控,E28');
+    expect(csv).toContain('專案機種,U.2 (Dell)');
+    expect(csv).toContain('PCB板號,Q3010284');
+    expect(csv).toContain('AML01 - 480GB,"Ongoing\nREL ""123"", note"');
   });
 });

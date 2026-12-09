@@ -52,6 +52,7 @@ export const STORAGE_KEYS = {
   notes: 'notes',
   knowledgeCategories: 'knowledgeCategories',
   knowledgeNotes: 'knowledgeNotes',
+  specSheets: 'specSheets',
   specFields: 'specFields'
 } as const;
 

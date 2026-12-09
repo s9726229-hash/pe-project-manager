@@ -228,4 +228,210 @@ describe('workMemoImport', () => {
     expect(formatExternalRefBadge('long:2')).toBe('#L2');
     expect(formatExternalRefBadge('short:title:abc')).toBeUndefined();
   });
+
+  it('parses daily delta format (今日新增 / 項目進展 / 已移除) and avoids false missing tasks', () => {
+    const DELTA_MD = `
+# 工作備忘每日異動（wj_chang）
+
+> **掃描範圍**：2026-12-08 18:00 ～ 2026-12-09 18:00
+> **產出時間**：2026-12-09 18:36
+
+## 今日新增
+
+| # | 項目 | 來源 | 記錄日期 | 期限 | 狀態 | 分類 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 150 | 簽核樣品投產確認單N2612034 | Teams Cherry Yu | 2026-12-09 | — | 待處理（浩任12/9轉知：回本人身上） | 短期・待我處理 |
+| 157 | 生管工單異常608-261120001 | Mail 周立穎 | 2026-12-09 | 2026-12-11 | Eileen 12/9交期改壓12/11 | 短期・等對方回覆 |
+
+## 項目進展（狀態更新）
+
+| # | 項目 | 分類 | 最新狀態 |
+| --- | --- | --- | --- |
+| 2 | DDR系統：合併比較範例給PM | 短期・待我處理（自「等對方回覆」移入） | Jimmy 12/9提出新方案，待本人回覆 |
+| 1 | DCN TP系統調整 | 長期・等對方回覆 | E2611061-01驗收人簽核中（12/9更新） |
+
+## 已移除（結案）
+
+| # | 項目 | 原分類 | 結案依據 |
+| --- | --- | --- | --- |
+| 132 | 提供E28DC U.2 PCB TDR report | 短期・等對方回覆 | 舊制建議結案轉結案 |
+| 135 | E28 U.2 首次打件技轉會議 | 短期・等對方回覆 | 舊制建議結案轉結案 |
+`;
+
+    const parsed = parseWorkMemoMarkdown(DELTA_MD);
+    expect(parsed.mode).toBe('delta');
+    expect(parsed.lastUpdated).toBe('2026-12-09');
+    expect(parsed.sectionCount).toBe(3);
+    expect(parsed.items).toHaveLength(4);
+    expect(parsed.removedItems).toHaveLength(2);
+
+    // Must ignore parenthetical "(自「等對方回覆」移入)" and classify as waitingOn: 'me'
+    const short2 = parsed.items.find((i) => i.externalRef === 'short:2');
+    expect(short2).toMatchObject({
+      horizon: 'short',
+      waitingOn: 'me',
+      statusOnly: true,
+    });
+
+    const long1 = parsed.items.find((i) => i.externalRef === 'long:1');
+    expect(long1).toMatchObject({
+      displayRef: '#L1',
+      horizon: 'long',
+      waitingOn: 'other',
+      statusOnly: true,
+    });
+
+    const existingTasks: Task[] = [
+      {
+        id: 't-short-2',
+        projectId: toProgramTaskProjectId('pg-sys'),
+        title: 'DDR系統：合併比較範例給PM',
+        status: '進行中',
+        horizon: 'short',
+        waitingOn: 'other',
+        notes: '舊進展',
+        externalRef: 'short:2',
+      },
+      {
+        id: 't-long-1',
+        projectId: toProgramTaskProjectId('pg-sys'),
+        title: 'DCN TP系統調整',
+        status: '進行中',
+        horizon: 'long',
+        waitingOn: 'other',
+        notes: 'MIS已回覆可行\n進展：舊進度',
+        externalRef: 'long:1',
+      },
+      {
+        id: 't-untouched',
+        projectId: DEFAULT_PROJECT_ID,
+        title: '其他未出現在今日異動中的既有任務',
+        status: '待辦',
+        externalRef: 'short:99',
+      },
+      {
+        id: 't-removed-open',
+        projectId: DEFAULT_PROJECT_ID,
+        title: '提供E28DC U.2 PCB TDR report',
+        status: '進行中',
+        externalRef: 'short:132',
+      },
+      {
+        id: 't-removed-already-done',
+        projectId: DEFAULT_PROJECT_ID,
+        title: 'E28 U.2 首次打件技轉會議',
+        status: '已完成',
+        externalRef: 'short:135',
+      },
+    ];
+
+    const plan = buildMemoImportPlan(parsed.items, existingTasks, projects, programs, {
+      mode: parsed.mode,
+      removedItems: parsed.removedItems,
+    });
+
+    expect(plan.mode).toBe('delta');
+    expect(plan.createItems).toHaveLength(2); // #150, #157
+    expect(plan.updateItems).toHaveLength(2); // #2, #L1
+
+    const updateLong1 = plan.updateItems.find((u) => u.taskId === 't-long-1');
+    // Must preserve original "說明" before "\n進展："
+    expect(updateLong1?.patch.notes).toBe('MIS已回覆可行\n進展：E2611061-01驗收人簽核中（12/9更新）');
+
+    const updateShort2 = plan.updateItems.find((u) => u.taskId === 't-short-2');
+    expect(updateShort2?.patch.waitingOn).toBe('me');
+    expect(updateShort2?.changes).toContain('球權→待我處理');
+
+    // Only explicitly removed & still-open #132 appears in missingTasks; #99 is untouched and #135 is already done
+    expect(plan.missingTasks).toHaveLength(1);
+    expect(plan.missingTasks[0]).toMatchObject({
+      taskId: 't-removed-open',
+      selected: true,
+      displayRef: '#132',
+      reason: '舊制建議結案轉結案',
+    });
+    expect(plan.unchangedCount).toBe(1); // #135 already completed
+  });
+
+  it('tolerates bold cells, #/L-prefixed numbers, date timestamps, and empty placeholder rows', () => {
+    const LOOSE_DELTA = `
+# 每日異動
+
+### 新增項目
+| 編號 | 任務名稱 | 類別 | 到期日 | 進度 |
+| - | - | - | - | - |
+| **#160** | 確認板材規格 | **短期｜等對方** | 2026/12/15 18:00 | 等待廠商回覆 |
+| #L5 | 系統長期重構 | 等對方 | — | 評估中 |
+
+### 已結案
+| No. | 項目 | 原分類 | 移除原因 |
+| - | - | - | - |
+| — | （無） | — | — |
+`;
+    const parsed = parseWorkMemoMarkdown(LOOSE_DELTA);
+    expect(parsed.mode).toBe('delta');
+    expect(parsed.items).toHaveLength(2);
+    expect(parsed.removedItems).toHaveLength(0);
+
+    expect(parsed.items[0]).toMatchObject({
+      externalRef: 'short:160',
+      displayRef: '#160',
+      horizon: 'short',
+      waitingOn: 'other',
+      dueDate: '2026-12-15',
+      notes: '等待廠商回覆',
+    });
+    expect(parsed.items[1]).toMatchObject({
+      externalRef: 'long:5',
+      displayRef: '#L5',
+      horizon: 'long',
+      waitingOn: 'other',
+    });
+  });
+
+  it('matches existing tasks by title even when # column is omitted in delta MD', () => {
+    const NO_NUM_DELTA = `
+## 項目進展（狀態更新）
+| 項目 | 分類 | 最新狀態 |
+| --- | --- | --- |
+| DCN TP系統調整 | 長期・等對方回覆 | 12/10 最新進度 |
+
+## 已移除（結案）
+| 項目 | 原分類 | 結案依據 |
+| --- | --- | --- |
+| 提供E28DC U.2 PCB TDR report | 短期・等對方回覆 | 已完成 |
+`;
+    const parsed = parseWorkMemoMarkdown(NO_NUM_DELTA);
+    const existingTasks: Task[] = [
+      {
+        id: 't-1',
+        projectId: toProgramTaskProjectId('pg-sys'),
+        title: 'DCN TP系統調整',
+        status: '進行中',
+        horizon: 'long',
+        waitingOn: 'other',
+        notes: '原說明\n進展：舊進度',
+        externalRef: 'long:1',
+      },
+      {
+        id: 't-2',
+        projectId: DEFAULT_PROJECT_ID,
+        title: '提供E28DC U.2 PCB TDR report',
+        status: '進行中',
+        externalRef: 'short:132',
+      },
+    ];
+
+    const plan = buildMemoImportPlan(parsed.items, existingTasks, projects, programs, {
+      mode: parsed.mode,
+      removedItems: parsed.removedItems,
+    });
+
+    expect(plan.createItems).toHaveLength(0);
+    expect(plan.updateItems).toHaveLength(1);
+    expect(plan.updateItems[0].taskId).toBe('t-1');
+    expect(plan.updateItems[0].patch.notes).toBe('原說明\n進展：12/10 最新進度');
+    expect(plan.missingTasks).toHaveLength(1);
+    expect(plan.missingTasks[0].taskId).toBe('t-2');
+  });
 });

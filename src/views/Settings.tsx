@@ -1,8 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Camera,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Copy,
   Database,
   Download,
+  FileText,
   FolderCheck,
   FolderOpen,
   HardDrive,
@@ -13,12 +18,13 @@ import {
   Upload,
 } from 'lucide-react';
 import {
-  applyBackupData,
+  applyFullBackupData,
   countRealProjects,
   exportBackup,
   parseBackupFile,
   type BackupCountSummary,
 } from '../services/backup';
+import { getImageStorageStats } from '../services/imageStore';
 import { STORAGE_KEYS } from '../services/storage';
 import {
   chooseBackupFolder,
@@ -36,6 +42,22 @@ import {
 import { useTheme } from '../theme/useTheme';
 
 const STORAGE_QUOTA_BYTES = 5 * 1024 * 1024; // 瀏覽器 localStorage 常見上限約 5 MB
+
+const WORK_MEMO_AI_SPEC = `請維持「每日異動（Delta）」Markdown 格式產出，不需要 # 編號欄（可有可無），規則如下：
+1. 頂部資訊（選填）：> **產出時間**：YYYY-MM-DD HH:mm
+2. 固定三個區段標題（本日無異動可省略）：
+   - ## 今日新增
+   - ## 項目進展（狀態更新）
+   - ## 已移除（結案）
+3. 表格欄位（順序不限，儲存格內若有 | 請改全形 ｜ 或 \\|）：
+   - 今日新增：| 項目 | 分類 | 來源 | 記錄日期 | 期限 | 狀態 |（必填：項目、分類，其餘無則填 —）
+   - 項目進展（狀態更新）：| 項目 | 分類 | 最新狀態 |（若有改期限可加「期限」欄）
+   - 已移除（結案）：| 項目 | 原分類 | 結案依據 |
+4. 同步規則：
+   - 「分類」固定寫：短期・待我處理 / 短期・等對方回覆 / 長期・待我處理 / 長期・等對方回覆（球權變動可在括號補充，如：短期・待我處理（自「等對方回覆」移入））
+   - 同一筆任務在「項目進展」與「已移除」時，請保持原本的「項目」標題文字不變，新進度寫在「最新狀態」
+   - 日期統一用 YYYY-MM-DD，無期限填 —
+   - 項目或狀態中保留 PCB 板號／料號前綴／主控名稱（如 E28、S12、X2），以利自動歸類專案`;
 
 function readStoredArray(key: string): unknown[] {
   try {
@@ -95,6 +117,10 @@ export default function Settings() {
   const [snapshotMessage, setSnapshotMessage] = useState<string | null>(null);
   const [confirmRestoreDate, setConfirmRestoreDate] = useState<string | null>(null);
   const [storageUsage, setStorageUsage] = useState(() => measureStorageBytes());
+  const [imageStats, setImageStats] = useState<{ count: number; totalBytes: number }>({ count: 0, totalBytes: 0 });
+  const [copiedMdSpec, setCopiedMdSpec] = useState(false);
+  const [showMdPrompt, setShowMdPrompt] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
 
   async function refreshFolderStatus() {
     setFolderStatus(await getFolderBackupStatus());
@@ -103,12 +129,37 @@ export default function Settings() {
   function refreshSnapshotsAndUsage() {
     setSnapshots(getSnapshots());
     setStorageUsage(measureStorageBytes());
+    void getImageStorageStats().then(setImageStats);
   }
 
   useEffect(() => {
     void refreshFolderStatus();
     refreshSnapshotsAndUsage();
+    return () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    };
   }, []);
+
+  async function handleCopyMdSpec() {
+    try {
+      await navigator.clipboard.writeText(WORK_MEMO_AI_SPEC);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = WORK_MEMO_AI_SPEC;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+    }
+    setCopiedMdSpec(true);
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopiedMdSpec(false);
+      copyTimerRef.current = null;
+    }, 2000);
+  }
 
   const stats = [
     { label: '專案', value: countRealProjects(readStoredArray(STORAGE_KEYS.projects)) },
@@ -139,11 +190,11 @@ export default function Settings() {
     e.target.value = '';
   }
 
-  function handleConfirmImport() {
+  async function handleConfirmImport() {
     if (!pendingImport) return;
     try {
       saveSafetySnapshotNow();
-      applyBackupData(pendingImport.data);
+      await applyFullBackupData(pendingImport.data);
       setPendingImport(null);
       setImportStatus('ok');
       setTimeout(() => window.location.reload(), 800);
@@ -217,7 +268,7 @@ export default function Settings() {
     <div className="max-w-5xl">
       <div className="mb-6">
         <h1 className="text-2xl font-semibold">設定</h1>
-        <p className="text-ink-muted mt-1 text-sm">外觀主題、本機資料概覽與雙層備份管理。</p>
+        <p className="text-ink-muted mt-1 text-sm">外觀主題、本機資料概覽、MD 匯入規格與雙層備份管理。</p>
       </div>
 
       {/* 雙欄平衡佈局：左欄（關於＋外觀）｜右欄（自動備份＋資料快照＋手動備份） */}
@@ -232,7 +283,7 @@ export default function Settings() {
                 <span>關於與資料概覽</span>
               </div>
               <span className="text-xs text-accent font-mono bg-accent/10 border border-accent/25 px-2 py-0.5 rounded">
-                v1.12
+                v1.13
               </span>
             </div>
 
@@ -264,6 +315,14 @@ export default function Settings() {
               <div className="flex items-center justify-between text-[11px] text-ink-faint font-mono">
                 <span>主資料 {formatBytes(storageUsage.appBytes)}</span>
                 <span>快照 {formatBytes(storageUsage.snapshotBytes)}</span>
+              </div>
+              <div className="flex items-center justify-between text-[11px] text-ink-faint pt-1 border-t border-edge/50">
+                <span>圖片庫（IndexedDB）</span>
+                <span className="font-mono text-ink-muted">
+                  {imageStats.count > 0
+                    ? `${imageStats.count} 張 · ${formatBytes(imageStats.totalBytes)}（不佔 5 MB 配額）`
+                    : '0 張（不佔 5 MB 配額）'}
+                </span>
               </div>
             </div>
           </section>
@@ -308,6 +367,75 @@ export default function Settings() {
                   <div className="text-[10px] opacity-75">護眼紙感暖色</div>
                 </div>
               </button>
+            </div>
+          </section>
+
+          {/* 待辦 MD 匯入格式規格（給公司 AI 用） */}
+          <section className="p-5 bg-panel/60 border border-edge rounded-xl space-y-3">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2 text-sm font-semibold text-ink-subtle">
+                <FileText size={15} className="text-accent" aria-hidden="true" />
+                <span>待辦 MD 匯入規格</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleCopyMdSpec()}
+                className={`flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg border transition-colors ${
+                  copiedMdSpec
+                    ? 'bg-success/15 border-success/40 text-success'
+                    : 'bg-accent/15 border-accent/35 text-accent hover:bg-accent/25'
+                }`}
+              >
+                {copiedMdSpec ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+                {copiedMdSpec ? '已複製規範' : '複製給公司 AI'}
+              </button>
+            </div>
+
+            <p className="text-xs text-ink-faint">
+              待辦頁「匯入 MD」同時相容<span className="text-ink-subtle">每日異動（Delta）</span>與<span className="text-ink-subtle">完整四象限清單</span>；欄位順序與同義名稱皆具容錯。
+            </p>
+
+            <div className="rounded-lg bg-surface/55 border border-edge/60 p-3 space-y-2 text-xs text-ink-muted">
+              <div>
+                <span className="font-semibold text-ink-subtle">區段標題：</span>
+                <span className="font-mono text-[11px]">## 今日新增</span>、
+                <span className="font-mono text-[11px]">## 項目進展（狀態更新）</span>、
+                <span className="font-mono text-[11px]">## 已移除（結案）</span>
+                <span className="text-ink-faint">（無異動可省）</span>
+              </div>
+              <div>
+                <span className="font-semibold text-ink-subtle">必填欄位：</span>
+                <span className="text-ink">項目、分類</span>
+                <span className="text-ink-faint">（進展加「最新狀態」；移除用「原分類＋結案依據」）</span>
+              </div>
+              <div>
+                <span className="font-semibold text-ink-subtle">選填欄位：</span>
+                <span className="text-ink-subtle"># 編號（可有可無）、來源、記錄日期、期限（YYYY-MM-DD）、狀態</span>
+              </div>
+              <div>
+                <span className="font-semibold text-ink-subtle">分類寫法：</span>
+                <span className="font-mono text-[11px]">短期・待我處理</span> / <span className="font-mono text-[11px]">短期・等對方回覆</span> / <span className="font-mono text-[11px]">長期・待我處理</span> / <span className="font-mono text-[11px]">長期・等對方回覆</span>
+              </div>
+              <div className="pt-1 border-t border-edge/50 text-[11px] text-ink-faint leading-relaxed">
+                同步提醒：不放 <span className="font-mono">#</span> 編號時，同一筆任務更新或結案請保持原「項目」標題不變，新進展寫在「最新狀態」；文中保留板號／主控名可自動歸類專案。
+              </div>
+            </div>
+
+            <div>
+              <button
+                type="button"
+                onClick={() => setShowMdPrompt((v) => !v)}
+                aria-expanded={showMdPrompt}
+                className="flex items-center gap-1 text-xs text-ink-muted hover:text-ink transition-colors"
+              >
+                {showMdPrompt ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                {showMdPrompt ? '收合給公司 AI 的提示詞全文' : '查看給公司 AI 的提示詞全文'}
+              </button>
+              {showMdPrompt && (
+                <pre className="mt-2 rounded-lg bg-surface border border-edge p-3 text-[11px] leading-relaxed text-ink-subtle whitespace-pre-wrap break-words font-mono">
+                  {WORK_MEMO_AI_SPEC}
+                </pre>
+              )}
             </div>
           </section>
         </div>
@@ -456,7 +584,7 @@ export default function Settings() {
             <div className="flex items-center gap-3 flex-wrap">
               <button
                 type="button"
-                onClick={exportBackup}
+                onClick={() => void exportBackup()}
                 className="flex items-center gap-2 px-4 py-2 bg-accent/20 border border-accent/40 text-accent rounded-lg text-sm hover:bg-accent/30 transition-colors"
               >
                 <Download size={15} />
@@ -490,7 +618,7 @@ export default function Settings() {
                 <div className="flex items-center gap-2 pt-1">
                   <button
                     type="button"
-                    onClick={handleConfirmImport}
+                    onClick={() => void handleConfirmImport()}
                     className="px-3 py-1 rounded-lg text-xs bg-danger/20 border border-danger/40 text-danger hover:bg-danger/30 transition-colors"
                   >
                     確認覆蓋還原

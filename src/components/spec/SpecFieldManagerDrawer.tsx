@@ -26,6 +26,7 @@ interface SpecFieldManagerDrawerProps {
   specFieldsApi: ReturnType<typeof useSpecFields>;
   projects: Project[];
   onRemoveFieldValues: (fieldId: string) => void;
+  activeSheetId?: string;
 }
 
 interface DropIndicator {
@@ -60,14 +61,18 @@ export default function SpecFieldManagerDrawer({
   specFieldsApi,
   projects,
   onRemoveFieldValues,
+  activeSheetId,
 }: SpecFieldManagerDrawerProps) {
   const {
-    fields,
+    sheets,
+    fields: allFields,
     addField,
     addFieldsBatch,
     renameField,
+    setFieldSheet,
     setFieldGroup,
     renameGroup,
+    setGroupFieldType,
     duplicateGroup,
     moveGroup,
     moveFieldInGroup,
@@ -75,6 +80,15 @@ export default function SpecFieldManagerDrawer({
     changeFieldType,
     deleteField,
   } = specFieldsApi;
+
+  const fallbackSheetId = sheets[0]?.id ?? 'sheet-verification';
+  const resolvedSheetId =
+    activeSheetId && sheets.some((s) => s.id === activeSheetId) ? activeSheetId : fallbackSheetId;
+  const activeSheet = sheets.find((s) => s.id === resolvedSheetId) ?? sheets[0];
+  const fields = useMemo(
+    () => allFields.filter((f) => (f.sheetId ?? fallbackSheetId) === resolvedSheetId),
+    [allFields, fallbackSheetId, resolvedSheetId]
+  );
 
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => new Set());
   const [renamingGroupKey, setRenamingGroupKey] = useState<string | null>(null);
@@ -210,7 +224,7 @@ export default function SpecFieldManagerDrawer({
 
   function handleSingleAdd(groupKey: string) {
     if (!singleLabel.trim()) return;
-    addField(singleLabel.trim(), singleType, groupKey || undefined);
+    addField(singleLabel.trim(), singleType, groupKey || undefined, resolvedSheetId);
     setSingleLabel('');
   }
 
@@ -218,7 +232,8 @@ export default function SpecFieldManagerDrawer({
     if (parsedBatchLabels.length === 0) return;
     addFieldsBatch(
       parsedBatchLabels.map((label) => ({ label, type: batchType })),
-      groupKey || undefined
+      groupKey || undefined,
+      resolvedSheetId
     );
     setBatchItemsText('');
     setAddingInGroupKey(null);
@@ -226,7 +241,7 @@ export default function SpecFieldManagerDrawer({
 
   function handleFooterAdd() {
     if (!footerFieldName.trim()) return;
-    addField(footerFieldName.trim(), footerFieldType, footerGroupName.trim() || undefined);
+    addField(footerFieldName.trim(), footerFieldType, footerGroupName.trim() || undefined, resolvedSheetId);
     setFooterFieldName('');
   }
 
@@ -239,7 +254,7 @@ export default function SpecFieldManagerDrawer({
   function commitRenameGroup(oldKey: string) {
     const trimmed = renameGroupDraft.trim();
     if (trimmed && trimmed !== oldKey) {
-      renameGroup(oldKey, trimmed);
+      renameGroup(oldKey, trimmed, resolvedSheetId);
     }
     setRenamingGroupKey(null);
   }
@@ -247,7 +262,7 @@ export default function SpecFieldManagerDrawer({
   function commitDuplicateGroup(sourceKey: string) {
     const trimmed = duplicateNameDraft.trim();
     if (!trimmed) return;
-    duplicateGroup(sourceKey, trimmed);
+    duplicateGroup(sourceKey, trimmed, resolvedSheetId);
     setDuplicatingGroupKey(null);
     setDuplicateNameDraft('');
   }
@@ -284,6 +299,11 @@ export default function SpecFieldManagerDrawer({
           <div className="flex items-center gap-2 min-w-0">
             <Layers size={16} className="text-accent shrink-0" aria-hidden="true" />
             <h2 className="text-sm font-semibold text-ink truncate">管理規格欄位</h2>
+            {activeSheet && (
+              <span className="rounded bg-accent/15 border border-accent/30 px-1.5 py-0.5 text-[11px] font-medium text-accent truncate max-w-[8rem]">
+                {activeSheet.name}
+              </span>
+            )}
             <span className="text-xs text-ink-faint tabular-nums shrink-0">
               {fields.length} 欄 · {groups.length} 組
             </span>
@@ -430,15 +450,27 @@ export default function SpecFieldManagerDrawer({
                       </div>
                     )}
 
-                    {/* 分組操作鈕：整組上移/下移、複製整組、組內新增 */}
-                    {!isRenaming && (
+                    {/* 分組操作鈕：整組轉型別、整組上移/下移、複製整組、組內新增 */}
+                    {!isRenaming && (() => {
+                      const allVerification = group.items.length > 0 && group.items.every((item) => item.type === '驗證狀態');
+                      const nextBatchType: SpecFieldType = allVerification ? '文字' : '驗證狀態';
+                      return (
                       <div className="flex items-center gap-0.5 shrink-0">
+                        <button
+                          type="button"
+                          aria-label={`整組轉換 ${group.title} 型別為${nextBatchType}`}
+                          title={allVerification ? '將整組欄位一次轉為「文字」' : '將整組欄位一次轉為「驗證狀態」'}
+                          onClick={() => setGroupFieldType(group.key, nextBatchType, resolvedSheetId)}
+                          className="mr-1 rounded border border-edge/80 bg-panel/80 px-1.5 py-0.5 text-[10px] font-medium text-ink-muted hover:border-accent/50 hover:text-accent transition-colors whitespace-nowrap"
+                        >
+                          {allVerification ? '整組轉文字' : '整組轉驗證狀態'}
+                        </button>
                         <button
                           type="button"
                           aria-label={`上移分組 ${group.title}`}
                           title="整組上移"
                           disabled={groupIdx === 0}
-                          onClick={() => moveGroup(group.key, 'up')}
+                          onClick={() => moveGroup(group.key, 'up', resolvedSheetId)}
                           className="p-1 text-ink-faint hover:text-ink disabled:opacity-20 rounded"
                         >
                           <ChevronUp size={13} />
@@ -448,7 +480,7 @@ export default function SpecFieldManagerDrawer({
                           aria-label={`下移分組 ${group.title}`}
                           title="整組下移"
                           disabled={groupIdx === groups.length - 1}
-                          onClick={() => moveGroup(group.key, 'down')}
+                          onClick={() => moveGroup(group.key, 'down', resolvedSheetId)}
                           className="p-1 text-ink-faint hover:text-ink disabled:opacity-20 rounded"
                         >
                           <ChevronDown size={13} />
@@ -483,7 +515,8 @@ export default function SpecFieldManagerDrawer({
                           <Plus size={13} />
                         </button>
                       </div>
-                    )}
+                      );
+                    })()}
                   </div>
 
                   {/* 複製整組面板 */}
@@ -656,7 +689,24 @@ export default function SpecFieldManagerDrawer({
                                 </option>
                               </select>
 
-                              {/* 型別下拉：文字 / 驗證狀態 */}
+                                {/* 跨分頁搬移（僅多於 1 個分頁時顯示） */}
+                                {sheets.length > 1 && (
+                                  <select
+                                    aria-label={`移至分頁 ${f.label}`}
+                                    title="將此欄位搬移至其他總表分頁"
+                                    value={resolvedSheetId}
+                                    onChange={(e) => setFieldSheet(f.id, e.target.value)}
+                                    className="max-w-[5rem] bg-surface/70 border border-edge/60 rounded px-1 py-1 text-[11px] text-ink-muted outline-none shrink-0"
+                                  >
+                                    {sheets.map((s) => (
+                                      <option key={s.id} value={s.id} className="bg-panel text-ink">
+                                        {s.name}
+                                      </option>
+                                    ))}
+                                  </select>
+                                )}
+
+                                {/* 型別下拉：文字 / 驗證狀態 */}
                               <select
                                 aria-label={`欄位型別 ${f.label}`}
                                 className={`bg-surface/70 border rounded px-1.5 py-1 text-[11px] outline-none shrink-0 ${

@@ -84,4 +84,44 @@ describe('KnowledgeBase (Plan A tree directory)', () => {
     fireEvent.click(undoButton);
     expect(restoreNote).toHaveBeenCalledWith(expect.objectContaining({ id: 'n2', title: 'LGA驗證' }));
   });
+
+  it('restores pinned note editor content when switching away and back after focusing/editing, without spurious blur writes', () => {
+    const updateNote = vi.fn();
+    const { container } = render(<KnowledgeBase knowledgeApi={makeApi({ updateNote })} />);
+
+    const getEditor = () => container.querySelector('.rich-editor') as HTMLDivElement;
+    expect(getEditor().textContent).toContain('確認錫球規格');
+
+    // Focus & blur pinned note n2 without editing -> should not call updateNote
+    fireEvent.focus(getEditor());
+    fireEvent.blur(getEditor());
+    expect(updateNote).not.toHaveBeenCalled();
+
+    // Switch to n1 (non-pinned)
+    fireEvent.click(screen.getByRole('button', { name: /PCB驗證條件/ }));
+    expect(getEditor().textContent).toContain('Nathan');
+
+    // Click back to pinned note n2 in 常用置頂 -> editor must show n2 content again
+    const pinnedButtons = screen.getAllByRole('button', { name: /LGA驗證/ });
+    fireEvent.click(pinnedButtons[0]);
+    expect(getEditor().textContent).toContain('確認錫球規格');
+    expect(getEditor().textContent).not.toContain('Nathan');
+  });
+
+  it('keeps the current note selected when unpinning the initially selected pinned note', () => {
+    const initialApi = makeApi();
+    let notes = [...initialApi.notes];
+    const updateNote = vi.fn((id: string, patch: Partial<(typeof notes)[number]>) => {
+      notes = notes.map((n) => (n.id === id ? { ...n, ...patch } : n));
+    });
+
+    const { rerender } = render(<KnowledgeBase knowledgeApi={makeApi({ notes, updateNote })} />);
+    expect((screen.getByLabelText('筆記標題') as HTMLInputElement).value).toBe('LGA驗證');
+
+    fireEvent.click(screen.getByRole('button', { name: '已置頂' }));
+    expect(updateNote).toHaveBeenCalledWith('n2', { pinned: false });
+
+    rerender(<KnowledgeBase knowledgeApi={makeApi({ notes, updateNote })} />);
+    expect((screen.getByLabelText('筆記標題') as HTMLInputElement).value).toBe('LGA驗證');
+  });
 });

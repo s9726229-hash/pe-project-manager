@@ -7,6 +7,7 @@ import {
   Folder,
   FolderCog,
   FolderOpen,
+  Image as ImageIcon,
   Pin,
   Plus,
   Search,
@@ -17,7 +18,7 @@ import {
 } from 'lucide-react';
 import type { useKnowledge } from '../hooks/useKnowledge';
 import type { KnowledgeNote } from '../types';
-import { extractPreviewText, hasHtmlTable } from '../services/richText';
+import { extractPreviewText, hasHtmlImage, hasHtmlTable } from '../services/richText';
 
 import ListManagerDrawer from '../components/common/ListManagerDrawer';
 import RichTextEditor from '../components/common/RichTextEditor';
@@ -181,7 +182,10 @@ export default function KnowledgeBase({ knowledgeApi }: KnowledgeBaseProps) {
     const isActive = selectedNote?.id === n.id;
     const isDraftEmpty = (!n.title || n.title === '（新筆記）') && !n.content;
     const hasTable = hasHtmlTable(n.content);
+    const hasImage = hasHtmlImage(n.content);
     const preview = extractPreviewText(n.content).slice(0, 48);
+    const fallbackPreview =
+      hasTable && hasImage ? '表格與圖片內容' : hasTable ? '表格內容' : hasImage ? '圖片內容' : '';
     const catName = showCategoryTag ? categoryNameById.get(n.categoryId) : undefined;
 
     return (
@@ -209,6 +213,9 @@ export default function KnowledgeBase({ knowledgeApi }: KnowledgeBaseProps) {
           {hasTable && (
             <Table2 size={11} className="text-ink-faint shrink-0" aria-label="含表格" />
           )}
+          {hasImage && (
+            <ImageIcon size={11} className="text-ink-faint shrink-0" aria-label="含圖片" />
+          )}
           {n.pinned && !showCategoryTag && (
             <Pin size={10} className="text-warning shrink-0" aria-label="已置頂" />
           )}
@@ -216,14 +223,14 @@ export default function KnowledgeBase({ knowledgeApi }: KnowledgeBaseProps) {
             <span className="text-[10px] text-warning shrink-0">未填</span>
           )}
         </div>
-        {(catName || preview) && (
+        {(catName || preview || fallbackPreview) && (
           <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-ink-faint/80 min-w-0">
             {catName && (
               <span className="shrink-0 rounded bg-surface px-1 text-[10px] text-ink-muted">
                 {catName}
               </span>
             )}
-            <span className="truncate">{preview || (hasTable ? '表格內容' : '')}</span>
+            <span className="truncate">{preview || fallbackPreview}</span>
           </div>
         )}
       </button>
@@ -452,7 +459,10 @@ export default function KnowledgeBase({ knowledgeApi }: KnowledgeBaseProps) {
 
                   <button
                     type="button"
-                    onClick={() => updateNote(selectedNote.id, { pinned: !selectedNote.pinned })}
+                    onClick={() => {
+                      setSelectedNoteId(selectedNote.id);
+                      updateNote(selectedNote.id, { pinned: !selectedNote.pinned });
+                    }}
                     aria-pressed={!!selectedNote.pinned}
                     title={selectedNote.pinned ? '取消置頂' : '置頂至常用區'}
                     className={`flex h-7 items-center gap-1 rounded-md border px-2 text-xs font-medium transition-colors shrink-0 ${
@@ -523,14 +533,23 @@ export default function KnowledgeBase({ knowledgeApi }: KnowledgeBaseProps) {
                       </span>
                     </>
                   )}
+                  {hasHtmlImage(selectedNote.content) && (
+                    <>
+                      <span>·</span>
+                      <span className="inline-flex items-center gap-1 text-ink-muted">
+                        <ImageIcon size={11} aria-hidden="true" /> 含圖片
+                      </span>
+                    </>
+                  )}
                 </div>
               </div>
 
               <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
                 <RichTextEditor
+                  key={selectedNote.id}
                   value={selectedNote.content === '（新筆記）' ? '' : selectedNote.content}
                   onChange={(html) => updateNote(selectedNote.id, { content: html })}
-                  placeholder="輸入內容，也可以插入表格或直接從 Excel 貼上..."
+                  placeholder="輸入內容，支援插入表格、Excel 貼上或 Ctrl+V 直接貼上截圖..."
                   className="flex-1 px-5 py-4"
                 />
               </div>

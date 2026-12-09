@@ -1,6 +1,8 @@
 import { PREFERENCE_KEYS, STORAGE_KEYS } from './storage';
 import { localTodayIso } from './dateUtils';
 import { DEFAULT_PROJECT_ID } from '../hooks/useProjects';
+import { extractReferencedImageIds } from './richText';
+import { exportReferencedImages, importImagesMap, type StoredImage } from './imageStore';
 
 export interface BackupCountSummary {
   label: string;
@@ -44,11 +46,16 @@ export function countRealProjects(projects: unknown): number {
 
 export function summarizeBackupData(data: Record<string, unknown>): BackupCountSummary[] {
   const countArray = (key: string) => (Array.isArray(data[key]) ? data[key].length : 0);
-  return [
+  const summary: BackupCountSummary[] = [
     { label: '專案', value: countRealProjects(data.projects) },
     { label: '待辦', value: countArray('tasks') },
     { label: '知識庫', value: countArray('knowledgeNotes') },
   ];
+  if (isPlainObject(data._images)) {
+    const imgCount = Object.keys(data._images).length;
+    if (imgCount > 0) summary.push({ label: '圖片', value: imgCount });
+  }
+  return summary;
 }
 
 export function validateBackupData(raw: unknown): BackupValidationResult {
@@ -80,6 +87,22 @@ export function validateBackupData(raw: unknown): BackupValidationResult {
       (!Array.isArray(projectListColWidths) || !projectListColWidths.every((w) => typeof w === 'string'))
     ) {
       return { ok: false, error: '備份檔的欄寬設定格式異常。' };
+    }
+  }
+
+  if ('_images' in raw && raw._images !== undefined) {
+    if (!isPlainObject(raw._images)) {
+      return { ok: false, error: '備份檔的圖片欄位格式異常，已取消匯入。' };
+    }
+    for (const entry of Object.values(raw._images)) {
+      if (
+        !isPlainObject(entry) ||
+        typeof entry.id !== 'string' ||
+        typeof entry.dataUrl !== 'string' ||
+        !entry.dataUrl.startsWith('data:image/')
+      ) {
+        return { ok: false, error: '備份檔內含無法識別的圖片資料，已取消匯入。' };
+      }
     }
   }
 
@@ -117,6 +140,36 @@ export function collectBackupData(): Record<string, unknown> {
   return data;
 }
 
+function collectReferencedImageIdsFromData(data: Record<string, unknown>): Set<string> {
+  const ids = new Set<string>();
+  const scanArray = (arr: unknown) => {
+    if (!Array.isArray(arr)) return;
+    for (const item of arr) {
+      if (isPlainObject(item) && typeof item.content === 'string') {
+        for (const id of extractReferencedImageIds(item.content)) {
+          ids.add(id);
+        }
+      }
+    }
+  };
+  scanArray(data.knowledgeNotes);
+  scanArray(data.notes);
+  return ids;
+}
+
+/** 收集完整備份資料（含 IndexedDB 中被引用的圖片），供手動匯出與資料夾自動備份使用。 */
+export async function collectFullBackupData(): Promise<Record<string, unknown>> {
+  const data = collectBackupData();
+  const referencedIds = collectReferencedImageIdsFromData(data);
+  if (referencedIds.size > 0) {
+    const images = await exportReferencedImages(referencedIds);
+    if (Object.keys(images).length > 0) {
+      data._images = images;
+    }
+  }
+  return data;
+}
+
 /** 把備份資料寫回 localStorage：先驗證格式，並清除備份中不存在的舊資料 key 避免新舊混雜。 */
 export function applyBackupData(data: Record<string, unknown>): void {
   const validation = validateBackupData(data);
@@ -143,8 +196,17 @@ export function applyBackupData(data: Record<string, unknown>): void {
   }
 }
 
-export function exportBackup(): void {
-  const blob = new Blob([JSON.stringify(collectBackupData(), null, 2)], { type: 'application/json' });
+/** 完整還原備份資料（含將 _images 寫回 IndexedDB）。 */
+export async function applyFullBackupData(data: Record<string, unknown>): Promise<void> {
+  applyBackupData(data);
+  if (isPlainObject(data._images)) {
+    await importImagesMap(data._images as Record<string, StoredImage>);
+  }
+}
+
+export async function exportBackup(): Promise<void> {
+  const fullData = await collectFullBackupData();
+  const blob = new Blob([JSON.stringify(fullData, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -172,5 +234,5 @@ export async function parseBackupFile(file: File): Promise<BackupValidationOk> {
 
 export async function importBackup(file: File): Promise<void> {
   const { data } = await parseBackupFile(file);
-  applyBackupData(data);
+  await applyFullBackupData(data);
 }

@@ -89,4 +89,21 @@ describe('SpecFieldManagerDrawer', () => {
     expect(screen.getByDisplayValue('AML02 PCBA 480GB')).toBeTruthy();
     expect(screen.getByDisplayValue('AML02 PCBA 960GB')).toBeTruthy();
   });
+
+  it('batch-converts an entire group between 文字 and 驗證狀態 in one click', async () => {
+    const user = userEvent.setup();
+    saveToStorage(STORAGE_KEYS.specFields, [
+      { id: 'f1', label: 'AML01 480GB', type: '文字', order: 0, group: 'AML01' },
+      { id: 'f2', label: 'AML01 960GB', type: '文字', order: 1, group: 'AML01' },
+    ]);
+
+    render(<Wrapper projects={[]} />);
+
+    await user.click(screen.getByRole('button', { name: '整組轉換 AML01 型別為驗證狀態' }));
+    expect((screen.getByLabelText('欄位型別 AML01 480GB') as HTMLSelectElement).value).toBe('驗證狀態');
+    expect((screen.getByLabelText('欄位型別 AML01 960GB') as HTMLSelectElement).value).toBe('驗證狀態');
+
+    await user.click(screen.getByRole('button', { name: '整組轉換 AML01 型別為文字' }));
+    expect((screen.getByLabelText('欄位型別 AML01 480GB') as HTMLSelectElement).value).toBe('文字');
+  });
 });

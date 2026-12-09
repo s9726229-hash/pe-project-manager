@@ -4,7 +4,13 @@
 // 2) App 內每日快照 — 存 localStorage，每天第一次打開留一份，保留最近 5 份，
 //    誤刪/改壞資料時可一鍵還原，不需要任何授權。
 
-import { applyBackupData, collectBackupData, summarizeBackupData, type BackupCountSummary } from './backup';
+import {
+  applyBackupData,
+  collectBackupData,
+  collectFullBackupData,
+  summarizeBackupData,
+  type BackupCountSummary,
+} from './backup';
 import { setStorageChangeListener } from './storage';
 import { localTodayIso } from './dateUtils';
 
@@ -130,7 +136,7 @@ export async function writeFolderBackup(): Promise<boolean> {
     const today = localTodayIso();
     const fileHandle = await handle.getFileHandle(`pe-pm-backup-${today}.json`, { create: true });
     const writable = await fileHandle.createWritable();
-    await writable.write(JSON.stringify(collectBackupData(), null, 2));
+    await writable.write(JSON.stringify(await collectFullBackupData(), null, 2));
     await writable.close();
 
     const backupFiles: string[] = [];

@@ -124,4 +124,49 @@ describe('useSpecFields group and reorder operations', () => {
       ['AML01 1920GB', 'AML01'],
     ]);
   });
+
+  it('supports custom spec sheets with independent fields, cross-sheet moves, group batch type switch, and safe sheet deletion', () => {
+    seed([
+      { id: 'f1', label: 'AML01 480GB', type: '文字', order: 0, group: 'AML01' },
+      { id: 'f2', label: 'AML01 960GB', type: '文字', order: 1, group: 'AML01' },
+    ]);
+
+    const { result } = renderHook(() => useSpecFields());
+    expect(result.current.sheets).toHaveLength(1);
+    const defaultSheetId = result.current.sheets[0].id;
+    expect(result.current.fields.every((f) => f.sheetId === defaultSheetId)).toBe(true);
+
+    // 整組一鍵切換型別
+    act(() => {
+      result.current.setGroupFieldType('AML01', '驗證狀態', defaultSheetId);
+    });
+    expect(result.current.fields.every((f) => f.type === '驗證狀態')).toBe(true);
+
+    // 新增第二個自訂分頁並獨立加欄位
+    let sampleSheetId = '';
+    act(() => {
+      sampleSheetId = result.current.addSheet('樣品紀錄');
+    });
+    act(() => {
+      result.current.addField('手邊數量', '文字', '樣品', sampleSheetId);
+    });
+    expect(result.current.sheets.map((s) => s.name)).toEqual(['驗證需求', '樣品紀錄']);
+    expect(result.current.fields.filter((f) => f.sheetId === sampleSheetId).map((f) => f.label)).toEqual(['手邊數量']);
+
+    // 將 f2 搬移到樣品紀錄分頁
+    act(() => {
+      result.current.setFieldSheet('f2', sampleSheetId);
+    });
+    expect(result.current.fields.find((f) => f.id === 'f2')?.sheetId).toBe(sampleSheetId);
+
+    // 刪除樣品紀錄並將欄位安全移回預設分頁
+    let deletedIds: string[] = [];
+    act(() => {
+      deletedIds = result.current.deleteSheet(sampleSheetId, defaultSheetId);
+    });
+    expect(deletedIds).toEqual([]);
+    expect(result.current.sheets).toHaveLength(1);
+    expect(result.current.fields.every((f) => f.sheetId === defaultSheetId)).toBe(true);
+    expect(result.current.fields).toHaveLength(3);
+  });
 });

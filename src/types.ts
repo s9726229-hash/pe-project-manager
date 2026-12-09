@@ -27,9 +27,15 @@ export interface Project {
   specValues?: Record<string, string | string[]>;
 }
 
+// 專案總表分頁（Excel 工作表模式）：每個分頁各自管理一套規格欄位，上方共用同一批專案。
+export interface SpecSheet {
+  id: string;
+  name: string;
+}
+
 // 規格欄位是使用者自訂的（比照範本管理），精簡為兩種：
 // - 文字：通用單／多行純文字（料號、封裝、備註等）
-// - 驗證狀態：支援下拉選取狀態燈（待測 / Ongoing / PASS / FAIL / N/A）並可附掛單號或備註
+// - 驗證狀態：支援下拉／按鈕選取狀態燈（待測 / Ongoing / PASS / FAIL / N/A）並可附掛單號或備註
 export type SpecFieldType = '文字' | '驗證狀態';
 
 export interface SpecFieldDef {
@@ -38,6 +44,7 @@ export interface SpecFieldDef {
   type: SpecFieldType;
   order: number;
   group?: string;
+  sheetId?: string;
 }
 
 export interface ChecklistItem {

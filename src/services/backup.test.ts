@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   applyBackupData,
+  applyFullBackupData,
   collectBackupData,
+  collectFullBackupData,
   countRealProjects,
   validateBackupData,
 } from './backup';
+import { clearImageMemoryCache, getImageDataUrl, putImageRecord } from './imageStore';
 import { PREFERENCE_KEYS, STORAGE_KEYS } from './storage';
 import { DEFAULT_PROJECT_ID } from '../hooks/useProjects';
 
@@ -75,5 +78,57 @@ describe('backup service', () => {
     expect(JSON.parse(localStorage.getItem('pe-pm:' + STORAGE_KEYS.projects)!)).toEqual([
       { id: 'p-legacy', name: 'Legacy Model' },
     ]);
+  });
+
+  it('packages referenced images in full backup and restores them cleanly into imageStore', async () => {
+    clearImageMemoryCache();
+    await putImageRecord({
+      id: 'img-used-001',
+      dataUrl: 'data:image/png;base64,iVBORw0KGgo=',
+      name: 'diagram.png',
+      mimeType: 'image/png',
+      bytes: 12,
+      createdAt: '2026-12-10T00:00:00.000Z',
+    });
+    await putImageRecord({
+      id: 'img-orphan-999',
+      dataUrl: 'data:image/png;base64,iVBORw0KGgo=',
+      name: 'unused.png',
+      mimeType: 'image/png',
+      bytes: 12,
+      createdAt: '2026-12-10T00:00:00.000Z',
+    });
+
+    localStorage.setItem(
+      'pe-pm:' + STORAGE_KEYS.knowledgeNotes,
+      JSON.stringify([
+        {
+          id: 'kn-1',
+          categoryId: 'kc-pcb',
+          title: 'PCB 圖',
+          content: '<p><img data-img-id="img-used-001" alt="diagram.png"></p>',
+          createdAt: '2026-12-10T00:00:00.000Z',
+          updatedAt: '2026-12-10T00:00:00.000Z',
+        },
+      ])
+    );
+
+    const fullBackup = await collectFullBackupData();
+    const images = fullBackup._images as Record<string, { id: string }>;
+    expect(Object.keys(images)).toEqual(['img-used-001']); // orphan excluded
+
+    const validation = validateBackupData(fullBackup);
+    expect(validation.ok).toBe(true);
+    if (validation.ok) {
+      expect(validation.summary).toContainEqual({ label: '圖片', value: 1 });
+    }
+
+    // Clear and restore
+    clearImageMemoryCache();
+    localStorage.clear();
+    expect(await getImageDataUrl('img-used-001')).toBeUndefined();
+
+    await applyFullBackupData(fullBackup);
+    expect(await getImageDataUrl('img-used-001')).toBe('data:image/png;base64,iVBORw0KGgo=');
   });
 });
