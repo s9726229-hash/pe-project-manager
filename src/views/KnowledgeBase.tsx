@@ -55,7 +55,7 @@ export default function KnowledgeBase({ knowledgeApi }: KnowledgeBaseProps) {
 
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [collapsedCatIds, setCollapsedCatIds] = useState<Set<string>>(() => new Set());
+  const [expandedCatIds, setExpandedCatIds] = useState<Set<string>>(() => new Set());
   const [managingCategories, setManagingCategories] = useState(false);
   const [confirmDeleteNoteId, setConfirmDeleteNoteId] = useState<string | null>(null);
   const [recentlyDeletedNote, setRecentlyDeletedNote] = useState<KnowledgeNote | null>(null);
@@ -90,7 +90,7 @@ export default function KnowledgeBase({ knowledgeApi }: KnowledgeBaseProps) {
     orderedAllNotes[0] ??
     null;
 
-  const allCollapsed = categories.length > 0 && categories.every((c) => collapsedCatIds.has(c.id));
+  const allCollapsed = categories.length > 0 && categories.every((c) => !expandedCatIds.has(c.id));
 
   useEffect(() => {
     if (focusTitle) {
@@ -100,7 +100,7 @@ export default function KnowledgeBase({ knowledgeApi }: KnowledgeBaseProps) {
   }, [focusTitle, selectedNoteId]);
 
   function toggleCategoryCollapse(id: string) {
-    setCollapsedCatIds((prev) => {
+    setExpandedCatIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
@@ -110,9 +110,9 @@ export default function KnowledgeBase({ knowledgeApi }: KnowledgeBaseProps) {
 
   function handleToggleAllCategories() {
     if (allCollapsed) {
-      setCollapsedCatIds(new Set());
+      setExpandedCatIds(new Set(categories.map((c) => c.id)));
     } else {
-      setCollapsedCatIds(new Set(categories.map((c) => c.id)));
+      setExpandedCatIds(new Set());
     }
   }
 
@@ -120,9 +120,9 @@ export default function KnowledgeBase({ knowledgeApi }: KnowledgeBaseProps) {
     const catId = targetCategoryId ?? selectedNote?.categoryId ?? categories[0]?.id;
     if (!catId) return;
     const id = addNote(catId, '', '');
-    setCollapsedCatIds((prev) => {
+    setExpandedCatIds((prev) => {
       const next = new Set(prev);
-      next.delete(catId);
+      next.add(catId);
       return next;
     });
     setSelectedNoteId(id);
@@ -159,9 +159,9 @@ export default function KnowledgeBase({ knowledgeApi }: KnowledgeBaseProps) {
       deleteToastTimerRef.current = null;
     }
     restoreNote?.(recentlyDeletedNote);
-    setCollapsedCatIds((prev) => {
+    setExpandedCatIds((prev) => {
       const next = new Set(prev);
-      next.delete(recentlyDeletedNote.categoryId);
+      next.add(recentlyDeletedNote.categoryId);
       return next;
     });
     setSelectedNoteId(recentlyDeletedNote.id);
@@ -171,9 +171,9 @@ export default function KnowledgeBase({ knowledgeApi }: KnowledgeBaseProps) {
   function handleMoveNoteCategory(note: KnowledgeNote, nextCategoryId: string) {
     if (!nextCategoryId || nextCategoryId === note.categoryId) return;
     updateNote(note.id, { categoryId: nextCategoryId });
-    setCollapsedCatIds((prev) => {
+    setExpandedCatIds((prev) => {
       const next = new Set(prev);
-      next.delete(nextCategoryId);
+      next.add(nextCategoryId);
       return next;
     });
   }
@@ -373,7 +373,7 @@ export default function KnowledgeBase({ knowledgeApi }: KnowledgeBaseProps) {
               categories.map((cat) => {
                 const catNotes = filteredNotes.filter((n) => n.categoryId === cat.id);
                 if (trimmedQuery && catNotes.length === 0) return null;
-                const isCollapsed = !trimmedQuery && collapsedCatIds.has(cat.id);
+                const isCollapsed = !trimmedQuery && !expandedCatIds.has(cat.id);
                 const hasSelectedNote = !!selectedNote && catNotes.some((n) => n.id === selectedNote.id);
 
                 return (
@@ -445,17 +445,38 @@ export default function KnowledgeBase({ knowledgeApi }: KnowledgeBaseProps) {
             </div>
           ) : (
             <>
-              <div className="px-5 py-3 border-b border-edge space-y-2 shrink-0">
-                {/* 標題列 ＋ 置頂 ＋ 刪除 */}
-                <div className="flex items-center gap-2">
-                  <input
-                    ref={titleInputRef}
-                    aria-label="筆記標題"
-                    className="flex-1 min-w-0 bg-transparent text-lg font-semibold outline-none text-ink placeholder:text-ink-faint"
-                    value={selectedNote.title === '（新筆記）' ? '' : (selectedNote.title ?? '')}
-                    placeholder="輸入標題..."
-                    onChange={(e) => updateNote(selectedNote.id, { title: e.target.value })}
-                  />
+              {/* 單列精簡標題與操作列 */}
+              <div className="px-4 py-2.5 border-b border-edge flex items-center justify-between gap-2.5 flex-wrap shrink-0">
+                <input
+                  ref={titleInputRef}
+                  aria-label="筆記標題"
+                  className="flex-1 min-w-[10rem] bg-transparent text-base font-semibold outline-none text-ink placeholder:text-ink-faint border-b border-transparent hover:border-edge focus:border-accent transition-colors"
+                  value={selectedNote.title === '（新筆記）' ? '' : (selectedNote.title ?? '')}
+                  placeholder="輸入標題..."
+                  onChange={(e) => updateNote(selectedNote.id, { title: e.target.value })}
+                />
+
+                <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                  <select
+                    aria-label="筆記所屬分類"
+                    title="筆記所屬分類"
+                    value={selectedNote.categoryId}
+                    onChange={(e) => handleMoveNoteCategory(selectedNote, e.target.value)}
+                    className="h-7 max-w-[12rem] bg-surface border border-edge/80 rounded-md px-2 text-xs text-ink-subtle outline-none cursor-pointer hover:text-ink"
+                  >
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.id} className="bg-panel text-ink">
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+
+                  <span
+                    className="text-[11px] font-mono text-ink-faint px-1 tabular-nums whitespace-nowrap"
+                    title={`最後更新：${formatDateTime(selectedNote.updatedAt)}`}
+                  >
+                    {formatDateTime(selectedNote.updatedAt)}
+                  </span>
 
                   <button
                     type="button"
@@ -503,43 +524,6 @@ export default function KnowledgeBase({ knowledgeApi }: KnowledgeBaseProps) {
                     >
                       <Trash2 size={14} />
                     </button>
-                  )}
-                </div>
-
-                {/* Metadata 列：一鍵切換分類 ＋ 最後更新時間 */}
-                <div className="flex items-center gap-3 flex-wrap text-xs text-ink-faint">
-                  <label className="flex items-center gap-1.5">
-                    分類
-                    <select
-                      aria-label="筆記所屬分類"
-                      value={selectedNote.categoryId}
-                      onChange={(e) => handleMoveNoteCategory(selectedNote, e.target.value)}
-                      className="bg-surface border border-edge/70 rounded px-2 py-0.5 text-xs text-ink-subtle outline-none cursor-pointer hover:text-ink"
-                    >
-                      {categories.map((c) => (
-                        <option key={c.id} value={c.id} className="bg-panel text-ink">
-                          {c.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <span>·</span>
-                  <span className="font-mono">最後更新 {formatDateTime(selectedNote.updatedAt)}</span>
-                  {hasHtmlTable(selectedNote.content) && (
-                    <>
-                      <span>·</span>
-                      <span className="inline-flex items-center gap-1 text-ink-muted">
-                        <Table2 size={11} aria-hidden="true" /> 含表格
-                      </span>
-                    </>
-                  )}
-                  {hasHtmlImage(selectedNote.content) && (
-                    <>
-                      <span>·</span>
-                      <span className="inline-flex items-center gap-1 text-ink-muted">
-                        <ImageIcon size={11} aria-hidden="true" /> 含圖片
-                      </span>
-                    </>
                   )}
                 </div>
               </div>

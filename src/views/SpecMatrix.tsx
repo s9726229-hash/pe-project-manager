@@ -792,7 +792,7 @@ export default function SpecMatrix({ projectsApi, specFieldsApi, programsApi, on
                                 className={`mt-1.5 h-1.5 w-1.5 rounded-full shrink-0 ${STATUS_DOT[p.status] ?? 'bg-info'}`}
                               />
                               <span
-                                className={`text-sm font-semibold leading-snug break-words flex-1 min-w-0 transition-colors ${
+                                className={`text-sm font-semibold leading-snug line-clamp-2 break-words flex-1 min-w-0 transition-colors ${
                                   isColHovered ? 'text-accent' : 'text-ink group-hover/col:text-accent'
                                 }`}
                               >

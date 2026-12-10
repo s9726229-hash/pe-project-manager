@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   applyBackupData,
   applyFullBackupData,
+  clearSelectedData,
   collectBackupData,
   collectFullBackupData,
   countRealProjects,
@@ -130,5 +131,58 @@ describe('backup service', () => {
 
     await applyFullBackupData(fullBackup);
     expect(await getImageDataUrl('img-used-001')).toBe('data:image/png;base64,iVBORw0KGgo=');
+  });
+
+  it('clears selected modules safely while remapping orphaned tasks and pruning unreferenced images', async () => {
+    clearImageMemoryCache();
+    await putImageRecord({
+      id: 'img-kb-1',
+      dataUrl: 'data:image/png;base64,iVBORw0KGgo=',
+      mimeType: 'image/png',
+      bytes: 12,
+      createdAt: '2026-12-10T00:00:00.000Z',
+    });
+    await putImageRecord({
+      id: 'img-note-1',
+      dataUrl: 'data:image/png;base64,iVBORw0KGgo=',
+      mimeType: 'image/png',
+      bytes: 12,
+      createdAt: '2026-12-10T00:00:00.000Z',
+    });
+
+    localStorage.setItem(
+      'pe-pm:' + STORAGE_KEYS.projects,
+      JSON.stringify([{ id: 'p-1', name: 'Model A', specValues: { f1: 'PASS' } }])
+    );
+    localStorage.setItem('pe-pm:' + STORAGE_KEYS.programs, JSON.stringify([{ id: 'pg-1', name: 'E28' }]));
+    localStorage.setItem(
+      'pe-pm:' + STORAGE_KEYS.notes,
+      JSON.stringify([{ id: 'n-1', projectId: 'p-1', content: '<img data-img-id="img-note-1">' }])
+    );
+    localStorage.setItem(
+      'pe-pm:' + STORAGE_KEYS.tasks,
+      JSON.stringify([{ id: 't-1', projectId: 'p-1', title: 'Check PCB' }])
+    );
+    localStorage.setItem(
+      'pe-pm:' + STORAGE_KEYS.knowledgeNotes,
+      JSON.stringify([{ id: 'kn-1', categoryId: 'kc-1', content: '<img data-img-id="img-kb-1">' }])
+    );
+    localStorage.setItem('pe-pm:' + STORAGE_KEYS.templates, JSON.stringify([{ id: 'tpl-1', name: 'Custom' }]));
+
+    // 僅清除「知識庫」：img-kb-1 應被清理，專案備忘引用的 img-note-1 應保留
+    await clearSelectedData(['knowledge']);
+    expect(localStorage.getItem('pe-pm:' + STORAGE_KEYS.knowledgeNotes)).toBeNull();
+    expect(await getImageDataUrl('img-kb-1')).toBeUndefined();
+    expect(await getImageDataUrl('img-note-1')).toBeDefined();
+
+    // 清除「專案與主控」（不勾待辦與範本）：任務自動改掛 DEFAULT_PROJECT_ID，範本保留不動
+    await clearSelectedData(['projects']);
+    expect(localStorage.getItem('pe-pm:' + STORAGE_KEYS.projects)).toBeNull();
+    expect(localStorage.getItem('pe-pm:' + STORAGE_KEYS.programs)).toBeNull();
+    expect(JSON.parse(localStorage.getItem('pe-pm:' + STORAGE_KEYS.tasks)!)).toEqual([
+      { id: 't-1', projectId: DEFAULT_PROJECT_ID, title: 'Check PCB' },
+    ]);
+    expect(localStorage.getItem('pe-pm:' + STORAGE_KEYS.templates)).not.toBeNull();
+    expect(await getImageDataUrl('img-note-1')).toBeUndefined();
   });
 });

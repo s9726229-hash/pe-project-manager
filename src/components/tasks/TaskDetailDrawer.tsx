@@ -3,7 +3,6 @@ import {
   AlertTriangle,
   CalendarDays,
   CheckSquare,
-  Clock,
   Flame,
   Plus,
   Trash2,
@@ -79,7 +78,6 @@ export default function TaskDetailDrawer({
   const refBadge = formatExternalRefBadge(task.externalRef);
   const selectableProjects = projects.filter((p) => p.id !== DEFAULT_PROJECT_ID);
   const postponeHistory = task.postponeHistory ?? [];
-  const followUpOverdue = !!task.followUpDate && task.followUpDate <= today && effectiveStatus !== '已完成';
 
   function updateField(patch: Partial<Task>) {
     onChange({ ...task!, ...patch });
@@ -255,87 +253,56 @@ export default function TaskDetailDrawer({
             </select>
           </div>
 
-          {/* 到期日（含快捷順延）＋ 下次追蹤日 */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <label className="text-[11px] font-medium text-ink-faint flex items-center gap-1">
-                  <CalendarDays size={11} /> 到期日{isParent ? '（推算）' : ''}
-                </label>
-                {overdueDays > 0 && (
-                  <span className="text-[10px] font-medium text-danger">延遲 {overdueDays} 天</span>
-                )}
+          {/* 到期日（含快捷順延） */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <label className="text-[11px] font-medium text-ink-faint flex items-center gap-1">
+                <CalendarDays size={11} /> 到期日{isParent ? '（推算）' : ''}
+              </label>
+              {overdueDays > 0 && (
+                <span className="text-[10px] font-medium text-danger">延遲 {overdueDays} 天</span>
+              )}
+            </div>
+            {isParent ? (
+              <div className="h-8 flex items-center px-2.5 rounded-lg border border-edge bg-surface/60 font-mono text-xs text-ink-subtle">
+                {effectiveDueDate ?? '—'}
               </div>
-              {isParent ? (
-                <div className="h-8 flex items-center px-2.5 rounded-lg border border-edge bg-surface/60 font-mono text-xs text-ink-subtle">
-                  {effectiveDueDate ?? '—'}
+            ) : (
+              <div className="flex items-center gap-2 flex-wrap">
+                <input
+                  type="date"
+                  aria-label="詳情到期日"
+                  value={task.dueDate ?? ''}
+                  onChange={(e) => onPostpone(task.id, e.target.value)}
+                  className="flex-1 min-w-[10rem] h-8 bg-surface border border-edge rounded-lg px-2.5 font-mono text-xs text-ink outline-none focus:border-accent"
+                />
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleQuickPostpone(3)}
+                    className="h-8 text-[11px] px-2.5 rounded-lg border border-edge bg-surface/70 text-ink-muted hover:text-accent hover:border-accent/50 transition-colors"
+                  >
+                    +3天
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleQuickPostpone(7)}
+                    className="h-8 text-[11px] px-2.5 rounded-lg border border-edge bg-surface/70 text-ink-muted hover:text-accent hover:border-accent/50 transition-colors"
+                  >
+                    +1週
+                  </button>
+                  {task.dueDate && (
+                    <button
+                      type="button"
+                      onClick={() => updateField({ dueDate: undefined })}
+                      className="h-8 text-[11px] px-2 rounded-lg text-ink-faint hover:text-ink transition-colors"
+                    >
+                      清除
+                    </button>
+                  )}
                 </div>
-              ) : (
-                <>
-                  <input
-                    type="date"
-                    aria-label="詳情到期日"
-                    value={task.dueDate ?? ''}
-                    onChange={(e) => onPostpone(task.id, e.target.value)}
-                    className="w-full h-8 bg-surface border border-edge rounded-lg px-2.5 font-mono text-xs text-ink outline-none focus:border-accent"
-                  />
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => handleQuickPostpone(3)}
-                      className="text-[11px] px-2 py-0.5 rounded border border-edge bg-surface/70 text-ink-muted hover:text-accent hover:border-accent/50"
-                    >
-                      +3天
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleQuickPostpone(7)}
-                      className="text-[11px] px-2 py-0.5 rounded border border-edge bg-surface/70 text-ink-muted hover:text-accent hover:border-accent/50"
-                    >
-                      +1週
-                    </button>
-                    {task.dueDate && (
-                      <button
-                        type="button"
-                        onClick={() => updateField({ dueDate: undefined })}
-                        className="text-[11px] px-2 py-0.5 rounded text-ink-faint hover:text-ink ml-auto"
-                      >
-                        清除
-                      </button>
-                    )}
-                  </div>
-                </>
-              )}
-            </div>
-
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <label className="text-[11px] font-medium text-ink-faint flex items-center gap-1">
-                  <Clock size={11} /> 下次追蹤日
-                </label>
-                {followUpOverdue && (
-                  <span className="text-[10px] font-medium text-danger">待追蹤</span>
-                )}
               </div>
-              <input
-                type="date"
-                aria-label="下次追蹤日"
-                value={task.followUpDate ?? ''}
-                onChange={(e) => updateField({ followUpDate: e.target.value || undefined })}
-                className={`w-full h-8 bg-surface border rounded-lg px-2.5 font-mono text-xs text-ink outline-none focus:border-accent ${
-                  followUpOverdue ? 'border-danger/60' : 'border-edge'
-                }`}
-              />
-              {task.followUpDate && (
-                <button
-                  type="button"
-                  onClick={() => updateField({ followUpDate: undefined })}
-                  className="text-[11px] text-ink-faint hover:text-ink"
-                >
-                  清除追蹤日
-                </button>
-              )}
-            </div>
+            )}
           </div>
 
           {/* 順延紀錄 */}

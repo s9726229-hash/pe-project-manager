@@ -106,8 +106,10 @@ export default function Projects({
     return (
       <ProjectDetail
         project={selectedProject}
+        allProjects={projects}
         programs={programs}
         onAddProgram={addProgram}
+        onSelectProject={(id) => { setSelectedProjectId(id); }}
         onBack={() => setSelectedProjectId(null)}
         onDelete={handleDeleteProject}
         onUpdateProject={updateProject}
@@ -133,8 +135,9 @@ export default function Projects({
         projects={projects}
         programs={programs}
         tasks={tasks}
-        onOpen={(id) => { setDetailInitialTab('SCHEDULE'); setSelectedProjectId(id); }}
+        onOpen={(id, tab) => { setDetailInitialTab(tab ?? 'SCHEDULE'); setSelectedProjectId(id); }}
         onNewProject={() => setShowNewProject(true)}
+        onUpdateProject={updateProject}
         onDelete={handleDeleteProject}
         onAddProgram={addProgram}
         onRenameProgram={renameProgram}

@@ -265,3 +265,86 @@ export function getAdjacentTableCell(
   const nextIdx = direction === 'next' ? idx + 1 : idx - 1;
   return allCells[nextIdx] ?? null;
 }
+
+/**
+ * 取得指定儲存格所在整列（含跨列／跨欄佔位）的所有實體儲存格。
+ */
+export function getRowCells(cell: HTMLTableCellElement): HTMLTableCellElement[] {
+  const table = cell.closest('table');
+  if (!table) return [];
+  const { placements, grid } = buildTableGrid(table);
+  const info = placements.get(cell);
+  if (!info) return [];
+  const seen = new Set<HTMLTableCellElement>();
+  const result: HTMLTableCellElement[] = [];
+  for (let r = info.startRow; r <= info.endRow; r++) {
+    for (const c of grid[r] ?? []) {
+      if (c && !seen.has(c)) {
+        seen.add(c);
+        result.push(c);
+      }
+    }
+  }
+  return result;
+}
+
+/**
+ * 取得指定儲存格所在整欄（依 2D 網格真實欄位置，自動對應合併儲存格）的所有實體儲存格。
+ */
+export function getColumnCells(cell: HTMLTableCellElement): HTMLTableCellElement[] {
+  const table = cell.closest('table');
+  if (!table) return [];
+  const { rows, placements, grid } = buildTableGrid(table);
+  const info = placements.get(cell);
+  if (!info) return [];
+  const seen = new Set<HTMLTableCellElement>();
+  const result: HTMLTableCellElement[] = [];
+  for (let r = 0; r < rows.length; r++) {
+    for (let c = info.startCol; c <= info.endCol; c++) {
+      const occ = grid[r]?.[c];
+      if (occ && !seen.has(occ)) {
+        seen.add(occ);
+        result.push(occ);
+      }
+    }
+  }
+  return result;
+}
+
+/**
+ * 取得整張表格的所有實體儲存格。
+ */
+export function getAllTableCells(cell: HTMLTableCellElement): HTMLTableCellElement[] {
+  const table = cell.closest('table');
+  if (!table) return [];
+  const result: HTMLTableCellElement[] = [];
+  for (const tr of Array.from(table.rows)) {
+    result.push(...Array.from(tr.cells));
+  }
+  return result;
+}
+
+/**
+ * 將選取的儲存格集合轉為 Excel 可直接貼上的 Tab 分隔純文字（TSV）。
+ */
+export function formatCellsAsTsv(cells: HTMLTableCellElement[]): string {
+  if (cells.length === 0) return '';
+  const table = cells[0].closest('table');
+  if (!table) {
+    return cells.map((c) => (c.textContent ?? '').replace(/\u00a0/g, ' ').trim()).join('\t');
+  }
+  const { placements } = buildTableGrid(table);
+  const byRow = new Map<number, Array<{ col: number; text: string }>>();
+  for (const c of cells) {
+    const info = placements.get(c);
+    if (!info) continue;
+    const text = (c.textContent ?? '').replace(/\u00a0/g, ' ').replace(/\r?\n/g, ' ').trim();
+    const list = byRow.get(info.startRow) ?? [];
+    list.push({ col: info.startCol, text });
+    byRow.set(info.startRow, list);
+  }
+  return Array.from(byRow.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([, items]) => items.sort((a, b) => a.col - b.col).map((i) => i.text).join('\t'))
+    .join('\n');
+}

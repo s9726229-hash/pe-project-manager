@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronsDownUp, ChevronsUpDown, Plus } from 'lucide-react';
+import { ChevronsDownUp, ChevronsUpDown, FolderPlus, Plus } from 'lucide-react';
 import type { Milestone } from '../../types';
 import {
   makeNewGroupMilestone,
@@ -13,11 +13,9 @@ import {
   findMilestoneById,
   flattenLeaves,
   isGroupMilestone,
-  isMilestoneDone,
   nextGroupOrder,
   removeMilestoneById,
 } from '../../services/milestoneUtils';
-import { localTodayIso } from '../../services/dateUtils';
 import MilestoneRow from './MilestoneRow';
 
 interface ScheduleTabProps {
@@ -33,12 +31,6 @@ export default function ScheduleTab({ milestones, projectStartDate, onChange }: 
   const hasGroups = milestones.some(isGroupMilestone);
   const leaves = flattenLeaves(milestones);
   const naCount = leaves.filter((l) => l.status === '不適用').length;
-  const applicableLeaves = leaves.filter((l) => l.status !== '不適用');
-  const doneCount = applicableLeaves.filter((l) => l.status === '已完成').length;
-  const today = localTodayIso();
-  const overdueCount = applicableLeaves.filter(
-    (l) => !isMilestoneDone(l) && !!l.plannedDate && l.plannedDate < today
-  ).length;
 
   function updateMilestone(updated: Milestone) {
     onChange(milestones.map((m) => (m.id === updated.id ? updated : m)));
@@ -82,63 +74,68 @@ export default function ScheduleTab({ milestones, projectStartDate, onChange }: 
   }
 
   return (
-    <div>
-      {milestones.length > 0 && (
-        <div className="flex items-center justify-between gap-3 mb-3 flex-wrap text-xs text-ink-faint">
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <span>
-              已完成 <span className="font-mono text-ink-subtle">{doneCount}/{applicableLeaves.length}</span> 項
-            </span>
-            {naCount > 0 && <span>· 不適用 {naCount} 項</span>}
-            {overdueCount > 0 && (
-              <span className="rounded border border-danger/30 bg-danger/10 px-1.5 py-0.5 text-[11px] font-medium text-danger">
-                逾期 {overdueCount} 項
-              </span>
-            )}
-          </div>
-          {hasGroups && (
-            <button
-              type="button"
-              onClick={handleToggleAllGroups}
-              className="flex items-center gap-1 rounded-md border border-edge bg-surface/60 px-2.5 py-1 text-xs text-ink-muted hover:text-ink hover:bg-surface transition-colors"
-            >
-              {allCollapsed ? (
-                <>
-                  <ChevronsUpDown size={13} aria-hidden="true" /> 全部展開
-                </>
-              ) : (
-                <>
-                  <ChevronsDownUp size={13} aria-hidden="true" /> 全部收合
-                </>
-              )}
-            </button>
+    <div className="space-y-3">
+      {/* 頂部統一工具列：新增項目／群組上移，與展開收合整合 */}
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={handleAddTopLevelLeaf}
+            className="inline-flex items-center gap-1 rounded-lg border border-edge bg-surface/70 px-2.5 py-1.5 text-xs font-medium text-ink-subtle hover:border-accent/50 hover:text-accent transition-colors"
+          >
+            <Plus size={13} aria-hidden="true" /> 新增項目
+          </button>
+          <button
+            type="button"
+            onClick={handleAddTopLevelGroup}
+            className="inline-flex items-center gap-1 rounded-lg border border-edge bg-surface/70 px-2.5 py-1.5 text-xs font-medium text-ink-subtle hover:border-accent/50 hover:text-accent transition-colors"
+          >
+            <FolderPlus size={13} aria-hidden="true" /> 新增群組
+          </button>
+          {naCount > 0 && (
+            <span className="text-xs text-ink-faint pl-1">不適用 {naCount} 項</span>
           )}
         </div>
+
+        {hasGroups && (
+          <button
+            type="button"
+            onClick={handleToggleAllGroups}
+            className="inline-flex items-center gap-1 rounded-lg border border-edge bg-surface/60 px-2.5 py-1.5 text-xs text-ink-muted hover:text-ink hover:bg-surface transition-colors"
+          >
+            {allCollapsed ? (
+              <>
+                <ChevronsUpDown size={13} aria-hidden="true" /> 全部展開
+              </>
+            ) : (
+              <>
+                <ChevronsDownUp size={13} aria-hidden="true" /> 全部收合
+              </>
+            )}
+          </button>
+        )}
+      </div>
+
+      {milestones.length === 0 ? (
+        <div className="rounded-xl border border-edge/70 bg-panel/40 px-4 py-8 text-center text-sm text-ink-faint">
+          此專案尚未設定排程里程碑，可點擊上方「新增項目」或「新增群組」建立。
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {milestones.map((m) => (
+            <MilestoneRow
+              key={m.id}
+              milestone={m}
+              collapseSignal={collapseSignal}
+              onChange={updateMilestone}
+              onStartDateChange={handleStartDateChange}
+              onEndDateChange={handleEndDateChange}
+              onAddSubItem={handleAddSubItem}
+              onDelete={handleDelete}
+            />
+          ))}
+        </div>
       )}
-
-      <div className="space-y-3 mb-4">
-        {milestones.map((m) => (
-          <MilestoneRow
-            key={m.id}
-            milestone={m}
-            collapseSignal={collapseSignal}
-            onChange={updateMilestone}
-            onStartDateChange={handleStartDateChange}
-            onEndDateChange={handleEndDateChange}
-            onAddSubItem={handleAddSubItem}
-            onDelete={handleDelete}
-          />
-        ))}
-      </div>
-
-      <div className="flex items-center gap-4">
-        <button type="button" onClick={handleAddTopLevelLeaf} className="text-sm text-accent hover:text-accent/80 flex items-center gap-1">
-          <Plus size={14} /> 新增項目
-        </button>
-        <button type="button" onClick={handleAddTopLevelGroup} className="text-sm text-accent hover:text-accent/80 flex items-center gap-1">
-          <Plus size={14} /> 新增群組
-        </button>
-      </div>
     </div>
   );
 }

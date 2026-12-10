@@ -1,5 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bold, Columns, Download, ImagePlus, Minus, Palette, Plus, Rows, Table2, Trash2, Undo2, X } from 'lucide-react';
+import {
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
+  Bold,
+  Columns,
+  Download,
+  ImagePlus,
+  Minus,
+  Palette,
+  Plus,
+  Rows,
+  Table2,
+  Trash2,
+  Undo2,
+  X,
+} from 'lucide-react';
 import {
   buildImageHtml,
   buildTableHtml,
@@ -8,13 +24,18 @@ import {
   RICH_COLOR_SENTINELS,
   sanitizeRichHtml,
   stripImageSrcForStorage,
+  type RichTextAlign,
   type RichTextColorKey,
 } from '../../services/richText';
 import { getImageDataUrl, saveImageFromFile } from '../../services/imageStore';
 import {
   deleteCurrentColumn,
   deleteCurrentRow,
+  formatCellsAsTsv,
   getAdjacentTableCell,
+  getAllTableCells,
+  getColumnCells,
+  getRowCells,
   insertColumnRight,
   insertRowBelow,
 } from '../../services/tableEditor';
@@ -70,8 +91,10 @@ export default function RichTextEditor({ value, onChange, placeholder, className
   const [uploadingImage, setUploadingImage] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
   const [lightbox, setLightbox] = useState<LightboxImage | null>(null);
+  const [selectedCellCount, setSelectedCellCount] = useState(0);
 
   const activeCellRef = useRef<HTMLTableCellElement | null>(null);
+  const selectedCellsRef = useRef<HTMLTableCellElement[]>([]);
   const undoStackRef = useRef<string[]>([]);
   const typedSinceSnapshotRef = useRef(false);
   const savedRange = useRef<Range | null>(null);
@@ -79,7 +102,46 @@ export default function RichTextEditor({ value, onChange, placeholder, className
   const lastSyncedHtmlRef = useRef<string>('');
 
   function getStorageHtml(): string {
-    return stripImageSrcForStorage(ref.current?.innerHTML ?? '');
+    const raw = ref.current?.innerHTML ?? '';
+    const cleanedSelection = raw.includes('rich-cell-selected')
+      ? raw
+          .replace(/\sclass="rich-cell-selected"/g, '')
+          .replace(/\brich-cell-selected\b/g, '')
+      : raw;
+    return stripImageSrcForStorage(cleanedSelection);
+  }
+
+  function clearCellSelection() {
+    if (selectedCellsRef.current.length === 0) return;
+    for (const c of selectedCellsRef.current) {
+      c.classList.remove('rich-cell-selected');
+      if (c.getAttribute('class')?.trim() === '') {
+        c.removeAttribute('class');
+      }
+    }
+    selectedCellsRef.current = [];
+    setSelectedCellCount(0);
+  }
+
+  function selectTableScope(mode: 'row' | 'col' | 'table') {
+    const cell = findCellFromSelection() ?? activeCellRef.current;
+    if (!cell || !ref.current?.contains(cell)) return;
+    clearCellSelection();
+    const cells =
+      mode === 'row'
+        ? getRowCells(cell)
+        : mode === 'col'
+          ? getColumnCells(cell)
+          : getAllTableCells(cell);
+    if (cells.length === 0) return;
+    for (const c of cells) {
+      c.classList.add('rich-cell-selected');
+    }
+    selectedCellsRef.current = cells;
+    activeCellRef.current = cell;
+    setSelectedCellCount(cells.length);
+    setInTable(true);
+    ref.current.focus();
   }
 
   function hydrateImagesInDom(container: HTMLElement | null) {
@@ -113,6 +175,8 @@ export default function RichTextEditor({ value, onChange, placeholder, className
     lastSyncedHtmlRef.current = stripImageSrcForStorage(ref.current.innerHTML);
     hydrateImagesInDom(ref.current);
     activeCellRef.current = null;
+    selectedCellsRef.current = [];
+    setSelectedCellCount(0);
     undoStackRef.current = [];
     typedSinceSnapshotRef.current = false;
     setCanUndo(false);
@@ -183,6 +247,7 @@ export default function RichTextEditor({ value, onChange, placeholder, className
     setCanUndo(undoStackRef.current.length > 0);
     typedSinceSnapshotRef.current = false;
     if (prevHtml === undefined || !ref.current) return;
+    clearCellSelection();
     ref.current.innerHTML = prevHtml;
     hydrateImagesInDom(ref.current);
     emitChange();
@@ -277,6 +342,7 @@ export default function RichTextEditor({ value, onChange, placeholder, className
   function runTableAction(action: (cell: HTMLTableCellElement) => HTMLTableCellElement | null) {
     const cell = findCellFromSelection() ?? activeCellRef.current;
     if (!cell || !ref.current?.contains(cell)) return;
+    clearCellSelection();
     pushUndoSnapshot();
     const nextCell = action(cell);
     emitChange();
@@ -291,7 +357,32 @@ export default function RichTextEditor({ value, onChange, placeholder, className
     }
   }
 
+  function handleCopy(e: React.ClipboardEvent<HTMLDivElement>) {
+    if (selectedCellsRef.current.length === 0) return;
+    const tsv = formatCellsAsTsv(selectedCellsRef.current);
+    if (!tsv) return;
+    e.preventDefault();
+    e.clipboardData.setData('text/plain', tsv);
+  }
+
   function handleKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (selectedCellsRef.current.length > 0) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        clearCellSelection();
+        return;
+      }
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault();
+        pushUndoSnapshot();
+        for (const cell of selectedCellsRef.current) {
+          cell.innerHTML = '&nbsp;';
+        }
+        emitChange();
+        return;
+      }
+    }
+
     // 剛做完表格／圖片異動後直接按 Ctrl+Z / Cmd+Z，優先復原該次異動；若中途已打過字，則保留原生文字復原並可點工具列「復原」鈕。
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
       if (undoStackRef.current.length > 0 && !typedSinceSnapshotRef.current) {
@@ -396,9 +487,101 @@ export default function RichTextEditor({ value, onChange, placeholder, className
     setShowTablePicker((v) => !v);
   }
 
+  function applyAlign(align: RichTextAlign) {
+    const editor = ref.current;
+    if (!editor) return;
+
+    // 1) 若已使用「選整列／選整欄／選整表」，一次套用到所有選取儲存格
+    if (selectedCellsRef.current.length > 0) {
+      pushUndoSnapshot();
+      for (const cell of selectedCellsRef.current) {
+        if (editor.contains(cell)) {
+          cell.setAttribute('data-align', align);
+        }
+      }
+      emitChange();
+      return;
+    }
+
+    // 2) 若滑鼠反白跨越多個儲存格，全部套用；否則套用在目前儲存格
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount > 0 && !sel.isCollapsed) {
+      const range = sel.getRangeAt(0);
+      if (editor.contains(range.commonAncestorContainer)) {
+        const intersectedCells = Array.from(editor.querySelectorAll<HTMLTableCellElement>('td, th')).filter((c) => {
+          try {
+            return range.intersectsNode(c);
+          } catch {
+            return false;
+          }
+        });
+        if (intersectedCells.length > 0) {
+          pushUndoSnapshot();
+          for (const c of intersectedCells) {
+            c.setAttribute('data-align', align);
+          }
+          emitChange();
+          return;
+        }
+      }
+    }
+
+    const activeCell = findCellFromSelection() ?? activeCellRef.current;
+    if (activeCell && editor.contains(activeCell)) {
+      pushUndoSnapshot();
+      activeCell.setAttribute('data-align', align);
+      emitChange();
+      return;
+    }
+
+    // 3) 一般段落文字對齊
+    if (sel && sel.rangeCount > 0) {
+      const node = sel.anchorNode;
+      const el = node?.nodeType === Node.ELEMENT_NODE ? (node as Element) : node?.parentElement;
+      const block = el?.closest('p, div');
+      if (block && block !== editor && editor.contains(block)) {
+        pushUndoSnapshot();
+        block.setAttribute('data-align', align);
+        emitChange();
+        return;
+      }
+    }
+  }
+
   function applyBold() {
     const editor = ref.current;
     if (!editor) return;
+
+    if (selectedCellsRef.current.length > 0) {
+      const cells = selectedCellsRef.current.filter((c) => editor.contains(c));
+      if (cells.length === 0) return;
+      pushUndoSnapshot();
+      const nonEmpty = cells.filter((c) => (c.textContent ?? '').replace(/\u00a0/g, '').trim().length > 0);
+      const allBold =
+        nonEmpty.length > 0 &&
+        nonEmpty.every((c) => {
+          const boldText = Array.from(c.querySelectorAll('b, strong'))
+            .map((el) => el.textContent ?? '')
+            .join('')
+            .replace(/\s+/g, '');
+          const totalText = (c.textContent ?? '').replace(/\u00a0/g, '').replace(/\s+/g, '');
+          return totalText.length > 0 && boldText.length >= totalText.length;
+        });
+
+      for (const c of nonEmpty) {
+        if (allBold) {
+          c.querySelectorAll('b, strong').forEach((el) => el.replaceWith(...el.childNodes));
+        } else {
+          c.querySelectorAll('b, strong').forEach((el) => el.replaceWith(...el.childNodes));
+          const strong = document.createElement('strong');
+          while (c.firstChild) strong.appendChild(c.firstChild);
+          c.appendChild(strong);
+        }
+      }
+      emitChange();
+      return;
+    }
+
     editor.focus();
     pushUndoSnapshot();
     if (typeof document.execCommand === 'function') {
@@ -410,6 +593,27 @@ export default function RichTextEditor({ value, onChange, placeholder, className
   function applyTextColor(colorKey: RichTextColorKey) {
     const editor = ref.current;
     if (!editor) return;
+
+    if (selectedCellsRef.current.length > 0) {
+      const cells = selectedCellsRef.current.filter((c) => editor.contains(c));
+      if (cells.length > 0) {
+        pushUndoSnapshot();
+        for (const c of cells) {
+          c.querySelectorAll('span[data-color]').forEach((el) => el.replaceWith(...el.childNodes));
+          const text = (c.textContent ?? '').replace(/\u00a0/g, '').trim();
+          if (colorKey !== 'default' && text.length > 0) {
+            const span = document.createElement('span');
+            span.setAttribute('data-color', colorKey);
+            while (c.firstChild) span.appendChild(c.firstChild);
+            c.appendChild(span);
+          }
+        }
+        emitChange();
+        setShowColorPicker(false);
+        return;
+      }
+    }
+
     const sel = window.getSelection();
     const hasLiveRange =
       !!sel &&
@@ -585,6 +789,41 @@ export default function RichTextEditor({ value, onChange, placeholder, className
 
         <span className="h-3.5 w-px bg-edge mx-0.5" aria-hidden="true" />
 
+        <div className="inline-flex items-center gap-0.5" role="group" aria-label="文字對齊">
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => applyAlign('left')}
+            title="靠左對齊"
+            aria-label="靠左對齊"
+            className="flex items-center justify-center text-xs text-ink-muted hover:text-ink px-1.5 py-1 rounded hover:bg-surface transition-colors"
+          >
+            <AlignLeft size={13} />
+          </button>
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => applyAlign('center')}
+            title="置中對齊"
+            aria-label="置中對齊"
+            className="flex items-center justify-center text-xs text-ink-muted hover:text-ink px-1.5 py-1 rounded hover:bg-surface transition-colors"
+          >
+            <AlignCenter size={13} />
+          </button>
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => applyAlign('right')}
+            title="靠右對齊"
+            aria-label="靠右對齊"
+            className="flex items-center justify-center text-xs text-ink-muted hover:text-ink px-1.5 py-1 rounded hover:bg-surface transition-colors"
+          >
+            <AlignRight size={13} />
+          </button>
+        </div>
+
+        <span className="h-3.5 w-px bg-edge mx-0.5" aria-hidden="true" />
+
         <button
           type="button"
           onClick={openTablePicker}
@@ -615,6 +854,50 @@ export default function RichTextEditor({ value, onChange, placeholder, className
 
         {inTable ? (
           <>
+            <span className="h-3.5 w-px bg-edge mx-0.5" aria-hidden="true" />
+            <div className="inline-flex items-center gap-1" role="group" aria-label="表格範圍選取">
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => selectTableScope('row')}
+                title="選取目前整列（可一次對齊、改粗體、改字色、複製或清空）"
+                className="text-xs px-2 py-1 rounded border border-edge bg-surface/60 text-ink-muted hover:border-accent/45 hover:text-accent transition-colors"
+              >
+                選整列
+              </button>
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => selectTableScope('col')}
+                title="選取目前整欄（可一次對齊、改粗體、改字色、複製或清空）"
+                className="text-xs px-2 py-1 rounded border border-edge bg-surface/60 text-ink-muted hover:border-accent/45 hover:text-accent transition-colors"
+              >
+                選整欄
+              </button>
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => selectTableScope('table')}
+                title="選取整張表格"
+                className="text-xs px-2 py-1 rounded border border-edge bg-surface/60 text-ink-muted hover:border-accent/45 hover:text-accent transition-colors"
+              >
+                選整表
+              </button>
+              {selectedCellCount > 0 && (
+                <span className="inline-flex items-center gap-1 rounded border border-accent/35 bg-accent/10 px-1.5 py-0.5 text-[11px] font-medium text-accent">
+                  已選 {selectedCellCount} 格
+                  <button
+                    type="button"
+                    aria-label="取消格選"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={clearCellSelection}
+                    className="hover:text-ink"
+                  >
+                    <X size={11} />
+                  </button>
+                </span>
+              )}
+            </div>
             <span className="h-3.5 w-px bg-edge mx-0.5" aria-hidden="true" />
             <button
               type="button"
@@ -720,9 +1003,11 @@ export default function RichTextEditor({ value, onChange, placeholder, className
         onInput={handleInput}
         onKeyDown={handleKeyDown}
         onKeyUp={syncActiveCell}
+        onMouseDown={clearCellSelection}
         onMouseUp={syncActiveCell}
         onFocus={syncActiveCell}
         onClick={handleEditorClick}
+        onCopy={handleCopy}
         onPaste={handlePaste}
         onDrop={handleDrop}
         onBlur={handleBlur}

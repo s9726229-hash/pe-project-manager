@@ -44,10 +44,15 @@ function makeApi(overrides: Partial<ReturnType<typeof useKnowledge>> = {}): Retu
 describe('KnowledgeBase (Plan A tree directory)', () => {
   afterEach(cleanup);
 
-  it('shows pinned notes, category tree with counts, spaced table preview, and supports search', () => {
+  it('starts with categories collapsed by default, shows pinned notes, supports expanding and search', () => {
     render(<KnowledgeBase knowledgeApi={makeApi()} />);
 
     expect(screen.getByText('常用置頂')).toBeTruthy();
+    // 預設分類收合，不直接展開一般分類內的筆記預覽
+    expect(screen.queryByText('Sourcer Nathan')).toBeNull();
+
+    // 展開「驗證條件」分類後顯示筆記與表格預覽
+    fireEvent.click(screen.getByRole('button', { name: /^驗證條件/ }));
     expect(screen.getByText('Sourcer Nathan')).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText('搜尋知識庫筆記'), { target: { value: '錫球' } });
@@ -97,7 +102,8 @@ describe('KnowledgeBase (Plan A tree directory)', () => {
     fireEvent.blur(getEditor());
     expect(updateNote).not.toHaveBeenCalled();
 
-    // Switch to n1 (non-pinned)
+    // Expand 驗證條件 category and switch to n1 (non-pinned)
+    fireEvent.click(screen.getByRole('button', { name: /^驗證條件/ }));
     fireEvent.click(screen.getByRole('button', { name: /PCB驗證條件/ }));
     expect(getEditor().textContent).toContain('Nathan');
 

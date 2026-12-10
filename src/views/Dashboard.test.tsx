@@ -190,7 +190,7 @@ describe('Dashboard workbench', () => {
     expect(screen.getAllByLabelText('緊急')).toHaveLength(2);
   });
 
-  it('shows a delayed project follow-up date but hides daily-misc details', () => {
+  it('omits legacy follow-up dates from delayed task cards', () => {
     vi.setSystemTime(new Date('2026-07-20T12:00:00Z'));
 
     render(
@@ -221,8 +221,7 @@ describe('Dashboard workbench', () => {
       />,
     );
 
-    expect(screen.getByText('追蹤 2026-07-22')).toBeTruthy();
-    expect(screen.getAllByText('追蹤 2026-07-22')).toHaveLength(1);
+    expect(screen.queryByText('追蹤 2026-07-22')).toBeNull();
   });
 
   it('shows blocker details in every project task tab but hides daily misc', () => {
@@ -293,7 +292,7 @@ describe('Dashboard workbench', () => {
     expect(screen.getByText('Waiting other task')).toBeTruthy();
   });
 
-  it('supports quick-adding a task and displays task notes summary on Dashboard', () => {
+  it('supports quick-adding a task and opens task detail drawer on click to view notes', () => {
     vi.setSystemTime(new Date(2026, 6, 20, 9, 0, 0));
     const addTask = vi.fn();
 
@@ -305,6 +304,10 @@ describe('Dashboard workbench', () => {
           ],
           setStatus: vi.fn(),
           addTask,
+          updateTask: vi.fn(),
+          postponeTask: vi.fn(),
+          addSubTask: vi.fn(),
+          deleteTask: vi.fn(),
         } as never}
         projectsApi={{ projects: [project] } as never}
         programsApi={{ programs: [] } as never}
@@ -313,7 +316,11 @@ describe('Dashboard workbench', () => {
       />,
     );
 
-    expect(screen.getByText('SI已更新，待回復')).toBeTruthy();
+    // 精簡列表不直接攤開長篇備註，點一下開啟右側詳情抽屜才顯示完整內容
+    expect(screen.queryByText('SI已更新，待回復')).toBeNull();
+    fireEvent.click(screen.getByText('SI確認'));
+    expect(screen.getByRole('dialog', { name: '任務詳情' })).toBeTruthy();
+    expect(screen.getByDisplayValue('SI已更新，待回復')).toBeTruthy();
 
     const quickInput = screen.getByLabelText('快速新增待辦');
     fireEvent.change(quickInput, { target: { value: '追蹤健鼎鋼板' } });

@@ -17,6 +17,7 @@ export function hasHtmlImage(html: string): boolean {
 const SAFE_IMAGE_ID_RE = /^[a-zA-Z0-9_-]{4,80}$/;
 
 export type RichTextColorKey = 'danger' | 'warning' | 'success' | 'accent' | 'muted' | 'default';
+export type RichTextAlign = 'left' | 'center' | 'right';
 
 export const ALLOWED_RICH_TEXT_COLORS = new Set<string>([
   'danger',
@@ -26,6 +27,8 @@ export const ALLOWED_RICH_TEXT_COLORS = new Set<string>([
   'muted',
   'default',
 ]);
+
+export const ALLOWED_RICH_TEXT_ALIGNS = new Set<string>(['left', 'center', 'right']);
 
 // 使用專屬 sentinel 色碼讓瀏覽器 execCommand('foreColor') 處理跨節點／跨表格選取，
 // 再立即轉為語意化 <span data-color="...">，確保暗色與暖白雙主題都維持高對比。
@@ -201,7 +204,11 @@ export function sanitizeRichHtml(html: string): string {
         tag === 'SPAN' &&
         name === 'data-color' &&
         ALLOWED_RICH_TEXT_COLORS.has(attr.value.trim());
-      if (!keepSpan && !keepColor) {
+      const keepAlign =
+        (tag === 'TD' || tag === 'TH' || tag === 'P' || tag === 'DIV') &&
+        name === 'data-align' &&
+        ALLOWED_RICH_TEXT_ALIGNS.has(attr.value.trim());
+      if (!keepSpan && !keepColor && !keepAlign) {
         el.removeAttribute(attr.name);
       }
     }

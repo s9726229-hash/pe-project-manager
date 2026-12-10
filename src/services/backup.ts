@@ -2,7 +2,13 @@ import { PREFERENCE_KEYS, STORAGE_KEYS } from './storage';
 import { localTodayIso } from './dateUtils';
 import { DEFAULT_PROJECT_ID } from '../hooks/useProjects';
 import { extractReferencedImageIds } from './richText';
-import { exportReferencedImages, importImagesMap, type StoredImage } from './imageStore';
+import {
+  clearAllImages,
+  exportReferencedImages,
+  importImagesMap,
+  pruneUnreferencedImages,
+  type StoredImage,
+} from './imageStore';
 
 export interface BackupCountSummary {
   label: string;
@@ -235,4 +241,99 @@ export async function parseBackupFile(file: File): Promise<BackupValidationOk> {
 export async function importBackup(file: File): Promise<void> {
   const { data } = await parseBackupFile(file);
   await applyFullBackupData(data);
+}
+
+export type ClearDataModule =
+  | 'projects'
+  | 'tasks'
+  | 'knowledge'
+  | 'templates'
+  | 'specMatrix'
+  | 'snapshots';
+
+function remapTasksToDefaultProject(): void {
+  const key = 'pe-pm:' + STORAGE_KEYS.tasks;
+  const raw = localStorage.getItem(key);
+  if (!raw) return;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return;
+    const remapTree = (item: unknown): unknown => {
+      if (!isPlainObject(item)) return item;
+      const next: Record<string, unknown> = { ...item, projectId: DEFAULT_PROJECT_ID };
+      if (Array.isArray(item.subTasks)) {
+        next.subTasks = item.subTasks.map(remapTree);
+      }
+      return next;
+    };
+    localStorage.setItem(key, JSON.stringify(parsed.map(remapTree)));
+  } catch { /* ignore */ }
+}
+
+function stripSpecValuesFromStoredProjects(): void {
+  const key = 'pe-pm:' + STORAGE_KEYS.projects;
+  const raw = localStorage.getItem(key);
+  if (!raw) return;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return;
+    const cleaned = parsed.map((item) => {
+      if (!isPlainObject(item)) return item;
+      const { specValues: _removed, ...rest } = item;
+      return rest;
+    });
+    localStorage.setItem(key, JSON.stringify(cleaned));
+  } catch { /* ignore */ }
+}
+
+/**
+ * 依使用者勾選的模組清除本機資料（支援局部清除或全部重置），並自動維持跨模組關聯與圖片庫一致性。
+ */
+export async function clearSelectedData(modules: ClearDataModule[]): Promise<void> {
+  const set = new Set<ClearDataModule>(modules);
+  if (set.size === 0) return;
+
+  if (set.has('projects')) {
+    localStorage.removeItem('pe-pm:' + STORAGE_KEYS.projects);
+    localStorage.removeItem('pe-pm:' + STORAGE_KEYS.programs);
+    localStorage.removeItem('pe-pm:' + STORAGE_KEYS.notes);
+    if (!set.has('tasks')) {
+      remapTasksToDefaultProject();
+    }
+  }
+
+  if (set.has('tasks')) {
+    localStorage.removeItem('pe-pm:' + STORAGE_KEYS.tasks);
+  }
+
+  if (set.has('knowledge')) {
+    localStorage.removeItem('pe-pm:' + STORAGE_KEYS.knowledgeCategories);
+    localStorage.removeItem('pe-pm:' + STORAGE_KEYS.knowledgeNotes);
+  }
+
+  if (set.has('templates')) {
+    localStorage.removeItem('pe-pm:' + STORAGE_KEYS.templateCategories);
+    localStorage.removeItem('pe-pm:' + STORAGE_KEYS.templates);
+  }
+
+  if (set.has('specMatrix')) {
+    localStorage.removeItem('pe-pm:' + STORAGE_KEYS.specSheets);
+    localStorage.removeItem('pe-pm:' + STORAGE_KEYS.specFields);
+    if (!set.has('projects')) {
+      stripSpecValuesFromStoredProjects();
+    }
+  }
+
+  if (set.has('snapshots')) {
+    localStorage.removeItem('pe-pm:snapshots');
+  }
+
+  // 同步清理圖片庫（IndexedDB）
+  if (set.has('projects') && set.has('knowledge')) {
+    await clearAllImages();
+  } else if (set.has('projects') || set.has('knowledge')) {
+    const remainingData = collectBackupData();
+    const keepIds = collectReferencedImageIdsFromData(remainingData);
+    await pruneUnreferencedImages(keepIds);
+  }
 }

@@ -62,7 +62,41 @@ html.theme-switching *::after {
 }
 
 .rich-editor th {
-  background: rgb(var(--theme-ink-muted) / 0.08);
+  background: rgb(var(--theme-surface) / 0.75);
+  color: rgb(var(--theme-ink));
+  font-weight: 700;
+  text-align: left;
+}
+
+.rich-editor b,
+.rich-editor strong {
+  font-weight: 800;
+  color: rgb(var(--theme-ink));
+  letter-spacing: 0.015em;
+  text-shadow: 0 0 0.45px currentColor;
+}
+
+.rich-editor [data-color] b,
+.rich-editor [data-color] strong {
+  color: inherit;
+}
+
+.rich-editor [data-align='left'] {
+  text-align: left;
+}
+
+.rich-editor [data-align='center'] {
+  text-align: center;
+}
+
+.rich-editor [data-align='right'] {
+  text-align: right;
+}
+
+.rich-editor .rich-cell-selected {
+  background: rgb(var(--theme-accent) / 0.18) !important;
+  outline: 1.5px solid rgb(var(--theme-accent) / 0.75);
+  outline-offset: -1.5px;
 }
 
 .rich-editor img {

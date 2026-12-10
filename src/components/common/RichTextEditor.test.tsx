@@ -106,4 +106,36 @@ describe('RichTextEditor', () => {
     expect(emitted).toContain('data-color="danger"');
     expect(emitted).toContain('重要');
   });
+
+  it('supports selecting a full column or row to batch-align and bold cells without storing selection classes', () => {
+    const onChange = vi.fn();
+    const { container } = render(
+      <RichTextEditor
+        value="<table><tbody><tr><td>M.2</td><td>SNDK</td></tr><tr><td>512GB</td><td>6</td></tr></tbody></table>"
+        onChange={onChange}
+      />
+    );
+
+    const secondColFirstCell = container.querySelectorAll('td')[1] as HTMLTableCellElement;
+    const range = document.createRange();
+    range.selectNodeContents(secondColFirstCell);
+    range.collapse(true);
+    const sel = window.getSelection();
+    sel?.removeAllRanges();
+    sel?.addRange(range);
+    fireEvent.mouseUp(container.querySelector('.rich-editor') as HTMLDivElement);
+
+    // 選整欄 → 應標記「已選 2 格」，套用置中對齊與粗體
+    fireEvent.click(screen.getByRole('button', { name: '選整欄' }));
+    expect(screen.getByText('已選 2 格')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: '置中對齊' }));
+    fireEvent.click(screen.getByRole('button', { name: '粗體' }));
+
+    const emitted = onChange.mock.calls[onChange.mock.calls.length - 1][0] as string;
+    expect(emitted).not.toContain('rich-cell-selected');
+    expect((emitted.match(/data-align="center"/g) ?? []).length).toBe(2);
+    expect(emitted).toContain('<strong>SNDK</strong>');
+    expect(emitted).toContain('<strong>6</strong>');
+  });
 });

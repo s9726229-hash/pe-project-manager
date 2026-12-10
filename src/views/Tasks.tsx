@@ -39,25 +39,19 @@ const TABS: TaskPageTab[] = ['全部', '待我處理', '等對方', '進行中',
 const BUCKET_ORDER: Bucket[] = ['overdue', 'today', 'week', 'actionMe', 'waitingOther', 'longTerm', 'done'];
 const BUCKET_META: Record<Bucket, { label: string; color: string }> = {
   overdue: { label: '延遲', color: 'text-danger' },
-  today: { label: '今天／待追蹤', color: 'text-warning' },
+  today: { label: '今天', color: 'text-warning' },
   week: { label: '本週', color: 'text-info' },
   actionMe: { label: '待我處理', color: 'text-accent' },
   waitingOther: { label: '等對方回覆', color: 'text-warning' },
-  longTerm: { label: '長期追蹤', color: 'text-info' },
+  longTerm: { label: '長期項目', color: 'text-info' },
   done: { label: '已完成', color: 'text-success' },
 };
-
-function hasOverdueFollowUp(task: Task, today: string): boolean {
-  if (getEffectiveStatus(task) === '已完成') return false;
-  if (task.followUpDate && task.followUpDate <= today) return true;
-  return (task.subTasks ?? []).some((s) => getEffectiveStatus(s) !== '已完成' && !!s.followUpDate && s.followUpDate <= today);
-}
 
 function getBucket(task: Task, today: string, weekEnd: string): Bucket {
   if (getEffectiveStatus(task) === '已完成') return 'done';
   const dueDate = getEffectiveDueDate(task);
   if (dueDate && dueDate < today) return 'overdue';
-  if ((dueDate && dueDate === today) || hasOverdueFollowUp(task, today)) return 'today';
+  if (dueDate && dueDate === today) return 'today';
   if (dueDate && dueDate <= weekEnd) return 'week';
   if (task.horizon === 'long') return 'longTerm';
   if (task.waitingOn === 'other') return 'waitingOther';
@@ -141,6 +135,8 @@ export default function Tasks({ tasksApi, projectsApi, programsApi }: TasksProps
     .sort((a, b) => (getEffectiveDueDate(a) ?? '9999-99-99').localeCompare(getEffectiveDueDate(b) ?? '9999-99-99'));
 
   const selectableProjects = projectsApi.projects.filter((p) => p.id !== DEFAULT_PROJECT_ID);
+
+  const doneTabLeafCount = countTaskLeaves(getTasksForTab(filteredTasks, '已完成', today));
 
   // 建立分組區段（依時間／球權 或 依主控專案）
   const sectionGroups: TaskSectionGroup[] = (() => {
@@ -392,6 +388,8 @@ export default function Tasks({ tasksApi, projectsApi, programsApi }: TasksProps
         {sectionGroups.map((group) => {
           const collapsed = isSectionCollapsed(group);
           const count = group.isDoneSection ? countTaskLeaves(group.tasks) : countOpenLeaves(group.tasks);
+          const inOpenParentDoneCount =
+            group.isDoneSection && activeTab === '全部' ? Math.max(0, doneTabLeafCount - count) : 0;
           return (
             <section key={group.id}>
               <button
@@ -406,7 +404,9 @@ export default function Tasks({ tasksApi, projectsApi, programsApi }: TasksProps
                   <ChevronDown size={14} className="text-ink-muted group-hover:text-ink shrink-0" />
                 )}
                 <span className={`text-xs font-semibold ${group.color}`}>{group.label}</span>
-                <span className="text-xs text-ink-faint tabular-nums">{count} 項</span>
+                <span className="text-xs text-ink-faint tabular-nums">
+                  {count} 項{inOpenParentDoneCount > 0 ? `（另有 ${inOpenParentDoneCount} 子項在未結任務內）` : ''}
+                </span>
                 <div className="h-px flex-1 bg-surface" />
               </button>
 

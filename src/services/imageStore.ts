@@ -271,6 +271,29 @@ export async function getImageStorageStats(): Promise<{ count: number; totalByte
   return { count: all.length, totalBytes };
 }
 
+export async function clearAllImages(): Promise<void> {
+  memoryCache.clear();
+  if (!hasIndexedDb()) return;
+  try {
+    const db = await openImageDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).clear();
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch { /* ignore */ }
+}
+
+export async function pruneUnreferencedImages(keepIds: Set<string>): Promise<void> {
+  const all = await listAllImages();
+  for (const img of all) {
+    if (!keepIds.has(img.id)) {
+      await deleteImage(img.id);
+    }
+  }
+}
+
 /** 測試輔助：清空記憶體快取（IndexedDB 僅於瀏覽器實際存在）。 */
 export function clearImageMemoryCache(): void {
   memoryCache.clear();

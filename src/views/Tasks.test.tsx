@@ -69,24 +69,25 @@ function makeProps() {
 describe('Tasks compact aligned list + detail drawer', () => {
   afterEach(cleanup);
 
-  it('surfaces overdue follow-up tasks, supports program grouping, and opens detail drawer on click', async () => {
+  it('supports program grouping and opens detail drawer without follow-up date on click', async () => {
     const user = userEvent.setup();
     const { tasksApi, projectsApi, programsApi, postponeTask } = makeProps();
 
     render(<Tasks tasksApi={tasksApi} projectsApi={projectsApi} programsApi={programsApi} />);
 
-    // 「全部」頁籤計數只算未完成（1），並浮出過期追蹤日標記「待追蹤」
+    // 「全部」頁籤計數只算未完成（1），且不顯示已移除的追蹤標記
     expect(screen.getByRole('tab', { name: /全部\s*1/ })).toBeTruthy();
-    expect(screen.getByText('待追蹤')).toBeTruthy();
+    expect(screen.queryByText('待追蹤')).toBeNull();
 
     // 切換「依主控」檢視
     await user.click(screen.getByRole('button', { name: '依主控' }));
     expect(screen.getByRole('button', { name: /E28.*1 項/ })).toBeTruthy();
 
-    // 點任務列開啟右側詳情抽屜，看到來源與快捷順延
+    // 點任務列開啟右側詳情抽屜，看到來源與快捷順延，不顯示下次追蹤日
     await user.click(screen.getByText('E28 溫濕度測試掉碟'));
     expect(screen.getByRole('dialog', { name: '任務詳情' })).toBeTruthy();
     expect(screen.getByText('來源：Mail 彭鎮岳')).toBeTruthy();
+    expect(screen.queryByLabelText('下次追蹤日')).toBeNull();
 
     await user.click(screen.getByRole('button', { name: '+3天' }));
     expect(postponeTask).toHaveBeenCalledWith('t1', '2099-12-23');

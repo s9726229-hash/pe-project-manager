@@ -65,7 +65,7 @@ function makeCalendarApis() {
 describe('Calendar', () => {
   afterEach(cleanup);
 
-  it('displays task dueDate, task followUpDate, and milestones, hides completed by default, and flags earlier overdue tasks', () => {
+  it('displays task dueDate and milestones, hides completed by default, and flags earlier overdue tasks', () => {
     const { tasksApi, projectsApi } = makeCalendarApis();
     const onNavigate = vi.fn();
 
@@ -79,9 +79,9 @@ describe('Calendar', () => {
       />,
     );
 
-    // Today's detail panel shows dueDate task, followUpDate task, and milestone, but hides completed task by default
+    // Today's detail panel shows dueDate task and milestone, omits legacy followUpDate entry, and hides completed task by default
     expect(screen.getAllByText(/確認樣品交期/).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText(/追板廠回覆/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText(/追板廠回覆/)).toBeNull();
     expect(screen.getAllByText(/SMT報告/).length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText('已結案待辦')).toBeNull();
 

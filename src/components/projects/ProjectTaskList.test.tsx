@@ -16,25 +16,30 @@ describe('ProjectTaskList', () => {
 
   it('shows only tasks linked to the current project', () => {
     render(<ProjectTaskList projectId="alpha" tasks={[
-      task({ id: 'alpha-task', title: 'Alpha 隞餃?' }),
-      task({ id: 'beta-task', projectId: 'beta', title: 'Beta 隞餃?' }),
+      task({ id: 'alpha-task', title: 'Alpha 任務' }),
+      task({ id: 'beta-task', projectId: 'beta', title: 'Beta 任務' }),
     ]} />);
 
-    expect(screen.getByText('Alpha 隞餃?')).toBeTruthy();
-    expect(screen.queryByText('Beta 隞餃?')).toBeNull();
+    expect(screen.getByText('Alpha 任務')).toBeTruthy();
+    expect(screen.queryByText('Beta 任務')).toBeNull();
   });
 
-  it('orders linked tasks by due date', () => {
+  it('orders linked tasks by due date and opens detail drawer on click', () => {
     render(<ProjectTaskList
       projectId="alpha"
       tasks={[
         task({ id: 'later', title: 'Later', dueDate: '2026-08-01' }),
-        task({ id: 'sooner', title: 'Sooner', dueDate: '2026-07-01' }),
+        task({ id: 'sooner', title: 'Sooner', dueDate: '2026-07-01', notes: 'Check spec' }),
       ]}
     />);
 
-    const titles = screen.getAllByRole('textbox').map((element) => (element as HTMLInputElement).value);
-    expect(titles).toEqual(['Sooner', 'Later']);
+    const soonerEl = screen.getByText('Sooner');
+    const laterEl = screen.getByText('Later');
+    expect(soonerEl.compareDocumentPosition(laterEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    fireEvent.click(soonerEl);
+    expect(screen.getByRole('dialog', { name: '任務詳情' })).toBeTruthy();
+    expect(screen.queryByLabelText('下次追蹤日')).toBeNull();
   });
 
   it('explains when the project has no linked tasks', () => {
@@ -61,10 +66,9 @@ describe('ProjectTaskList', () => {
       />,
     );
 
-    const taskInputs = screen.getAllByRole('textbox').map((el) => (el as HTMLInputElement).value);
-    // Index 0 is the inline quick-add input (''), followed by parent then child then later leaf
-    expect(taskInputs[1]).toBe('Earlier Parent');
-    expect(taskInputs[taskInputs.length - 1]).toBe('Later Leaf');
+    const parentEl = screen.getByText('Earlier Parent');
+    const laterEl = screen.getByText('Later Leaf');
+    expect(parentEl.compareDocumentPosition(laterEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText('新增此專案任務'), { target: { value: 'New Project Task' } });
     fireEvent.click(screen.getByRole('button', { name: '新增' }));
@@ -75,11 +79,13 @@ describe('ProjectTaskList', () => {
   });
 
   it('folds completed project tasks by default and can expand same-program platform tasks', () => {
+    const onChange = vi.fn();
     render(
       <ProjectTaskList
         projectId="alpha"
         programId="e28"
         programName="E28"
+        onChange={onChange}
         tasks={[
           task({ id: 'open-1', title: 'Open Task', status: '進行中' }),
           task({ id: 'done-1', title: 'Done Task', status: '已完成' }),
@@ -88,14 +94,17 @@ describe('ProjectTaskList', () => {
       />,
     );
 
-    expect(screen.getByDisplayValue('Open Task')).toBeTruthy();
-    expect(screen.queryByDisplayValue('Done Task')).toBeNull();
-    expect(screen.queryByDisplayValue('E28 Shared Task')).toBeNull();
+    expect(screen.getByText('Open Task')).toBeTruthy();
+    expect(screen.queryByText('Done Task')).toBeNull();
+    expect(screen.queryByText('E28 Shared Task')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: /已完成.*1 項/ }));
-    expect(screen.getByDisplayValue('Done Task')).toBeTruthy();
+    expect(screen.getByText('Done Task')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /同主控（E28）平台任務/ }));
-    expect(screen.getByDisplayValue('E28 Shared Task')).toBeTruthy();
+    expect(screen.getByText('E28 Shared Task')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: '歸入此專案' }));
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ id: 'plat-1', projectId: 'alpha' }));
   });
 });

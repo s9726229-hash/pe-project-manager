@@ -28,7 +28,7 @@ type KindFilter = 'ALL' | 'TASK' | 'MILESTONE';
 
 interface CalendarEntry {
   id: string;
-  kind: 'task' | 'followUp' | 'milestone';
+  kind: 'task' | 'milestone';
   label: string;
   shortPrefix?: string;
   projectName?: string;
@@ -104,7 +104,7 @@ export default function Calendar({ tasksApi, projectsApi, programsApi, onNavigat
     return projectId === scopeFilter;
   }
 
-  // 收集全部待辦（預計完成日 dueDate ＋ 下次追蹤日 followUpDate）與專案里程碑（預計完成日 plannedDate）
+  // 收集全部待辦（預計完成日 dueDate）與專案里程碑（預計完成日 plannedDate）
   const { entriesByDate, earlierOverdueTaskCount, monthAgenda } = useMemo(() => {
     const map = new Map<string, CalendarEntry[]>();
     const monthPrefix = `${year}-${String(month + 1).padStart(2, '0')}-`;
@@ -156,23 +156,6 @@ export default function Calendar({ tasksApi, projectsApi, programsApi, onNavigat
           overdue: !done && t.dueDate < todayStr,
         });
       }
-
-      if (!done && t.followUpDate && t.followUpDate !== t.dueDate) {
-        push(t.followUpDate, {
-          id: `task-follow-${t.id}`,
-          kind: 'followUp',
-          label: t.title,
-          shortPrefix: prefix,
-          projectName: scopeLabel,
-          projectId: t.projectId,
-          programId: taskProgramId,
-          taskId: t.id,
-          taskStatus: t.status ?? '待辦',
-          dueDate: t.dueDate,
-          done: false,
-          overdue: t.followUpDate < todayStr,
-        });
-      }
     }
 
     if (kindFilter !== 'TASK') {
@@ -204,12 +187,12 @@ export default function Calendar({ tasksApi, projectsApi, programsApi, onNavigat
       }
     }
 
-    // 每日內部排序：逾期未完成 → 待辦/追蹤 → 里程碑 → 已完成
+    // 每日內部排序：逾期未完成 → 待辦 → 里程碑 → 已完成
     for (const list of map.values()) {
       list.sort((a, b) => {
         if (a.done !== b.done) return a.done ? 1 : -1;
         if (a.overdue !== b.overdue) return a.overdue ? -1 : 1;
-        const order = { task: 0, followUp: 1, milestone: 2 };
+        const order = { task: 0, milestone: 1 };
         return order[a.kind] - order[b.kind];
       });
     }
@@ -260,7 +243,6 @@ export default function Calendar({ tasksApi, projectsApi, programsApi, onNavigat
     if (e.done) return 'text-ink-faint line-through bg-surface/30';
     if (e.overdue) return 'bg-danger/15 text-danger';
     if (e.kind === 'task') return 'bg-info/15 text-info';
-    if (e.kind === 'followUp') return 'bg-accent/15 text-accent';
     return 'bg-warning/15 text-warning';
   }
 
@@ -370,9 +352,6 @@ export default function Calendar({ tasksApi, projectsApi, programsApi, onNavigat
             <span className="w-2 h-2 rounded-full bg-info inline-block" /> 待辦預計完成
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-accent inline-block" /> 待辦追蹤日
-          </span>
-          <span className="flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-warning inline-block" /> 專案里程碑
           </span>
           <span className="flex items-center gap-1.5">
@@ -465,12 +444,7 @@ export default function Calendar({ tasksApi, projectsApi, programsApi, onNavigat
 
                   <div className="space-y-0.5 min-h-0 overflow-hidden">
                     {visibleEntries.map((e) => {
-                      const pillText =
-                        e.kind === 'followUp'
-                          ? `追蹤:${e.label}`
-                          : e.shortPrefix
-                            ? `${e.shortPrefix}·${e.label}`
-                            : e.label;
+                      const pillText = e.shortPrefix ? `${e.shortPrefix}·${e.label}` : e.label;
                       return (
                         <div
                           key={e.id}
@@ -529,12 +503,10 @@ export default function Calendar({ tasksApi, projectsApi, programsApi, onNavigat
                           className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${
                             e.kind === 'task'
                               ? 'bg-info/15 text-info'
-                              : e.kind === 'followUp'
-                                ? 'bg-accent/15 text-accent'
-                                : 'bg-warning/15 text-warning'
+                              : 'bg-warning/15 text-warning'
                           }`}
                         >
-                          {e.kind === 'task' ? '待辦到期' : e.kind === 'followUp' ? '待辦追蹤' : '里程碑'}
+                          {e.kind === 'task' ? '待辦到期' : '里程碑'}
                         </span>
                         {e.overdue && !e.done && (
                           <span className="text-[10px] px-1.5 py-0.5 rounded bg-danger/15 text-danger font-medium">
@@ -573,9 +545,6 @@ export default function Calendar({ tasksApi, projectsApi, programsApi, onNavigat
 
                     <div className="flex items-center justify-between gap-2 text-[11px] text-ink-faint">
                       <span className="truncate">{e.projectName ?? '日常行政/雜項'}</span>
-                      {e.kind === 'followUp' && e.dueDate && (
-                        <span className="font-mono shrink-0">到期 {e.dueDate}</span>
-                      )}
                       {e.kind !== 'milestone' && (
                         <button
                           type="button"

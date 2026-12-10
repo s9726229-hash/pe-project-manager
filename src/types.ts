@@ -85,6 +85,7 @@ export interface Task {
   projectId: string;
   title: string;
   notes?: string;
+  /** @deprecated 歷史欄位（保留相容舊備份，介面已停用） */
   followUpDate?: string;
   blocker?: string;
   dueDate?: string;

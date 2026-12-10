@@ -62,28 +62,27 @@ describe('StepEditor', () => {
     ]);
   });
 
-  it('shows clear group headers and only exposes durations as numeric fields', () => {
+  it('uses left parallel rail indicators without centered dividers and exposes durations as numeric fields', () => {
     render(<StepEditor steps={steps} onChange={vi.fn()} />);
 
-    expect(screen.getAllByText('第 1 組')).toHaveLength(2);
-    expect(screen.getByText('並行啟動')).toBeTruthy();
-    expect(screen.getByText('群組工期 3 天')).toBeTruthy();
+    expect(screen.queryByText('並行啟動')).toBeNull();
+    expect(screen.queryByText('依序啟動')).toBeNull();
+    expect(screen.getAllByTitle('第 1 批並行（共 2 項，批次工期 3 天）')).toHaveLength(2);
+    expect(screen.getByTitle('第 2 步（工期 2 天）')).toBeTruthy();
     expect(screen.getAllByRole('spinbutton')).toHaveLength(3);
     expect(screen.getAllByRole('spinbutton')[0].className).toContain('w-20');
     expect(screen.getAllByRole('spinbutton')[0].className).toContain('text-sm');
     expect(screen.getAllByRole('spinbutton')[0].className).toContain('border');
-    expect(screen.queryByText(/群組\s*\d/)).toBeNull();
   });
 
-  it('uses the full group header for top-level parallel steps', () => {
+  it('uses unified left parallel rail table for top-level parallel leaf steps', () => {
     render(<StepEditor steps={[
       { id: 'electrical', name: '電性驗證', groupOrder: 1, durationDays: 3 },
       { id: 'mechanical', name: '機構驗證', groupOrder: 1, durationDays: 5 },
     ]} onChange={vi.fn()} />);
 
-    expect(screen.getByText('第 1 組')).toBeTruthy();
-    expect(screen.getByText('並行啟動')).toBeTruthy();
-    expect(screen.getByText('群組工期 5 天')).toBeTruthy();
+    expect(screen.queryByText('並行啟動')).toBeNull();
+    expect(screen.getAllByTitle('第 1 批並行（共 2 項，批次工期 5 天）')).toHaveLength(2);
   });
 
   it('moves a task to its next group and adds a task parallel to its group', async () => {

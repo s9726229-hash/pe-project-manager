@@ -50,11 +50,11 @@ export default function TemplateManager({ templatesApi }: TemplateManagerProps) 
   } = templatesApi;
 
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
-  const [collapsedCatIds, setCollapsedCatIds] = useState<Set<string>>(() => new Set());
+  const [expandedCatIds, setExpandedCatIds] = useState<Set<string>>(() => new Set());
   const [managingCategories, setManagingCategories] = useState(false);
   const [confirmDeleteTemplateId, setConfirmDeleteTemplateId] = useState<string | null>(null);
   const [collapseSignal, setCollapseSignal] = useState<{ collapsed: boolean; seq: number } | undefined>(undefined);
-  const [allStagesCollapsed, setAllStagesCollapsed] = useState(false);
+  const [allStagesCollapsed, setAllStagesCollapsed] = useState(true);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const [focusName, setFocusName] = useState(false);
 
@@ -74,13 +74,15 @@ export default function TemplateManager({ templatesApi }: TemplateManagerProps) 
   }, [focusName, selectedTemplateId]);
 
   useEffect(() => {
-    setAllStagesCollapsed(false);
+    setAllStagesCollapsed(true);
     setCollapseSignal(undefined);
     setConfirmDeleteTemplateId(null);
   }, [activeTemplate?.id]);
 
+  const allCatsCollapsed = categories.length > 0 && categories.every((c) => !expandedCatIds.has(c.id));
+
   function toggleCategoryCollapse(id: string) {
-    setCollapsedCatIds((prev) => {
+    setExpandedCatIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
@@ -88,13 +90,21 @@ export default function TemplateManager({ templatesApi }: TemplateManagerProps) 
     });
   }
 
+  function handleToggleAllCategories() {
+    if (allCatsCollapsed) {
+      setExpandedCatIds(new Set(categories.map((c) => c.id)));
+    } else {
+      setExpandedCatIds(new Set());
+    }
+  }
+
   function handleCreateTemplate(targetCategoryId?: string) {
     const catId = targetCategoryId ?? activeTemplate?.categoryId ?? categories[0]?.id;
     if (!catId) return;
     const id = addTemplate(catId, '新範本');
-    setCollapsedCatIds((prev) => {
+    setExpandedCatIds((prev) => {
       const next = new Set(prev);
-      next.delete(catId);
+      next.add(catId);
       return next;
     });
     setSelectedTemplateId(id);
@@ -186,6 +196,20 @@ export default function TemplateManager({ templatesApi }: TemplateManagerProps) 
       <div className="flex gap-4 flex-1 min-h-[540px] h-[calc(100vh-8.5rem)]">
         {/* 左側分類樹狀目錄 */}
         <aside className="w-72 shrink-0 flex flex-col bg-panel/60 border border-edge rounded-xl overflow-hidden">
+          {categories.length > 0 && (
+            <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-edge shrink-0">
+              <span className="text-xs font-medium text-ink-muted">範本分類</span>
+              <button
+                type="button"
+                onClick={handleToggleAllCategories}
+                title={allCatsCollapsed ? '全部展開分類' : '全部收合分類'}
+                aria-label={allCatsCollapsed ? '全部展開分類' : '全部收合分類'}
+                className="flex h-6 w-6 items-center justify-center rounded-md border border-edge bg-surface text-ink-muted hover:text-ink transition-colors"
+              >
+                {allCatsCollapsed ? <ChevronsUpDown size={12} /> : <ChevronsDownUp size={12} />}
+              </button>
+            </div>
+          )}
           <div className="flex-1 overflow-y-auto p-2 space-y-2.5">
             {categories.length === 0 ? (
               <p className="text-xs text-ink-faint text-center py-8 px-4">
@@ -194,7 +218,7 @@ export default function TemplateManager({ templatesApi }: TemplateManagerProps) 
             ) : (
               categories.map((cat) => {
                 const catTemplates = templates.filter((t) => t.categoryId === cat.id);
-                const isCollapsed = collapsedCatIds.has(cat.id);
+                const isCollapsed = !expandedCatIds.has(cat.id);
                 const hasActive = !!activeTemplate && catTemplates.some((t) => t.id === activeTemplate.id);
 
                 return (
@@ -296,16 +320,63 @@ export default function TemplateManager({ templatesApi }: TemplateManagerProps) 
             </div>
           ) : (
             <>
-              {/* 固定頂部工具列 */}
-              <div className="px-5 py-3 border-b border-edge space-y-2 shrink-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <input
-                    ref={nameInputRef}
-                    aria-label="範本名稱"
-                    className="flex-1 min-w-[12rem] bg-transparent text-lg font-semibold outline-none text-ink border-b border-transparent hover:border-edge focus:border-accent transition-colors"
-                    value={activeTemplate.name}
-                    onChange={(e) => renameTemplate(activeTemplate.id, e.target.value)}
-                  />
+              {/* 固定頂部單列工具列 */}
+              <div className="px-4 py-2.5 border-b border-edge flex items-center justify-between gap-2.5 flex-wrap shrink-0">
+                <input
+                  ref={nameInputRef}
+                  aria-label="範本名稱"
+                  className="flex-1 min-w-[10rem] bg-transparent text-base font-semibold outline-none text-ink border-b border-transparent hover:border-edge focus:border-accent transition-colors"
+                  value={activeTemplate.name}
+                  onChange={(e) => renameTemplate(activeTemplate.id, e.target.value)}
+                />
+
+                <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                  <select
+                    aria-label="範本所屬分類"
+                    title="範本所屬分類"
+                    value={activeTemplate.categoryId}
+                    onChange={(e) => {
+                      moveTemplateCategory(activeTemplate.id, e.target.value);
+                      setExpandedCatIds((prev) => {
+                        const next = new Set(prev);
+                        next.add(e.target.value);
+                        return next;
+                      });
+                    }}
+                    className="h-7 max-w-[11rem] bg-surface border border-edge/80 rounded-md px-2 text-xs text-ink-subtle outline-none cursor-pointer hover:text-ink"
+                  >
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.id} className="bg-panel text-ink">
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+
+                  {activeSummary && (
+                    <span className="text-[11px] font-mono text-ink-faint px-1 tabular-nums whitespace-nowrap">
+                      {activeSummary.stageCount > 0 ? `${activeSummary.stageCount} 階段 · ` : ''}
+                      {activeSummary.leafCount} 項
+                      {activeSummary.totalDays > 0 ? ` · ${activeSummary.totalDays} 天` : ''}
+                    </span>
+                  )}
+
+                  {activeHasGroups && (
+                    <button
+                      type="button"
+                      onClick={handleToggleAllStages}
+                      className="flex h-7 items-center gap-1 rounded-md border border-edge bg-surface/60 px-2 text-xs text-ink-muted hover:text-ink hover:bg-surface transition-colors shrink-0"
+                    >
+                      {allStagesCollapsed ? (
+                        <>
+                          <ChevronsUpDown size={12} aria-hidden="true" /> 全部展開
+                        </>
+                      ) : (
+                        <>
+                          <ChevronsDownUp size={12} aria-hidden="true" /> 全部收合
+                        </>
+                      )}
+                    </button>
+                  )}
 
                   <button
                     type="button"
@@ -362,68 +433,14 @@ export default function TemplateManager({ templatesApi }: TemplateManagerProps) 
                     </button>
                   )}
                 </div>
-
-                {/* 第二列：分類切換 ＋ 工期摘要 ＋ 全部收合／展開 */}
-                <div className="flex items-center justify-between gap-3 flex-wrap text-xs text-ink-faint">
-                  <div className="flex items-center gap-3 flex-wrap">
-                    <label className="flex items-center gap-1.5">
-                      分類
-                      <select
-                        aria-label="範本所屬分類"
-                        value={activeTemplate.categoryId}
-                        onChange={(e) => {
-                          moveTemplateCategory(activeTemplate.id, e.target.value);
-                          setCollapsedCatIds((prev) => {
-                            const next = new Set(prev);
-                            next.delete(e.target.value);
-                            return next;
-                          });
-                        }}
-                        className="bg-surface border border-edge/70 rounded px-2 py-0.5 text-xs text-ink-subtle outline-none cursor-pointer hover:text-ink"
-                      >
-                        {categories.map((c) => (
-                          <option key={c.id} value={c.id} className="bg-panel text-ink">
-                            {c.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    {activeSummary && (
-                      <>
-                        <span>·</span>
-                        <span className="font-mono text-ink-muted">
-                          {activeSummary.stageCount > 0 ? `${activeSummary.stageCount} 階段 · ` : ''}
-                          共 {activeSummary.leafCount} 項
-                          {activeSummary.totalDays > 0 ? ` · 預估總工期 ${activeSummary.totalDays} 天` : ''}
-                        </span>
-                      </>
-                    )}
-                  </div>
-
-                  {activeHasGroups && (
-                    <button
-                      type="button"
-                      onClick={handleToggleAllStages}
-                      className="flex items-center gap-1 rounded-md border border-edge bg-surface/60 px-2 py-0.5 text-xs text-ink-muted hover:text-ink hover:bg-surface transition-colors"
-                    >
-                      {allStagesCollapsed ? (
-                        <>
-                          <ChevronsUpDown size={12} aria-hidden="true" /> 全部展開
-                        </>
-                      ) : (
-                        <>
-                          <ChevronsDownUp size={12} aria-hidden="true" /> 全部收合
-                        </>
-                      )}
-                    </button>
-                  )}
-                </div>
               </div>
 
               {/* 獨立捲動的步驟編輯區 */}
               <div className="flex-1 overflow-y-auto p-5">
                 <StepEditor
+                  key={activeTemplate.id}
                   steps={activeTemplate.steps}
+                  defaultCollapsed
                   collapseSignal={collapseSignal}
                   onChange={(steps) => updateTemplateSteps(activeTemplate.id, steps)}
                 />

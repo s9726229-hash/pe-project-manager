@@ -79,6 +79,9 @@ describe('ProjectDetail', () => {
     fireEvent.change(screen.getByLabelText('專案狀態'), { target: { value: '暫停' } });
     expect(onUpdateProject).toHaveBeenCalledWith('project-1', { status: '暫停' });
 
+    fireEvent.click(screen.getByRole('button', { name: /編輯資料/ }));
+    expect(screen.getByRole('dialog', { name: '編輯專案資料' })).toBeTruthy();
+
     fireEvent.change(screen.getByLabelText('啟動日'), { target: { value: '2026-07-10' } });
     expect(onUpdateProject).toHaveBeenCalledWith('project-1', { startDate: '2026-07-10' });
     expect(screen.getByRole('button', { name: '重算排程' })).toBeTruthy();
@@ -140,5 +143,56 @@ describe('ProjectDetail', () => {
     const updatedStage = onUpdateMilestones.mock.calls[0][1][0];
     expect(updatedStage.subMilestones.find((m: { id: string }) => m.id === 's-na').status).toBe('不適用');
     expect(updatedStage.subMilestones.find((m: { id: string }) => m.id === 's-open').status).toBe('已完成');
+  });
+
+  it('renders compact read-only header, opens edit drawer on demand, and supports switching projects via breadcrumb dropdown', () => {
+    const onSelectProject = vi.fn();
+    const otherProject: Project = { ...project, id: 'project-2', name: 'Project Two' };
+    const projectWithStages: Project = {
+      ...project,
+      milestones: [
+        {
+          id: 'st-ko',
+          name: 'Kickoff',
+          groupOrder: 1,
+          subMilestones: [{ id: 'k1', name: 'Sync', groupOrder: 1, status: '已完成' }],
+        },
+        {
+          id: 'st-evt',
+          name: 'EVT',
+          groupOrder: 2,
+          subMilestones: [{ id: 'e1', name: 'Sample', groupOrder: 1, status: '進行中' }],
+        },
+      ],
+    };
+
+    render(
+      <ProjectDetail
+        project={projectWithStages}
+        allProjects={[projectWithStages, otherProject]}
+        programs={[]}
+        onAddProgram={vi.fn(() => 'program-1')}
+        onSelectProject={onSelectProject}
+        onBack={vi.fn()}
+        onDelete={vi.fn()}
+        onUpdateProject={vi.fn()}
+        onUpdateMilestones={vi.fn()}
+        tasks={[]}
+        onChangeTask={vi.fn()}
+        onPostponeTask={vi.fn()}
+        onAddSubTask={vi.fn()}
+        onDeleteTask={vi.fn()}
+        notes={[]}
+        onSaveNote={vi.fn()}
+        specFields={[]}
+      />,
+    );
+
+    expect(screen.queryByLabelText('NPI 階段進度管線')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Project One' })).toBeTruthy();
+    expect(screen.getByText('EVT')).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('快速切換專案'), { target: { value: 'project-2' } });
+    expect(onSelectProject).toHaveBeenCalledWith('project-2');
   });
 });

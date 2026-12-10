@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { AlertTriangle, ChevronDown, ChevronRight, Flame, MessageSquareText } from 'lucide-react';
 import type { Task, TaskStatus } from '../../types';
 import {
@@ -10,9 +10,11 @@ import {
 } from '../../services/taskUtils';
 
 // 統一的 7 欄固定網格：展開槽 | 狀態燈 | 標題＋摘要 | 專案歸屬 | 球權燈 | 到期日 | 狀態標記
-// 表頭、單一任務、父任務、子任務全面共用同一組欄寬，確保文字與狀態燈垂直對齊。
+// 個別專案內可省略「專案歸屬」欄（6 欄），確保表頭、單一任務、父任務、子任務完全垂直對齊。
 export const TASK_LIST_GRID =
-  'grid grid-cols-[1.125rem_4.75rem_minmax(0,1fr)_8.75rem_4.5rem_5.75rem_4.5rem] items-center gap-2.5';
+  'grid grid-cols-[1.125rem_4.75rem_minmax(0,1fr)_10.5rem_4.5rem_5.75rem_4.5rem] items-center gap-2.5';
+export const TASK_LIST_GRID_COMPACT =
+  'grid grid-cols-[1.125rem_4.75rem_minmax(0,1fr)_4.5rem_5.75rem_4.5rem] items-center gap-2.5';
 
 const STATUS_PILL_STYLE: Record<TaskStatus, string> = {
   待辦: 'border-edge bg-surface/80 text-ink-muted',
@@ -22,8 +24,10 @@ const STATUS_PILL_STYLE: Record<TaskStatus, string> = {
 
 interface CompactTaskRowProps {
   task: Task;
-  scopeLabel: string;
-  isAssignedScope: boolean;
+  scopeLabel?: string;
+  isAssignedScope?: boolean;
+  hideScope?: boolean;
+  inlineAction?: ReactNode;
   today: string;
   selected?: boolean;
   subTaskSummary?: { total: number; done: number; visible: number };
@@ -31,15 +35,15 @@ interface CompactTaskRowProps {
   onChange: (updated: Task) => void;
 }
 
-export function TaskListHeader() {
+export function TaskListHeader({ hideScope = false }: { hideScope?: boolean } = {}) {
   return (
     <div
-      className={`${TASK_LIST_GRID} bg-surface/65 border-b border-edge px-3 py-1.5 text-[11px] font-medium text-ink-faint select-none`}
+      className={`${hideScope ? TASK_LIST_GRID_COMPACT : TASK_LIST_GRID} bg-surface/65 border-b border-edge px-3 py-1.5 text-[11px] font-medium text-ink-faint select-none`}
     >
       <span aria-hidden="true" />
       <span className="text-center">狀態</span>
       <span>待辦事項</span>
-      <span>專案／主控</span>
+      {!hideScope && <span>專案／主控</span>}
       <span className="text-center">球權</span>
       <span className="text-right">到期日</span>
       <span className="text-right">標記</span>
@@ -49,8 +53,10 @@ export function TaskListHeader() {
 
 export default function CompactTaskRow({
   task,
-  scopeLabel,
-  isAssignedScope,
+  scopeLabel = '',
+  isAssignedScope = false,
+  hideScope = false,
+  inlineAction,
   today,
   selected = false,
   subTaskSummary,
@@ -59,6 +65,7 @@ export default function CompactTaskRow({
 }: CompactTaskRowProps) {
   const [collapsed, setCollapsed] = useState(false);
 
+  const gridClass = hideScope ? TASK_LIST_GRID_COMPACT : TASK_LIST_GRID;
   const isParent = isParentTask(task);
   const effectiveStatus: TaskStatus = getEffectiveStatus(task) ?? '待辦';
   const effectiveDueDate = getEffectiveDueDate(task);
@@ -67,7 +74,6 @@ export default function CompactTaskRow({
   const done = effectiveStatus === '已完成';
   const isWaitingOther = task.waitingOn === 'other';
   const isLongTerm = task.horizon === 'long';
-  const followUpOverdue = !done && !!task.followUpDate && task.followUpDate <= today;
   const trimmedBlocker = task.blocker?.trim() ?? '';
   const trimmedNote = task.notes?.trim() ?? '';
   const postponeCount = task.postponeHistory?.length ?? 0;
@@ -87,19 +93,12 @@ export default function CompactTaskRow({
     });
   }
 
-  // 右側「標記」欄優先順序：延遲 > 待追蹤 > 長期（維持單一對齊膠囊，不堆疊）
-  function renderTagBadge(itemOverdue: number, itemFollowUpOverdue: boolean, itemLongTerm: boolean, itemPostponeCount: number) {
+  // 右側「標記」欄優先順序：延遲 > 長期 > 順延（維持單一對齊膠囊，不堆疊）
+  function renderTagBadge(itemOverdue: number, itemLongTerm: boolean, itemPostponeCount: number) {
     if (itemOverdue > 0) {
       return (
         <span className="inline-block w-full text-center rounded border border-danger/35 bg-danger/10 px-1.5 py-0.5 text-[11px] font-medium text-danger whitespace-nowrap tabular-nums">
           延遲 {itemOverdue}天
-        </span>
-      );
-    }
-    if (itemFollowUpOverdue) {
-      return (
-        <span className="inline-block w-full text-center rounded border border-warning/45 bg-warning/15 px-1.5 py-0.5 text-[11px] font-medium text-warning whitespace-nowrap">
-          待追蹤
         </span>
       );
     }
@@ -141,7 +140,7 @@ export default function CompactTaskRow({
             onSelect(task.id);
           }
         }}
-        className={`${TASK_LIST_GRID} px-3 py-2 cursor-pointer transition-colors ${
+        className={`${gridClass} px-3 py-2 cursor-pointer transition-colors ${
           selected
             ? 'bg-accent/15'
             : isParent
@@ -193,10 +192,10 @@ export default function CompactTaskRow({
 
         {/* Col 3: 標題＋極簡一行摘要 */}
         <div className="min-w-0">
-          <div className="flex items-center gap-1.5 min-w-0">
-            {urgent && <Flame size={13} className="text-danger shrink-0" aria-label="急件" />}
+          <div className="flex items-start gap-1.5 min-w-0">
+            {urgent && <Flame size={13} className="mt-0.5 text-danger shrink-0" aria-label="急件" />}
             <span
-              className={`text-sm truncate ${
+              className={`text-sm leading-snug line-clamp-2 ${
                 isParent ? 'font-semibold' : 'font-medium'
               } ${done ? 'line-through text-ink-muted' : 'text-ink'}`}
               title={task.title}
@@ -211,18 +210,18 @@ export default function CompactTaskRow({
                 子項 {doneSubs}/{totalSubs}
               </span>
             )}
+            {inlineAction && (
+              <div className="shrink-0" onClick={(e) => e.stopPropagation()}>
+                {inlineAction}
+              </div>
+            )}
           </div>
-          {(trimmedBlocker || trimmedNote || task.followUpDate) && (
+          {(trimmedBlocker || trimmedNote) && (
             <div className="mt-0.5 flex items-center gap-2 text-[11px] text-ink-faint min-w-0">
               {trimmedBlocker && (
                 <span className="inline-flex items-center gap-1 text-warning truncate max-w-[14rem]">
                   <AlertTriangle size={10} className="shrink-0" />
                   <span className="truncate">{trimmedBlocker}</span>
-                </span>
-              )}
-              {task.followUpDate && (
-                <span className={`font-mono shrink-0 ${followUpOverdue ? 'text-danger font-medium' : 'text-ink-faint'}`}>
-                  追蹤 {task.followUpDate.slice(5)}
                 </span>
               )}
               {trimmedNote && (
@@ -235,19 +234,21 @@ export default function CompactTaskRow({
           )}
         </div>
 
-        {/* Col 4: 所屬專案／主控（固定寬度對齊） */}
-        <div className="min-w-0">
-          <span
-            title={scopeLabel}
-            className={`block truncate rounded px-1.5 py-0.5 text-[11px] ${
-              isAssignedScope
-                ? 'bg-accent/10 text-accent'
-                : 'text-ink-faint'
-            }`}
-          >
-            {scopeLabel}
-          </span>
-        </div>
+        {/* Col 4: 所屬專案／主控（固定寬度對齊；單一專案檢視時隱藏） */}
+        {!hideScope && (
+          <div className="min-w-0">
+            <span
+              title={scopeLabel}
+              className={`block truncate rounded px-1.5 py-0.5 text-[11px] ${
+                isAssignedScope
+                  ? 'bg-accent/10 text-accent'
+                  : 'text-ink-faint'
+              }`}
+            >
+              {scopeLabel}
+            </span>
+          </div>
+        )}
 
         {/* Col 5: 球權狀態燈（固定寬度對齊，一鍵切換） */}
         <div onClick={(e) => e.stopPropagation()}>
@@ -274,26 +275,25 @@ export default function CompactTaskRow({
           {effectiveDueDate ?? '—'}
         </div>
 
-        {/* Col 7: 狀態標記（延遲 / 待追蹤 / 長期） */}
+        {/* 狀態標記（延遲 / 長期 / 順延） */}
         <div className="flex justify-end">
-          {renderTagBadge(overdueDays, followUpOverdue, isLongTerm, postponeCount)}
+          {renderTagBadge(overdueDays, isLongTerm, postponeCount)}
         </div>
       </div>
 
-      {/* 子任務列（使用完全相同的 7 欄網格對齊，並加上左側樹狀引導線與內凹底色） */}
+      {/* 子任務列（使用完全相同的固定網格對齊，並加上左側樹狀引導線與內凹底色） */}
       {isParent && !collapsed && subs.length > 0 && (
         <div className="divide-y divide-edge/60 border-t border-edge bg-canvas/85">
           {subs.map((sub, subIdx) => {
             const subStatus: TaskStatus = getEffectiveStatus(sub) ?? '待辦';
             const subDone = subStatus === '已完成';
             const subOverdue = getTaskOverdueDays(sub, today);
-            const subFollowUpOverdue = !subDone && !!sub.followUpDate && sub.followUpDate <= today;
             const isLastSub = subIdx === subs.length - 1;
             return (
               <div
                 key={sub.id}
                 onClick={() => onSelect(task.id)}
-                className={`${TASK_LIST_GRID} px-3 py-1.5 cursor-pointer hover:bg-surface/55 transition-colors ${
+                className={`${gridClass} px-3 py-1.5 cursor-pointer hover:bg-surface/55 transition-colors ${
                   subDone ? 'opacity-70' : ''
                 }`}
               >
@@ -328,7 +328,7 @@ export default function CompactTaskRow({
                   </span>
                 </div>
 
-                <span aria-hidden="true" />
+                {!hideScope && <span aria-hidden="true" />}
                 <span aria-hidden="true" />
 
                 <div
@@ -340,7 +340,7 @@ export default function CompactTaskRow({
                 </div>
 
                 <div className="flex justify-end">
-                  {renderTagBadge(subOverdue, subFollowUpOverdue, false, sub.postponeHistory?.length ?? 0)}
+                  {renderTagBadge(subOverdue, false, sub.postponeHistory?.length ?? 0)}
                 </div>
               </div>
             );

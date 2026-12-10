@@ -146,4 +146,32 @@ describe('ProjectList program groups', () => {
     await user.click(screen.getByRole('button', { name: /管理主控\/Other/ }));
     expect(screen.getAllByText('重複名稱').length).toBe(2);
   });
+
+  it('opens quick peek drawer for inline status updates and shows open project task count with direct jump', async () => {
+    const user = userEvent.setup();
+    const onOpen = vi.fn();
+    const onUpdateProject = vi.fn();
+    render(
+      <ProjectList
+        projects={[project({ id: 'p-1', name: 'U.2 Dell', status: '進行中' })]}
+        programs={[program]}
+        tasks={[{ id: 't-1', projectId: 'p-1', title: 'Confirm TDR', status: '進行中' }]}
+        onOpen={onOpen}
+        onNewProject={vi.fn()}
+        onUpdateProject={onUpdateProject}
+      />,
+    );
+
+    // Task count pill jumps straight to project's TASKS tab
+    await user.click(screen.getByRole('button', { name: '1 待辦' }));
+    expect(onOpen).toHaveBeenCalledWith('p-1', 'TASKS');
+
+    // Quick peek drawer lets user change status without leaving the list
+    await user.click(screen.getByRole('button', { name: '快覽 U.2 Dell' }));
+    expect(screen.getByRole('dialog', { name: '專案快覽' })).toBeTruthy();
+    expect(screen.getByText('Confirm TDR')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: '暫停' }));
+    expect(onUpdateProject).toHaveBeenCalledWith('p-1', { status: '暫停' });
+  });
 });

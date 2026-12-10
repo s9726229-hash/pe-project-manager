@@ -79,4 +79,13 @@ describe('richText sanitization', () => {
     normalizeSentinelColorNodes(container);
     expect(container.innerHTML).toBe('<span data-color="danger">紅字</span>還原');
   });
+
+  it('preserves whitelisted data-align attributes on table cells and paragraphs', () => {
+    const clean = sanitizeRichHtml(
+      '<p data-align="center">標題</p><table><tbody><tr><th data-align="right">A</th><td data-align="invalid">B</td></tr></tbody></table>'
+    );
+    expect(clean).toContain('data-align="center"');
+    expect(clean).toContain('data-align="right"');
+    expect(clean).not.toContain('data-align="invalid"');
+  });
 });
