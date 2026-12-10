@@ -100,4 +100,58 @@ describe('StepEditor', () => {
       0: expect.objectContaining({ subSteps: expect.arrayContaining([expect.objectContaining({ groupOrder: 1, name: '新子步驟' })]) }),
     }));
   });
+
+  it('supports nested child sub-steps with collapsible arrow, badge, and aggregated duration', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+
+    // 1) 點擊「為 設計 新增子步驟」會將葉步驟轉為父步驟並承接原工期 3 天
+    render(<StepEditor steps={steps} onChange={onChange} />);
+    await user.click(screen.getByRole('button', { name: '為 設計 新增子步驟' }));
+
+    const nextSteps = onChange.mock.lastCall?.[0] as TemplateStep[];
+    const updatedDesign = nextSteps[0].subSteps?.find((s) => s.id === 'design');
+    expect(updatedDesign?.durationDays).toBeUndefined();
+    expect(updatedDesign?.subSteps).toHaveLength(1);
+    expect(updatedDesign?.subSteps?.[0]).toEqual(expect.objectContaining({
+      name: '新子步驟',
+      durationDays: 3,
+      groupOrder: 1,
+    }));
+
+    cleanup();
+
+    // 2) 渲染已含第 3 層子步驟的範本：顯示「子項 2」、彙總工期「共 12 天」，並可透過左側箭頭收合／展開
+    const nestedSteps: TemplateStep[] = [
+      {
+        id: 'dvt',
+        name: 'DVT',
+        groupOrder: 1,
+        subSteps: [
+          {
+            id: 'rel',
+            name: 'Module Reliability Test',
+            groupOrder: 1,
+            subSteps: [
+              { id: 'c1', name: '溫濕度測試', groupOrder: 1, durationDays: 7 },
+              { id: 'c2', name: 'Thermal shock', groupOrder: 2, durationDays: 5 },
+            ],
+          },
+        ],
+      },
+    ];
+
+    render(<StepEditor steps={nestedSteps} onChange={vi.fn()} />);
+    expect(screen.getByText('子項 2')).toBeTruthy();
+    expect(screen.getByText('共 12 天')).toBeTruthy();
+    expect(screen.getByDisplayValue('溫濕度測試')).toBeTruthy();
+    expect(screen.getByDisplayValue('Thermal shock')).toBeTruthy();
+
+    // 收合後隱藏子步驟，再點擊重新展開
+    await user.click(screen.getByRole('button', { name: '收合子步驟 Module Reliability Test' }));
+    expect(screen.queryByDisplayValue('溫濕度測試')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: '展開子步驟 Module Reliability Test' }));
+    expect(screen.getByDisplayValue('溫濕度測試')).toBeTruthy();
+  });
 });

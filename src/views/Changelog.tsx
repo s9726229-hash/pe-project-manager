@@ -35,6 +35,16 @@ function renderKindIcon(kind: ChangeKind) {
 
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: 'v1.16',
+    date: '2026-12-11',
+    headline: '範本管理與專案排程支援第 3 層子步驟樹狀展開',
+    items: [
+      { kind: 'feat', area: '範本管理', text: '步驟右側新增「↳ 新增子步驟」，父步驟套用與待辦子項目一致的 [v] 展開箭頭、子項數膠囊、彙總工期與內凹 └ 樹狀連線' },
+      { kind: 'feat', area: '專案排程', text: '個別專案「排程進度」頁同步支援第 3 層父子步驟，父步驟自動彙整狀態、子項完成比與日期區間，並提供一鍵「全完成」' },
+      { kind: 'improve', area: '排程互動', text: '一般步驟一鍵轉父步驟時自動承接原工期；刪除最後一個子步驟時自動安全退回一般步驟' },
+    ],
+  },
+  {
     version: 'v1.15',
     date: '2026-12-11',
     headline: '樣品管理模組上線：RC／BOM 帳務追蹤與專案總表自動同步',

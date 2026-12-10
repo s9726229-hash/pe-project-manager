@@ -176,11 +176,18 @@ export function nextGroupOrder(siblings: Milestone[]): number {
   return siblings.length === 0 ? 1 : Math.max(...siblings.map((s) => s.groupOrder)) + 1;
 }
 
-// 從樹狀結構任何位置移除指定 id 的節點。
+// 從樹狀結構任何位置移除指定 id 的節點；若父節點底下最後一個子項被刪光，自動退回為葉節點並補上預設狀態。
 export function removeMilestoneById(milestones: Milestone[], id: string): Milestone[] {
   return milestones
     .filter((m) => m.id !== id)
-    .map((m) => (m.subMilestones ? { ...m, subMilestones: removeMilestoneById(m.subMilestones, id) } : m));
+    .map((m) => {
+      if (!m.subMilestones) return m;
+      const nextSubs = removeMilestoneById(m.subMilestones, id);
+      if (nextSubs.length === 0) {
+        return { ...m, subMilestones: undefined, status: m.status ?? '待辦' };
+      }
+      return { ...m, subMilestones: nextSubs };
+    });
 }
 
 // 在指定 parentId 底下加一個新子項目；如果該節點原本是葉節點（有自己的日期/checklist/工期），

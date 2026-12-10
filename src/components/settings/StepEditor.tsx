@@ -1,5 +1,16 @@
 import { useEffect, useState } from 'react';
-import { ArrowDown, ArrowUp, CheckSquare, ChevronDown, ChevronRight, FolderPlus, Plus, Trash2, X } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  CheckSquare,
+  ChevronDown,
+  ChevronRight,
+  CornerDownRight,
+  FolderPlus,
+  Plus,
+  Trash2,
+  X,
+} from 'lucide-react';
 import type { TemplateStep } from '../../types';
 import { newId } from '../../services/storage';
 
@@ -20,9 +31,9 @@ interface ParallelRailInfo {
   batchDays: number;
 }
 
-// 統一固定欄寬網格（對齊排程頁 MilestoneRow）：序 | 移組/並行 | 步驟名稱 | 工期 | 檢核 | 刪除
+// 統一固定欄寬網格（對齊排程頁 MilestoneRow 與待辦子項展開槽）：序 | 展開槽 | 排序 | 步驟名稱 | 工期 | 檢核 | 操作
 const STEP_GRID =
-  'grid grid-cols-[2.5rem_4.5rem_minmax(10rem,1fr)_7.75rem_4.25rem_2rem] items-center gap-2.5';
+  'grid grid-cols-[2.25rem_1.25rem_4.5rem_minmax(10rem,1fr)_7.75rem_4.25rem_4.25rem] items-center gap-2';
 
 function updateStepAt(steps: TemplateStep[], id: string, patch: Partial<TemplateStep>): TemplateStep[] {
   return steps.map((s) => (s.id === id ? { ...s, ...patch } : s));
@@ -71,6 +82,15 @@ function groupDuration(items: Segment['items']): number {
   return Math.max(0, ...items.map(({ step }) => stepDuration(step)));
 }
 
+function countLeafSteps(steps: TemplateStep[]): number {
+  let count = 0;
+  for (const s of steps) {
+    if (s.subSteps && s.subSteps.length > 0) count += countLeafSteps(s.subSteps);
+    else count += 1;
+  }
+  return count;
+}
+
 export function computeTemplateSummary(steps: TemplateStep[]): {
   stageCount: number;
   leafCount: number;
@@ -81,7 +101,7 @@ export function computeTemplateSummary(steps: TemplateStep[]): {
   for (const s of steps) {
     if (s.subSteps && s.subSteps.length > 0) {
       stageCount += 1;
-      leafCount += s.subSteps.length;
+      leafCount += countLeafSteps(s.subSteps);
     } else {
       leafCount += 1;
     }
@@ -102,6 +122,8 @@ export default function StepEditor({
       ? new Set(steps.filter((s) => s.subSteps && s.subSteps.length > 0).map((s) => s.id))
       : new Set()
   );
+  // 步驟層級（第 2 層）父步驟的收合狀態（預設展開，點擊左側箭頭框切換）
+  const [collapsedSubParents, setCollapsedSubParents] = useState<Set<string>>(() => new Set());
   const [openChecklists, setOpenChecklists] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
@@ -117,6 +139,15 @@ export default function StepEditor({
 
   function toggleCollapsed(id: string) {
     setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleSubParentCollapsed(id: string) {
+    setCollapsedSubParents((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
@@ -181,37 +212,135 @@ export default function StepEditor({
     onSibChange([...siblings, { id: newId(), name: '新子步驟', groupOrder: s.groupOrder }]);
   }
 
+  function addChildToStep(s: TemplateStep, siblings: TemplateStep[], onSibChange: (next: TemplateStep[]) => void) {
+    const existing = s.subSteps ?? [];
+    const nextOrder = existing.length ? Math.max(...existing.map((c) => c.groupOrder)) + 1 : 1;
+    const inheritedDays = existing.length === 0 ? s.durationDays : undefined;
+    const nextSubSteps: TemplateStep[] = [
+      ...existing,
+      {
+        id: newId(),
+        name: '新子步驟',
+        groupOrder: nextOrder,
+        ...(inheritedDays !== undefined ? { durationDays: inheritedDays } : {}),
+      },
+    ];
+    onSibChange(
+      updateStepAt(siblings, s.id, {
+        subSteps: nextSubSteps,
+        durationDays: undefined,
+        checklistItems: undefined,
+      })
+    );
+    setCollapsedSubParents((prev) => {
+      const next = new Set(prev);
+      next.delete(s.id);
+      return next;
+    });
+  }
+
   function renderStepTableHeader() {
     return (
       <div
         className={`${STEP_GRID} bg-surface/40 border-b border-edge/70 px-4 py-1.5 text-[11px] font-medium text-ink-faint select-none`}
       >
         <span className="text-center">序</span>
+        <span aria-hidden="true" />
         <span className="text-center">排序</span>
         <span>步驟名稱</span>
         <span className="text-center">工期</span>
         <span className="text-center">檢核</span>
-        <span aria-hidden="true" />
+        <span className="text-right">操作</span>
       </div>
     );
   }
 
-  // ─── Leaf row（固定欄寬＋左側並行括號軌，對齊 MilestoneRow） ───
+  function renderChecklistPanel(
+    step: TemplateStep,
+    siblings: TemplateStep[],
+    onSibChange: (next: TemplateStep[]) => void,
+    indentClass = 'pl-16',
+  ) {
+    const checklist = step.checklistItems ?? [];
+    return (
+      <div className={`border-t border-edge/50 bg-surface/35 ${indentClass} pr-4 py-2 space-y-1.5`}>
+        {checklist.map((item, i) => (
+          <div key={i} className="flex items-center gap-2 text-xs text-ink-muted">
+            <span className="text-ink-faint">☐</span>
+            <input
+              className="flex-1 bg-surface/60 rounded px-2 py-1 outline-none"
+              value={item}
+              onChange={(e) => {
+                const items = [...checklist];
+                items[i] = e.target.value;
+                onSibChange(updateStepAt(siblings, step.id, { checklistItems: items }));
+              }}
+              placeholder="檢核項目..."
+            />
+            <button
+              type="button"
+              aria-label="移除檢核項目"
+              onClick={() => {
+                const items = checklist.filter((_, j) => j !== i);
+                onSibChange(updateStepAt(siblings, step.id, { checklistItems: items }));
+              }}
+              className="text-ink-faint hover:text-danger"
+            >
+              <X size={12} />
+            </button>
+          </div>
+        ))}
+        <button
+          type="button"
+          onClick={() => onSibChange(updateStepAt(siblings, step.id, { checklistItems: [...checklist, ''] }))}
+          className="text-xs text-ink-faint hover:text-accent/80 flex items-center gap-1 pt-0.5"
+        >
+          <Plus size={11} /> 新增檢核項目
+        </button>
+      </div>
+    );
+  }
+
+  // ─── Step row（支援純步驟與含子步驟的父步驟，對齊待辦子項目的 [v] ＋ └ 樹狀展開） ───
   function renderLeaf(
     s: TemplateStep,
     siblings: TemplateStep[],
     onSibChange: (next: TemplateStep[]) => void,
     rail: ParallelRailInfo,
   ) {
+    const childSteps = s.subSteps ?? [];
+    const isSubParent = childSteps.length > 0;
+    const isSubParentCollapsed = collapsedSubParents.has(s.id);
     const checklist = s.checklistItems ?? [];
     const checklistOpen = openChecklists.has(s.id);
     const sibSegs = buildSegments(siblings);
     const canMoveUp = sibSegs.some((segment) => segment.order < s.groupOrder);
     const canMoveDown = sibSegs.some((segment) => segment.order > s.groupOrder);
+    const computedParentDays = isSubParent ? stepDuration(s) : 0;
+
+    function updateChildSteps(nextChildren: TemplateStep[]) {
+      if (nextChildren.length === 0) {
+        onSibChange(updateStepAt(siblings, s.id, { subSteps: undefined, durationDays: 1 }));
+      } else {
+        onSibChange(updateStepAt(siblings, s.id, { subSteps: nextChildren }));
+      }
+    }
+
+    const childSegs = isSubParent ? buildSegments(childSteps) : [];
+    const orderedChildren = childSegs.flatMap((seg) =>
+      seg.items.map(({ step: child }) => ({
+        child,
+        isParallelChild: seg.items.length > 1,
+      }))
+    );
 
     return (
       <div key={s.id}>
-        <div className={`${STEP_GRID} px-4 py-2 hover:bg-surface/40 transition-colors`}>
+        <div
+          className={`${STEP_GRID} px-4 py-2 transition-colors ${
+            isSubParent ? 'bg-surface/65 hover:bg-surface/85' : 'hover:bg-surface/40'
+          }`}
+        >
           {/* Col 0: 步驟序號＋左側並行括號軌 */}
           <div
             className="relative self-stretch -my-2 flex items-center justify-center select-none"
@@ -228,7 +357,7 @@ export default function StepEditor({
                   className={`absolute left-1 w-[2px] bg-accent/65 ${
                     rail.isFirst
                       ? 'top-2 bottom-0'
-                      : rail.isLast
+                      : rail.isLast && (!isSubParent || isSubParentCollapsed)
                         ? 'top-0 bottom-2'
                         : 'inset-y-0'
                   }`}
@@ -236,7 +365,7 @@ export default function StepEditor({
                 {rail.isFirst && (
                   <span aria-hidden="true" className="absolute left-1 top-2 h-[2px] w-1.5 bg-accent/65" />
                 )}
-                {rail.isLast && (
+                {rail.isLast && (!isSubParent || isSubParentCollapsed) && (
                   <span aria-hidden="true" className="absolute left-1 bottom-2 h-[2px] w-1.5 bg-accent/65" />
                 )}
                 {rail.isFirst ? (
@@ -254,7 +383,22 @@ export default function StepEditor({
             )}
           </div>
 
-          {/* Col 1: 移組與並行操作 */}
+          {/* Col 1: 展開箭頭槽（比照待辦子項目明顯切換框） */}
+          <div className="flex items-center justify-center">
+            {isSubParent ? (
+              <button
+                type="button"
+                aria-label={isSubParentCollapsed ? `展開子步驟 ${s.name}` : `收合子步驟 ${s.name}`}
+                title={isSubParentCollapsed ? '展開子步驟' : '收合子步驟'}
+                onClick={() => toggleSubParentCollapsed(s.id)}
+                className="flex h-5 w-5 items-center justify-center rounded border border-accent/60 bg-accent/15 text-accent hover:bg-accent/25 transition-colors"
+              >
+                {isSubParentCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+              </button>
+            ) : null}
+          </div>
+
+          {/* Col 2: 移組與並行操作 */}
           <div className="flex items-center justify-center gap-0.5 text-ink-faint">
             <button
               type="button"
@@ -287,54 +431,88 @@ export default function StepEditor({
             </button>
           </div>
 
-          {/* Col 2: 步驟名稱 */}
-          <input
-            className="w-full min-w-0 bg-transparent outline-none text-[13px] text-ink placeholder:text-ink-faint"
-            value={s.name}
-            onChange={(e) => onSibChange(updateStepAt(siblings, s.id, { name: e.target.value }))}
-            placeholder="步驟名稱"
-          />
-
-          {/* Col 3: 工期（天） */}
-          <div className="flex items-center justify-center gap-1 text-xs text-ink-faint font-mono">
+          {/* Col 3: 步驟名稱（父步驟附帶「子項 N」膠囊） */}
+          <div className="flex items-center gap-1.5 min-w-0">
             <input
-              type="number"
-              aria-label={`${s.name}工期（天）`}
-              min="0"
-              className="w-20 h-7 rounded-md border border-edge bg-surface px-2 py-0.5 text-sm text-ink text-right outline-none focus:border-accent [appearance:textfield]"
-              value={s.durationDays ?? ''}
-              placeholder="0"
-              onChange={(e) =>
-                onSibChange(
-                  updateStepAt(siblings, s.id, {
-                    durationDays: e.target.value === '' ? undefined : Number(e.target.value),
-                  }),
-                )
-              }
+              className={`flex-1 min-w-0 bg-transparent outline-none text-[13px] text-ink placeholder:text-ink-faint ${
+                isSubParent ? 'font-semibold' : ''
+              }`}
+              value={s.name}
+              onChange={(e) => onSibChange(updateStepAt(siblings, s.id, { name: e.target.value }))}
+              placeholder="步驟名稱"
             />
-            <span>天</span>
+            {isSubParent && (
+              <span
+                className="shrink-0 rounded-full bg-accent/15 border border-accent/35 px-2 py-0.5 font-mono text-[10px] font-medium text-accent tabular-nums"
+                title={`共 ${childSteps.length} 項子步驟`}
+              >
+                子項 {childSteps.length}
+              </span>
+            )}
           </div>
 
-          {/* Col 4: 檢核清單 */}
+          {/* Col 4: 工期（天）；父步驟顯示子步驟自動彙總工期 */}
+          {isSubParent ? (
+            <div
+              className="text-center font-mono text-xs text-ink-muted tabular-nums"
+              title="依子步驟工期與並行關係自動彙總"
+            >
+              共 {computedParentDays} 天
+            </div>
+          ) : (
+            <div className="flex items-center justify-center gap-1 text-xs text-ink-faint font-mono">
+              <input
+                type="number"
+                aria-label={`${s.name}工期（天）`}
+                min="0"
+                className="w-20 h-7 rounded-md border border-edge bg-surface px-2 py-0.5 text-sm text-ink text-right outline-none focus:border-accent [appearance:textfield]"
+                value={s.durationDays ?? ''}
+                placeholder="0"
+                onChange={(e) =>
+                  onSibChange(
+                    updateStepAt(siblings, s.id, {
+                      durationDays: e.target.value === '' ? undefined : Number(e.target.value),
+                    }),
+                  )
+                }
+              />
+              <span>天</span>
+            </div>
+          )}
+
+          {/* Col 5: 檢核清單（葉步驟）或留白提示（父步驟由子步驟各自檢核） */}
           <div className="flex justify-center">
+            {isSubParent ? (
+              <span className="text-[11px] text-ink-faint/50">—</span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => toggleChecklist(s, siblings, onSibChange)}
+                title={checklist.length > 0 ? `檢核清單 (${checklist.length} 項)` : '新增檢核清單'}
+                aria-label={`檢核清單 ${s.name}`}
+                className={`flex h-7 w-full items-center justify-center gap-1 rounded-md border px-1.5 text-[11px] font-sans transition-colors ${
+                  checklistOpen || checklist.length > 0
+                    ? 'border-accent/40 bg-accent/10 text-accent'
+                    : 'border-edge/70 bg-transparent text-ink-faint hover:border-accent/40 hover:text-ink-muted'
+                }`}
+              >
+                <CheckSquare size={12} />
+                {checklist.length > 0 && <span className="tabular-nums">{checklist.length}</span>}
+              </button>
+            )}
+          </div>
+
+          {/* Col 6: 新增子步驟 ＋ 刪除 */}
+          <div className="flex items-center justify-end gap-1">
             <button
               type="button"
-              onClick={() => toggleChecklist(s, siblings, onSibChange)}
-              title={checklist.length > 0 ? `檢核清單 (${checklist.length} 項)` : '新增檢核清單'}
-              aria-label={`檢核清單 ${s.name}`}
-              className={`flex h-7 w-full items-center justify-center gap-1 rounded-md border px-1.5 text-[11px] font-sans transition-colors ${
-                checklistOpen || checklist.length > 0
-                  ? 'border-accent/40 bg-accent/10 text-accent'
-                  : 'border-edge/70 bg-transparent text-ink-faint hover:border-accent/40 hover:text-ink-muted'
-              }`}
+              aria-label={`為 ${s.name} 新增子步驟`}
+              title="新增子步驟"
+              onClick={() => addChildToStep(s, siblings, onSibChange)}
+              className={`${TOOL_BUTTON_BASE} hover:border-accent/45 hover:text-accent`}
             >
-              <CheckSquare size={12} />
-              {checklist.length > 0 && <span className="tabular-nums">{checklist.length}</span>}
+              <CornerDownRight size={13} />
             </button>
-          </div>
-
-          {/* Col 5: 刪除 */}
-          <div className="flex justify-end">
             <button
               type="button"
               aria-label={`刪除步驟 ${s.name}`}
@@ -347,44 +525,153 @@ export default function StepEditor({
           </div>
         </div>
 
-        {/* 折疊式 Checklist */}
-        {checklistOpen && (
-          <div className="border-t border-edge/50 bg-surface/35 pl-14 pr-4 py-2 space-y-1.5">
-            {checklist.map((item, i) => (
-              <div key={i} className="flex items-center gap-2 text-xs text-ink-muted">
-                <span className="text-ink-faint">☐</span>
-                <input
-                  className="flex-1 bg-surface/60 rounded px-2 py-1 outline-none"
-                  value={item}
-                  onChange={(e) => {
-                    const items = [...checklist];
-                    items[i] = e.target.value;
-                    onSibChange(updateStepAt(siblings, s.id, { checklistItems: items }));
-                  }}
-                  placeholder="檢核項目..."
-                />
-                <button
-                  type="button"
-                  aria-label="移除檢核項目"
-                  onClick={() => {
-                    const items = checklist.filter((_, j) => j !== i);
-                    onSibChange(updateStepAt(siblings, s.id, { checklistItems: items }));
-                  }}
-                  className="text-ink-faint hover:text-danger"
-                >
-                  <X size={12} />
-                </button>
-              </div>
-            ))}
-            <button
-              type="button"
-              onClick={() => onSibChange(updateStepAt(siblings, s.id, { checklistItems: [...checklist, ''] }))}
-              className="text-xs text-ink-faint hover:text-accent/80 flex items-center gap-1 pt-0.5"
-            >
-              <Plus size={11} /> 新增檢核項目
-            </button>
+        {/* 展開的子步驟列（使用相同固定網格＋左側 └ 樹狀連線＋內凹深底，完全對齊待辦子項目） */}
+        {isSubParent && !isSubParentCollapsed && (
+          <div className="divide-y divide-edge/50 border-t border-edge/70 bg-canvas/85">
+            {orderedChildren.map(({ child, isParallelChild }, childIdx) => {
+              const isLastChild = childIdx === orderedChildren.length - 1;
+              const childChecklist = child.checklistItems ?? [];
+              const childChecklistOpen = openChecklists.has(child.id);
+              const canChildUp = childSegs.some((seg) => seg.order < child.groupOrder);
+              const canChildDown = childSegs.some((seg) => seg.order > child.groupOrder);
+
+              return (
+                <div key={child.id}>
+                  <div className={`${STEP_GRID} px-4 py-1.5 hover:bg-surface/45 transition-colors`}>
+                    {/* Col 0: 外層並行軌延伸線（維持外層括號連續不中斷） */}
+                    <div className="relative self-stretch -my-1.5" aria-hidden="true">
+                      {rail.isParallel && (
+                        <>
+                          <span
+                            className={`absolute left-1 w-[2px] bg-accent/65 ${
+                              rail.isLast && isLastChild ? 'top-0 bottom-2' : 'inset-y-0'
+                            }`}
+                          />
+                          {rail.isLast && isLastChild && (
+                            <span className="absolute left-1 bottom-2 h-[2px] w-1.5 bg-accent/65" />
+                          )}
+                        </>
+                      )}
+                    </div>
+
+                    {/* Col 1: 樹狀連線槽（├ / └，比照 CompactTaskRow） */}
+                    <div className="relative flex h-full items-center justify-center self-stretch -my-1.5" aria-hidden="true">
+                      <span
+                        className={`w-0.5 bg-accent/65 ${isLastChild ? 'h-1/2 self-start' : 'h-full'}`}
+                      />
+                      <span className="absolute left-1/2 top-1/2 h-0.5 w-2.5 bg-accent/65" />
+                    </div>
+
+                    {/* Col 2: 子步驟順序／並行調整 */}
+                    <div className="flex items-center justify-center gap-0.5 text-ink-faint">
+                      <button
+                        type="button"
+                        aria-label={`${child.name}移到上一組`}
+                        title="子步驟移到上一組"
+                        onClick={() => moveToAdjacentGroup(child, -1, childSteps, updateChildSteps)}
+                        disabled={!canChildUp}
+                        className="p-1 rounded hover:bg-surface hover:text-ink disabled:opacity-20 transition-colors"
+                      >
+                        <ArrowUp size={11} />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`${child.name}移到下一組`}
+                        title="子步驟移到下一組"
+                        onClick={() => moveToAdjacentGroup(child, 1, childSteps, updateChildSteps)}
+                        disabled={!canChildDown}
+                        className="p-1 rounded hover:bg-surface hover:text-ink disabled:opacity-20 transition-colors"
+                      >
+                        <ArrowDown size={11} />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`${child.name}加入同組並行子步驟`}
+                        title="加入同組並行子步驟"
+                        onClick={() => addParallelStep(child, childSteps, updateChildSteps)}
+                        className="p-1 rounded hover:bg-surface hover:text-accent transition-colors"
+                      >
+                        <Plus size={11} />
+                      </button>
+                    </div>
+
+                    {/* Col 3: 圓點 ＋ 子步驟名稱 */}
+                    <div className="min-w-0 flex items-center gap-1.5 pl-1">
+                      <span className="h-1.5 w-1.5 rounded-full bg-accent shrink-0" aria-hidden="true" />
+                      <input
+                        className="flex-1 min-w-0 bg-transparent outline-none text-xs font-medium text-ink-subtle placeholder:text-ink-faint"
+                        value={child.name}
+                        onChange={(e) => updateChildSteps(updateStepAt(childSteps, child.id, { name: e.target.value }))}
+                        placeholder="子步驟名稱"
+                      />
+                      {isParallelChild && (
+                        <span className="shrink-0 rounded bg-accent/10 px-1 py-0.5 text-[10px] text-accent/90">
+                          並行
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Col 4: 子步驟工期（天） */}
+                    <div className="flex items-center justify-center gap-1 text-xs text-ink-faint font-mono">
+                      <input
+                        type="number"
+                        aria-label={`${child.name}工期（天）`}
+                        min="0"
+                        className="w-20 h-6 rounded-md border border-edge bg-surface px-2 py-0.5 text-xs text-ink text-right outline-none focus:border-accent [appearance:textfield]"
+                        value={child.durationDays ?? ''}
+                        placeholder="0"
+                        onChange={(e) =>
+                          updateChildSteps(
+                            updateStepAt(childSteps, child.id, {
+                              durationDays: e.target.value === '' ? undefined : Number(e.target.value),
+                            }),
+                          )
+                        }
+                      />
+                      <span>天</span>
+                    </div>
+
+                    {/* Col 5: 子步驟檢核清單 */}
+                    <div className="flex justify-center">
+                      <button
+                        type="button"
+                        onClick={() => toggleChecklist(child, childSteps, updateChildSteps)}
+                        title={childChecklist.length > 0 ? `檢核清單 (${childChecklist.length} 項)` : '新增檢核清單'}
+                        aria-label={`檢核清單 ${child.name}`}
+                        className={`flex h-6 w-full items-center justify-center gap-1 rounded-md border px-1.5 text-[10px] font-sans transition-colors ${
+                          childChecklistOpen || childChecklist.length > 0
+                            ? 'border-accent/40 bg-accent/10 text-accent'
+                            : 'border-edge/70 bg-transparent text-ink-faint hover:border-accent/40 hover:text-ink-muted'
+                        }`}
+                      >
+                        <CheckSquare size={11} />
+                        {childChecklist.length > 0 && <span className="tabular-nums">{childChecklist.length}</span>}
+                      </button>
+                    </div>
+
+                    {/* Col 6: 刪除子步驟 */}
+                    <div className="flex items-center justify-end">
+                      <button
+                        type="button"
+                        aria-label={`刪除步驟 ${child.name}`}
+                        title="刪除子步驟"
+                        onClick={() => updateChildSteps(removeStepAt(childSteps, child.id))}
+                        className="flex h-6 w-6 items-center justify-center rounded-md border border-edge/70 bg-transparent text-ink-faint hover:border-danger/45 hover:text-danger transition-colors"
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
+                  </div>
+
+                  {childChecklistOpen && renderChecklistPanel(child, childSteps, updateChildSteps, 'pl-20')}
+                </div>
+              );
+            })}
           </div>
         )}
+
+        {/* 葉步驟折疊式 Checklist */}
+        {!isSubParent && checklistOpen && renderChecklistPanel(s, siblings, onSibChange)}
       </div>
     );
   }
@@ -396,7 +683,7 @@ export default function StepEditor({
   ) {
     return (
       <div className="overflow-x-auto">
-        <div className="min-w-[38rem]">
+        <div className="min-w-[40rem]">
           {renderStepTableHeader()}
           <div className="bg-panel/35 divide-y divide-edge/75">
             {segs.map((seg, segIdx) => {
@@ -471,7 +758,7 @@ export default function StepEditor({
 
           <div className="flex items-center gap-1.5 shrink-0" onClick={(e) => e.stopPropagation()}>
             <span className="rounded-full bg-panel/80 border border-edge/60 px-2 py-0.5 text-[11px] font-mono text-ink-muted tabular-nums mr-1">
-              {subSteps.length} 項 · {stageDays} 天
+              {countLeafSteps(subSteps)} 項 · {stageDays} 天
             </span>
             <button
               type="button"

@@ -399,7 +399,7 @@ export default function Settings() {
             <Database size={15} className="text-accent" aria-hidden="true" />
             <span>本機資料與空間總覽</span>
             <span className="text-xs text-accent font-mono bg-accent/10 border border-accent/25 px-2 py-0.5 rounded">
-              v1.15
+              v1.16
             </span>
           </div>
           <span className="text-xs text-ink-faint">PE Project Manager · 單人本機 NPI 工作台</span>

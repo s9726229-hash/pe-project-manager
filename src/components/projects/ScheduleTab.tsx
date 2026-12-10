@@ -48,8 +48,13 @@ export default function ScheduleTab({ milestones, projectStartDate, onChange }: 
 
   function handleAddSubItem(parentId: string) {
     const parent = findMilestoneById(milestones, parentId);
-    const order = nextGroupOrder(parent?.subMilestones ?? []);
-    const updated = addSubMilestone(milestones, parentId, makeNewLeafMilestone('新子項目', order));
+    const existingSubs = parent?.subMilestones ?? [];
+    const order = nextGroupOrder(existingSubs);
+    const child = makeNewLeafMilestone('新子項目', order);
+    if (existingSubs.length === 0 && parent?.durationDays !== undefined) {
+      child.durationDays = parent.durationDays;
+    }
+    const updated = addSubMilestone(milestones, parentId, child);
     onChange(rescheduleFromStart(updated, projectStartDate));
   }
 
