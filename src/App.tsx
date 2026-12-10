@@ -11,6 +11,7 @@ import Settings from './views/Settings';
 import TemplateManager from './views/TemplateManager';
 import Changelog from './views/Changelog';
 import SpecMatrix from './views/SpecMatrix';
+import Samples from './views/Samples';
 import UserGuide from './views/UserGuide';
 import { useProjects } from './hooks/useProjects';
 import { useTemplates } from './hooks/useTemplates';
@@ -19,9 +20,10 @@ import { useTasks } from './hooks/useTasks';
 import { useNotes } from './hooks/useNotes';
 import { useKnowledge } from './hooks/useKnowledge';
 import { useSpecFields } from './hooks/useSpecFields';
+import { useSamples } from './hooks/useSamples';
 import { initAutoBackup } from './services/autoBackup';
 
-export type ViewState = 'DASHBOARD' | 'PROJECTS' | 'TASKS' | 'CALENDAR' | 'KNOWLEDGE_BASE' | 'TEMPLATE_MANAGER' | 'SPEC_MATRIX' | 'USER_GUIDE' | 'CHANGELOG' | 'SETTINGS';
+export type ViewState = 'DASHBOARD' | 'PROJECTS' | 'TASKS' | 'CALENDAR' | 'KNOWLEDGE_BASE' | 'TEMPLATE_MANAGER' | 'SPEC_MATRIX' | 'SAMPLES' | 'USER_GUIDE' | 'CHANGELOG' | 'SETTINGS';
 
 export default function App() {
   const [view, setView] = useState<ViewState>('DASHBOARD');
@@ -37,6 +39,7 @@ export default function App() {
   const notesApi = useNotes();
   const knowledgeApi = useKnowledge();
   const specFieldsApi = useSpecFields();
+  const samplesApi = useSamples();
 
   function handleNavigate(nextView: ViewState) {
     if (nextView === 'PROJECTS') {
@@ -88,6 +91,7 @@ export default function App() {
             programsApi={programsApi}
             notesApi={notesApi}
             specFieldsApi={specFieldsApi}
+            onUnlinkProjectSamples={samplesApi.unlinkProject}
             focusProjectId={focusProjectId}
             focusProjectTab={focusProjectTab}
             listSignal={projectsListSignal}
@@ -106,6 +110,15 @@ export default function App() {
             onOpenProject={openProject}
           />
         )}
+        {view === 'SAMPLES' && (
+          <Samples
+            samplesApi={samplesApi}
+            projectsApi={projectsApi}
+            programsApi={programsApi}
+            specFieldsApi={specFieldsApi}
+            onOpenProject={openProject}
+          />
+        )}
         {view === 'USER_GUIDE' && <UserGuide onNavigate={handleNavigate} />}
         {view === 'CHANGELOG' && <Changelog />}
         {view === 'SETTINGS' && <Settings />}
@@ -119,6 +132,7 @@ export default function App() {
           notes={notesApi.notes}
           knowledgeNotes={knowledgeApi.notes}
           knowledgeCategories={knowledgeApi.categories}
+          samples={samplesApi.lots}
           onClose={() => setSearchOpen(false)}
           onNavigate={setView}
           onOpenProject={openProject}

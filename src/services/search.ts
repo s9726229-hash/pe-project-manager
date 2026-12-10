@@ -1,10 +1,10 @@
-import type { KnowledgeCategory, KnowledgeNote, Milestone, Note, Program, Project, Task } from '../types';
+import type { KnowledgeCategory, KnowledgeNote, Milestone, Note, Program, Project, SampleLot, Task } from '../types';
 import { DEFAULT_PROJECT_ID } from '../hooks/useProjects';
 import { formatProjectShortLabel, resolveTaskScopeLabel } from './projectUtils';
 import { stripHtml } from './richText';
 import { formatExternalRefBadge } from './workMemoImport';
 
-export type SearchResultKind = 'project' | 'task' | 'note' | 'knowledge';
+export type SearchResultKind = 'project' | 'task' | 'note' | 'knowledge' | 'sample';
 
 export interface SearchResult {
   kind: SearchResultKind;
@@ -55,6 +55,7 @@ export function globalSearch(
     notes: Note[];
     knowledgeNotes: KnowledgeNote[];
     knowledgeCategories: KnowledgeCategory[];
+    samples?: SampleLot[];
   }
 ): SearchResult[] {
   const q = query.trim();
@@ -127,6 +128,39 @@ export function globalSearch(
         id: kn.id,
         title: kn.title || text.slice(0, 60),
         subtitle: `知識庫 · ${cat?.name ?? ''}`,
+      });
+    }
+  }
+
+  // 樣品（搜尋 BOM 料號、領料單號、PCB 板號、容量、板廠、送測單號與對象）
+  for (const lot of data.samples ?? []) {
+    const project = lot.projectId ? data.projects.find((p) => p.id === lot.projectId) : undefined;
+    const allocTexts = lot.allocations.flatMap((a) => [a.recipient, a.ticketNo, a.testItem, a.note]);
+    if (
+      hit(
+        q,
+        lot.pcbNo,
+        lot.bomPartNo,
+        lot.requisitionNo,
+        lot.capacity,
+        lot.vendor,
+        lot.note,
+        project?.name,
+        ...allocTexts,
+      )
+    ) {
+      const titleParts = [project?.name || lot.pcbNo || '未命名樣品', lot.capacity, lot.vendor].filter(Boolean);
+      const subParts = [
+        lot.bomPartNo ? `BOM：${lot.bomPartNo}` : undefined,
+        lot.requisitionNo ? `領料：${lot.requisitionNo}` : undefined,
+        lot.onAccount ? '有掛帳' : undefined,
+      ].filter(Boolean);
+      results.push({
+        kind: 'sample',
+        id: lot.id,
+        title: titleParts.join(' · '),
+        subtitle: subParts.join(' · ') || '樣品批次',
+        projectId: lot.projectId,
       });
     }
   }

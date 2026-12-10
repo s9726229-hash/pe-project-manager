@@ -145,3 +145,55 @@ export interface KnowledgeNote {
   createdAt: string;
   updatedAt: string;
 }
+
+export type SampleAllocationKind =
+  | 'PCBA Qual'
+  | '環測'
+  | 'Thermal shock'
+  | '安規'
+  | 'FAE'
+  | '借出'
+  | '轉帳他人'
+  | '報廢'
+  | '其他'
+  // 舊版相容
+  | '送PCBA Qual'
+  | '入庫'
+  | '送環測'
+  | '送產工'
+  | '送FAE'
+  | '其他送測'
+  | '耗損報廢';
+
+export type SampleVerificationStatus = '待測' | 'Ongoing' | 'PASS' | 'FAIL' | 'N/A';
+
+export interface SampleAllocation {
+  id: string;
+  kind: SampleAllocationKind;
+  qty: number;
+  recipient: string;
+  date: string;
+  dueReturnDate?: string;
+  returnedAt?: string;
+  ticketNo?: string;
+  testItem?: string;
+  verificationStatus?: SampleVerificationStatus;
+  specFieldId?: string;
+  note?: string;
+}
+
+export interface SampleLot {
+  id: string;
+  projectId?: string;
+  pcbNo: string;
+  bomPartNo: string;
+  requisitionNo: string;
+  capacity: string;
+  vendor: string;
+  totalQty: number;
+  onAccount: boolean;
+  note: string;
+  allocations: SampleAllocation[];
+  createdAt: string;
+  updatedAt: string;
+}

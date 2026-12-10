@@ -65,13 +65,14 @@ const WORK_MEMO_AI_SPEC = `請維持「每日異動（Delta）」Markdown 格式
 const ALL_CLEAR_MODULES: ClearDataModule[] = [
   'projects',
   'tasks',
+  'samples',
   'knowledge',
   'templates',
   'specMatrix',
   'snapshots',
 ];
 
-const BUSINESS_CLEAR_MODULES: ClearDataModule[] = ['projects', 'tasks', 'knowledge'];
+const BUSINESS_CLEAR_MODULES: ClearDataModule[] = ['projects', 'tasks', 'samples', 'knowledge'];
 
 function readStoredArray(key: string): unknown[] {
   try {
@@ -182,6 +183,7 @@ export default function Settings() {
 
   const projectCount = countRealProjects(readStoredArray(STORAGE_KEYS.projects));
   const taskCount = getCount(STORAGE_KEYS.tasks);
+  const sampleCount = getCount(STORAGE_KEYS.samples);
   const knowledgeCount = getCount(STORAGE_KEYS.knowledgeNotes);
   const programCount = getCount(STORAGE_KEYS.programs);
   const templateCount = getCount(STORAGE_KEYS.templates);
@@ -190,6 +192,7 @@ export default function Settings() {
   const stats = [
     { label: '專案', value: projectCount },
     { label: '待辦事項', value: taskCount },
+    { label: '樣品批次', value: sampleCount },
     { label: '知識庫筆記', value: knowledgeCount },
     { label: '主控/Other', value: programCount },
     { label: '範本', value: templateCount },
@@ -203,6 +206,7 @@ export default function Settings() {
   }> = [
     { id: 'projects', label: '專案、主控與備忘', detail: `${projectCount} 案 · ${programCount} 主控` },
     { id: 'tasks', label: '待辦事項', detail: `${taskCount} 筆任務` },
+    { id: 'samples', label: '樣品與驗證紀錄', detail: `${sampleCount} 批樣品` },
     { id: 'knowledge', label: '知識庫與圖片', detail: `${knowledgeCount} 則 · ${imageStats.count} 張圖` },
     { id: 'templates', label: '範本與分類', detail: `${templateCount} 份（恢復預設）` },
     { id: 'specMatrix', label: '總表分頁與欄位', detail: `${specFieldCount} 欄（恢復預設）` },
@@ -395,13 +399,13 @@ export default function Settings() {
             <Database size={15} className="text-accent" aria-hidden="true" />
             <span>本機資料與空間總覽</span>
             <span className="text-xs text-accent font-mono bg-accent/10 border border-accent/25 px-2 py-0.5 rounded">
-              v1.14
+              v1.15
             </span>
           </div>
           <span className="text-xs text-ink-faint">PE Project Manager · 單人本機 NPI 工作台</span>
         </div>
 
-        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
           {stats.map((s) => (
             <div key={s.label} className="text-center bg-surface/60 border border-edge/50 rounded-lg py-2 px-1">
               <div className="text-lg font-semibold text-ink tabular-nums">{s.value}</div>

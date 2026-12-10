@@ -35,6 +35,18 @@ function renderKindIcon(kind: ChangeKind) {
 
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: 'v1.15',
+    date: '2026-12-11',
+    headline: '樣品管理模組上線：RC／BOM 帳務追蹤與專案總表自動同步',
+    items: [
+      { kind: 'feat', area: '樣品管理', text: '新增獨立「樣品管理」頁，以領料單號 (RC) 與 BOM 料號為主視覺管理手邊樣品批次、容量／板廠、領料總數與即時在手／外借／送測／移出顆數' },
+      { kind: 'feat', area: '樣品流向', text: '支援 PCBA Qual／環測／Thermal shock／安規／FAE／借出／轉帳他人／報廢／其他 9 種流向，全數移出時掛帳自動判讀為「已銷帳」' },
+      { kind: 'feat', area: '專案總表同步', text: '送測紀錄綁定任一總表欄位後，更新驗證狀態或確認測試單號即非破壞性自動同步（只列驗證狀態與測試單號，改寫單號原地取代）' },
+      { kind: 'improve', area: '詳情抽屜', text: '右側滿高樣品詳情抽屜支援即時自動儲存，既有流向紀錄預設折疊、點擊展開可完整修改所有欄位，歸還燈號統一為「已歸還亮綠勾」' },
+      { kind: 'feat', area: '搜尋／備份', text: '全域搜尋 Ctrl+K 納入樣品批次與測試單號；備份還原與設定頁選擇性清除同步整合樣品資料' },
+    ],
+  },
+  {
     version: 'v1.14',
     date: '2026-12-11',
     headline: '儀表板簡化、專案頁重構、表格對齊與選擇性清資料',

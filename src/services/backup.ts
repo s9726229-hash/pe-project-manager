@@ -57,6 +57,8 @@ export function summarizeBackupData(data: Record<string, unknown>): BackupCountS
     { label: '待辦', value: countArray('tasks') },
     { label: '知識庫', value: countArray('knowledgeNotes') },
   ];
+  const sampleCount = countArray('samples');
+  if (sampleCount > 0) summary.push({ label: '樣品', value: sampleCount });
   if (isPlainObject(data._images)) {
     const imgCount = Object.keys(data._images).length;
     if (imgCount > 0) summary.push({ label: '圖片', value: imgCount });
@@ -246,6 +248,7 @@ export async function importBackup(file: File): Promise<void> {
 export type ClearDataModule =
   | 'projects'
   | 'tasks'
+  | 'samples'
   | 'knowledge'
   | 'templates'
   | 'specMatrix'
@@ -286,6 +289,22 @@ function stripSpecValuesFromStoredProjects(): void {
   } catch { /* ignore */ }
 }
 
+function unlinkSamplesProjectIds(): void {
+  const key = 'pe-pm:' + STORAGE_KEYS.samples;
+  const raw = localStorage.getItem(key);
+  if (!raw) return;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return;
+    const cleaned = parsed.map((item) => {
+      if (!isPlainObject(item)) return item;
+      const { projectId: _removed, ...rest } = item;
+      return rest;
+    });
+    localStorage.setItem(key, JSON.stringify(cleaned));
+  } catch { /* ignore */ }
+}
+
 /**
  * 依使用者勾選的模組清除本機資料（支援局部清除或全部重置），並自動維持跨模組關聯與圖片庫一致性。
  */
@@ -300,10 +319,17 @@ export async function clearSelectedData(modules: ClearDataModule[]): Promise<voi
     if (!set.has('tasks')) {
       remapTasksToDefaultProject();
     }
+    if (!set.has('samples')) {
+      unlinkSamplesProjectIds();
+    }
   }
 
   if (set.has('tasks')) {
     localStorage.removeItem('pe-pm:' + STORAGE_KEYS.tasks);
+  }
+
+  if (set.has('samples')) {
+    localStorage.removeItem('pe-pm:' + STORAGE_KEYS.samples);
   }
 
   if (set.has('knowledge')) {

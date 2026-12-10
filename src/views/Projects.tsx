@@ -18,6 +18,7 @@ interface ProjectsProps {
   programsApi: ReturnType<typeof usePrograms>;
   notesApi: ReturnType<typeof useNotes>;
   specFieldsApi: ReturnType<typeof useSpecFields>;
+  onUnlinkProjectSamples?: (projectId: string) => void;
   focusProjectId?: string | null;
   focusProjectTab?: ProjectDetailTab | null;
   listSignal?: number;
@@ -31,6 +32,7 @@ export default function Projects({
   programsApi,
   notesApi,
   specFieldsApi,
+  onUnlinkProjectSamples,
   focusProjectId,
   focusProjectTab,
   listSignal = 0,
@@ -82,6 +84,7 @@ export default function Projects({
     if (id === DEFAULT_PROJECT_ID) return;
     reassignTasksByProject(id, DEFAULT_PROJECT_ID);
     deleteNotesByProject(id);
+    onUnlinkProjectSamples?.(id);
     deleteProject(id);
     setSelectedProjectId(null);
   }

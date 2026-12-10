@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { BookOpen, CheckSquare, FileText, FolderKanban, Search, X } from 'lucide-react';
-import type { KnowledgeCategory, KnowledgeNote, Note, Program, Project, Task } from '../../types';
+import { BookOpen, CheckSquare, FileText, FolderKanban, Package, Search, X } from 'lucide-react';
+import type { KnowledgeCategory, KnowledgeNote, Note, Program, Project, SampleLot, Task } from '../../types';
 import { globalSearch, type SearchResult, type SearchResultKind } from '../../services/search';
 import type { ViewState } from '../../App';
 import type { ProjectDetailTab } from '../projects/ProjectDetail';
@@ -12,6 +12,7 @@ interface SearchModalProps {
   notes: Note[];
   knowledgeNotes: KnowledgeNote[];
   knowledgeCategories: KnowledgeCategory[];
+  samples?: SampleLot[];
   onClose: () => void;
   onNavigate: (view: ViewState) => void;
   onOpenProject: (id: string, tab?: ProjectDetailTab) => void;
@@ -22,6 +23,7 @@ const KIND_ICON: Record<SearchResultKind, typeof FolderKanban> = {
   task: CheckSquare,
   note: FileText,
   knowledge: BookOpen,
+  sample: Package,
 };
 
 const KIND_LABEL: Record<SearchResultKind, string> = {
@@ -29,10 +31,11 @@ const KIND_LABEL: Record<SearchResultKind, string> = {
   task: '待辦',
   note: '備忘',
   knowledge: '知識庫',
+  sample: '樣品',
 };
 
 export default function SearchModal({
-  projects, programs, tasks, notes, knowledgeNotes, knowledgeCategories,
+  projects, programs, tasks, notes, knowledgeNotes, knowledgeCategories, samples,
   onClose, onNavigate, onOpenProject,
 }: SearchModalProps) {
   const [query, setQuery] = useState('');
@@ -40,7 +43,7 @@ export default function SearchModal({
   const inputRef = useRef<HTMLInputElement>(null);
   const activeRef = useRef<HTMLButtonElement>(null);
 
-  const results = globalSearch(query, { projects, programs, tasks, notes, knowledgeNotes, knowledgeCategories });
+  const results = globalSearch(query, { projects, programs, tasks, notes, knowledgeNotes, knowledgeCategories, samples });
 
   useEffect(() => { inputRef.current?.focus(); }, []);
   useEffect(() => { setActiveIdx(0); }, [query]);
@@ -53,6 +56,7 @@ export default function SearchModal({
       case 'task':    onNavigate('TASKS'); break;
       case 'note':    if (r.projectId) onOpenProject(r.projectId, 'NOTES'); break;
       case 'knowledge': onNavigate('KNOWLEDGE_BASE'); break;
+      case 'sample':  onNavigate('SAMPLES'); break;
     }
   }
 
@@ -79,7 +83,7 @@ export default function SearchModal({
           <input
             ref={inputRef}
             className="flex-1 bg-transparent outline-none text-base placeholder:text-ink-faint"
-            placeholder="搜尋專案、待辦、備忘、知識庫..."
+            placeholder="搜尋專案、樣品（BOM/領料單號）、待辦、備忘、知識庫..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
