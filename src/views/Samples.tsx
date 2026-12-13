@@ -120,17 +120,19 @@ export default function Samples({
     let totalLentOut = 0;
     let overdueLoans = 0;
     let activeTestingCount = 0;
+    let overAllocatedLots = 0;
 
     for (const lot of lots) {
       const st = computeSampleStock(lot, today);
-      totalOnHand += st.onHand;
+      totalOnHand += Math.max(0, st.onHand);
+      if (st.overAllocated) overAllocatedLots += 1;
       if (lot.onAccount && !st.accountSettled) onAccountLots += 1;
       totalLentOut += st.lentOut;
       overdueLoans += st.overdueLoanCount;
       activeTestingCount += st.activeTestingCount;
     }
 
-    return { totalOnHand, onAccountLots, totalLentOut, overdueLoans, activeTestingCount };
+    return { totalOnHand, onAccountLots, totalLentOut, overdueLoans, activeTestingCount, overAllocatedLots };
   }, [lots, today]);
 
   function resolveLotProgramId(lot: SampleLot): string | undefined {
@@ -216,6 +218,11 @@ export default function Samples({
           <h1 className="text-2xl font-semibold">樣品管理</h1>
           <span className="text-xs text-ink-faint tabular-nums">
             共 {lots.length} 批 · 目前在手 {kpi.totalOnHand} 顆
+            {kpi.overAllocatedLots > 0 && (
+              <span className="ml-2 rounded border border-danger/45 bg-danger/15 px-1.5 py-0.5 text-[11px] font-medium text-danger">
+                超額異常 {kpi.overAllocatedLots} 批
+              </span>
+            )}
           </span>
         </div>
 
@@ -490,6 +497,11 @@ export default function Samples({
                                 </span>
                               )
                             )}
+                            {stock.overAllocated && (
+                              <span className="rounded border border-danger/45 bg-danger/15 px-1.5 py-0.5 text-[10px] font-medium text-danger leading-none shrink-0">
+                                超額異常
+                              </span>
+                            )}
                             {stock.overdueLoanCount > 0 && (
                               <span className="rounded border border-danger/40 bg-danger/10 px-1.5 py-0.5 text-[10px] font-medium text-danger leading-none shrink-0">
                                 逾期未還 {stock.overdueLoanCount}
@@ -535,8 +547,17 @@ export default function Samples({
                         {/* Col 6: 在手 */}
                         <div
                           className={`text-right font-mono text-sm font-semibold tabular-nums ${
-                            stock.onHand > 0 ? 'text-success' : 'text-warning'
+                            stock.overAllocated
+                              ? 'text-danger font-bold'
+                              : stock.onHand > 0
+                                ? 'text-success'
+                                : 'text-warning'
                           }`}
+                          title={
+                            stock.overAllocated
+                              ? `已分配總數超過領料總數 ${Math.abs(stock.onHand)} 顆`
+                              : undefined
+                          }
                         >
                           {stock.onHand}
                         </div>

@@ -8,11 +8,15 @@ import {
   collectFullBackupData,
   collectSelectedBackupData,
   countRealProjects,
+  extractBackupMeta,
   inspectBackupModules,
   isTemplatePackBackup,
+  recordManualBackupNow,
   TEMPLATE_PACK_MODULES,
   validateBackupData,
 } from './backup';
+import { getBackupHealthStatus } from './autoBackup';
+import { APP_VERSION } from './appMeta';
 import { clearImageMemoryCache, getImageDataUrl, putImageRecord } from './imageStore';
 import { PREFERENCE_KEYS, STORAGE_KEYS } from './storage';
 import { DEFAULT_PROJECT_ID } from '../hooks/useProjects';
@@ -216,11 +220,15 @@ describe('backup service', () => {
     expect(pack._exportKind).toBe('template-pack');
     expect(Object.keys(pack).sort()).toEqual([
       '_exportKind',
+      '_meta',
       'specFields',
       'specSheets',
       'templateCategories',
       'templates',
     ]);
+    const meta = extractBackupMeta(pack);
+    expect(meta?.appVersion).toBe(APP_VERSION);
+    expect(meta?.exportKind).toBe('template-pack');
     expect(validateBackupData(pack).ok).toBe(true);
     expect(isTemplatePackBackup(pack)).toBe(true);
 
@@ -410,5 +418,26 @@ describe('backup service', () => {
     const templateOnly = { templates: [{ id: 'tpl-1', name: 'SSD' }] };
     await expect(applySelectedBackupData(templateOnly, [])).rejects.toThrow();
     await expect(applySelectedBackupData(templateOnly, ['projects'])).rejects.toThrow();
+  });
+
+  it('evaluates backup health status accurately based on freshness and presence of data', async () => {
+    // 尚無業務資料時不打擾
+    const emptyHealth = await getBackupHealthStatus(new Date('2026-12-13T12:00:00.000Z'));
+    expect(emptyHealth.needsAttention).toBe(false);
+
+    // 有專案資料但從未備份 → 提醒
+    localStorage.setItem('pe-pm:' + STORAGE_KEYS.projects, JSON.stringify([{ id: 'p-1', name: 'SSD A' }]));
+    const neverBackedUp = await getBackupHealthStatus(new Date('2026-12-13T12:00:00.000Z'));
+    expect(neverBackedUp.needsAttention).toBe(true);
+
+    // 剛手動備份完 → 恢復健康
+    recordManualBackupNow(new Date('2026-12-13T11:00:00.000Z'));
+    const fresh = await getBackupHealthStatus(new Date('2026-12-13T12:00:00.000Z'));
+    expect(fresh.needsAttention).toBe(false);
+
+    // 超過 7 天沒備份 → 提醒
+    const stale = await getBackupHealthStatus(new Date('2026-12-22T12:00:00.000Z'));
+    expect(stale.needsAttention).toBe(true);
+    expect(stale.reasons.some((r) => r.includes('9 天未備份'))).toBe(true);
   });
 });

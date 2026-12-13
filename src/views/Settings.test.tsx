@@ -182,9 +182,47 @@ describe('Settings selective import and template pack export', () => {
       const parsedPartial = JSON.parse(downloaded[1].text);
       expect(parsedPartial.projects).toEqual([{ id: 'p-1', name: 'Private Project' }]);
       expect(parsedPartial.templates).toEqual([{ id: 'tpl-1', name: 'SSD' }]);
+      expect(parsedPartial._meta?.appVersion).toBeTruthy();
     } finally {
       URL.createObjectURL = origCreateObjectURL;
       URL.revokeObjectURL = origRevokeObjectURL;
     }
+  });
+
+  it('shows backup metadata in import preview and shows snapshot count diff preview before restoring', async () => {
+    localStorage.setItem('pe-pm:' + STORAGE_KEYS.projects, JSON.stringify([{ id: 'p-1', name: 'Current A' }, { id: 'p-2', name: 'Current B' }]));
+    localStorage.setItem(
+      'pe-pm:snapshots',
+      JSON.stringify([
+        {
+          date: '2026-12-10',
+          savedAt: '2026-12-10T09:30:00.000Z',
+          data: {
+            projects: [{ id: 'p-1', name: 'Old A' }],
+            tasks: [],
+            knowledgeNotes: [],
+          },
+        },
+      ])
+    );
+
+    const { container } = render(<Settings />);
+
+    // 1. 匯入含 _meta 的備份檔顯示版本與匯出時間
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const backupWithMeta = {
+      _meta: { appVersion: 'v1.18', schemaVersion: 1, exportedAt: '2026-12-13T10:15:00.000Z', exportKind: 'full' },
+      projects: [{ id: 'p-1', name: 'Imported' }],
+    };
+    fireEvent.change(input, { target: { files: [createJsonFile(backupWithMeta, 'meta-backup.json')] } });
+
+    await waitFor(() => {
+      expect(screen.getByText(/版本 v1.18/)).toBeTruthy();
+    });
+
+    // 2. 點擊快照「還原」展開現況 vs 快照差異預覽
+    fireEvent.click(screen.getByRole('button', { name: '還原' }));
+    expect(screen.getByText(/確認以 2026-12-10 快照完全取代目前本機資料？/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: '確認覆蓋還原' })).toBeTruthy();
   });
 });

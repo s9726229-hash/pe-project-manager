@@ -64,6 +64,7 @@ export function formatSpecFieldOptionLabel(sheetName: string, field: Pick<SpecFi
 export interface SampleStockSummary {
   total: number;
   onHand: number;
+  overAllocated: boolean;
   lentOut: number;
   testing: number;
   stockedIn: number;
@@ -128,11 +129,14 @@ export function computeSampleStock(lot: SampleLot, today: string): SampleStockSu
   }
 
   const closedOut = stockedIn + transferred + scrapped;
-  const onHand = Math.max(0, total - lentOut - testing - closedOut);
-  const accountSettled = lot.onAccount && total > 0 && closedOut >= total;
+  // 保留真實餘額（可能為負數），讓超額分配異常能清楚顯示而不是被夾為 0 隱藏。
+  const onHand = total - lentOut - testing - closedOut;
+  const overAllocated = onHand < 0;
+  const accountSettled = lot.onAccount && total > 0 && closedOut >= total && !overAllocated;
   return {
     total,
     onHand,
+    overAllocated,
     lentOut,
     testing,
     stockedIn,
@@ -143,6 +147,19 @@ export function computeSampleStock(lot: SampleLot, today: string): SampleStockSu
     overdueLoanCount,
     activeTestingCount,
   };
+}
+
+/** 計算新增或編輯某筆流向紀錄時，該批樣品目前允許分配的最大顆數（上限 = 目前在手 + 編輯對象原本佔用的顆數）。 */
+export function getMaxAllocatableQty(lot: SampleLot, editingAllocId?: string): number {
+  const stock = computeSampleStock(lot, '');
+  if (!editingAllocId) {
+    return Math.max(0, stock.onHand);
+  }
+  const target = (lot.allocations ?? []).find((a) => a.id === editingAllocId);
+  if (!target) return Math.max(0, stock.onHand);
+  const occupiesStock = isClosedAllocationKind(target.kind) || !target.returnedAt;
+  const currentOccupied = occupiesStock ? Math.max(0, Math.floor(Number(target.qty) || 0)) : 0;
+  return Math.max(0, stock.onHand + currentOccupied);
 }
 
 export function isAllocationOverdue(alloc: SampleAllocation, today: string): boolean {

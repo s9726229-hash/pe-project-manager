@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowUpRight,
   Ban,
   CheckCircle2,
@@ -32,6 +33,7 @@ import { formatProjectFullLabel } from '../../services/projectUtils';
 import {
   computeSampleStock,
   formatSpecFieldOptionLabel,
+  getMaxAllocatableQty,
   isAllocationOverdue,
   isClosedAllocationKind,
   isTestingAllocationKind,
@@ -266,6 +268,7 @@ export default function SampleDetailDrawer({
 }: SampleDetailDrawerProps) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [syncFlashId, setSyncFlashId] = useState<string | null>(null);
+  const [allocError, setAllocError] = useState<{ id: string; message: string } | null>(null);
   // 既有流向／送測紀錄預設折疊為精簡摘要，點擊任一筆才展開編輯
   const [expandedAllocIds, setExpandedAllocIds] = useState<Set<string>>(() => new Set());
   // 記錄焦點進入單號欄時的舊單號，待輸入完成（blur / Enter）才同步總表並原地取代
@@ -286,6 +289,7 @@ export default function SampleDetailDrawer({
   useEffect(() => {
     setConfirmDelete(false);
     setSyncFlashId(null);
+    setAllocError(null);
     setExpandedAllocIds(new Set());
   }, [lot?.id]);
 
@@ -385,6 +389,14 @@ export default function SampleDetailDrawer({
   function handleChangeAllocationKind(alloc: SampleAllocation, nextKind: SampleAllocationKind) {
     const nextClosed = isClosedAllocationKind(nextKind);
     const nextTesting = isTestingAllocationKind(nextKind);
+    if (alloc.returnedAt && nextClosed && alloc.qty > stock.onHand) {
+      setAllocError({
+        id: alloc.id,
+        message: `目前在手僅 ${Math.max(0, stock.onHand)} 顆，無法將已歸還的 ${alloc.qty} 顆改為「${nextKind}」`,
+      });
+      return;
+    }
+    setAllocError((curr) => (curr?.id === alloc.id ? null : curr));
     const patch: Partial<Omit<SampleAllocation, 'id'>> = { kind: nextKind };
     if (nextClosed) {
       patch.dueReturnDate = undefined;
@@ -400,9 +412,44 @@ export default function SampleDetailDrawer({
     handlePatchAllocation(alloc, patch);
   }
 
+  function handleEditAllocationQty(alloc: SampleAllocation, rawValue: string) {
+    const nextQty = Math.max(1, Math.floor(Number(rawValue) || 1));
+    const returned = !!alloc.returnedAt && !isClosedAllocationKind(alloc.kind);
+    if (!returned) {
+      const maxAllowed = getMaxAllocatableQty(lot!, alloc.id);
+      if (nextQty > maxAllowed) {
+        setAllocError({
+          id: alloc.id,
+          message: `超過可用上限（此筆最多可填 ${maxAllowed} 顆），已阻擋超額修改`,
+        });
+        return;
+      }
+    }
+    setAllocError((curr) => (curr?.id === alloc.id ? null : curr));
+    handlePatchAllocation(alloc, { qty: nextQty });
+  }
+
+  function handleSafeToggleReturn(alloc: SampleAllocation) {
+    if (alloc.returnedAt && alloc.qty > stock.onHand) {
+      setAllocError({
+        id: alloc.id,
+        message: `目前在手僅 ${Math.max(0, stock.onHand)} 顆，無法取消歸還（需佔用 ${alloc.qty} 顆）`,
+      });
+      return;
+    }
+    setAllocError((curr) => (curr?.id === alloc.id ? null : curr));
+    onToggleReturn(lot!.id, alloc.id);
+  }
+
+  const availableForNew = getMaxAllocatableQty(lot);
+  const parsedNewQty = Math.floor(Number(newQty) || 0);
+  const isNewQtyExceeded = parsedNewQty > availableForNew;
+  const isNewQtyInvalid = parsedNewQty < 1 || isNewQtyExceeded;
+
   function handleCreateAllocation(e: React.FormEvent) {
     e.preventDefault();
-    const qtyNum = Math.max(1, Math.floor(Number(newQty) || 1));
+    if (isNewQtyInvalid) return;
+    const qtyNum = parsedNewQty;
     const isTest = isTestingAllocationKind(newKind);
     const isClosed = isClosedAllocationKind(newKind);
     if (!newRecipient.trim() && !newTicketNo.trim() && !newTestItem.trim()) return;
@@ -439,7 +486,7 @@ export default function SampleDetailDrawer({
   const isNewTesting = isTestingAllocationKind(newKind);
   const isNewClosed = isClosedAllocationKind(newKind);
   const newMeta = getKindFieldMeta(newKind);
-  const canAddAlloc = Boolean(newRecipient.trim() || newTicketNo.trim() || newTestItem.trim());
+  const canAddAlloc = !isNewQtyInvalid && Boolean(newRecipient.trim() || newTicketNo.trim() || newTestItem.trim());
   const closedOutTooltip = `入庫 ${stock.stockedIn} · 轉帳 ${stock.transferred} · 報廢 ${stock.scrapped}`;
 
   return (
@@ -490,7 +537,11 @@ export default function SampleDetailDrawer({
               <div className="text-[10px] text-ink-faint">目前在手</div>
               <div
                 className={`text-base font-bold font-mono tabular-nums ${
-                  stock.onHand > 0 ? 'text-success' : 'text-warning'
+                  stock.overAllocated
+                    ? 'text-danger'
+                    : stock.onHand > 0
+                      ? 'text-success'
+                      : 'text-warning'
                 }`}
               >
                 {stock.onHand}
@@ -509,6 +560,18 @@ export default function SampleDetailDrawer({
               <div className="text-base font-bold font-mono text-ink-muted tabular-nums">{stock.closedOut}</div>
             </div>
           </div>
+
+          {stock.overAllocated && (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-xl border border-danger/45 bg-danger/10 px-3 py-2 text-xs text-danger"
+            >
+              <AlertTriangle size={14} className="shrink-0 mt-0.5" aria-hidden="true" />
+              <span>
+                超額異常：目前外借＋送測＋已移出總數超過領料總數 {Math.abs(stock.onHand)} 顆，請調高領料總數或修正既有流向顆數。
+              </span>
+            </div>
+          )}
 
           {/* 批次基本資料（以 RC 單號 ＆ BOM 料號為主，專案作為對應總表用途） */}
           <div className="space-y-3">
@@ -756,7 +819,7 @@ export default function SampleDetailDrawer({
                             <button
                               type="button"
                               title={returned ? '點擊取消歸還' : '標記為已歸還'}
-                              onClick={() => onToggleReturn(lot.id, alloc.id)}
+                              onClick={() => handleSafeToggleReturn(alloc)}
                               className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors ${
                                 returned
                                   ? 'border-success/45 bg-success/15 text-success hover:bg-success/25'
@@ -782,6 +845,13 @@ export default function SampleDetailDrawer({
                         </div>
                       </div>
 
+                      {!isExpanded && allocError?.id === alloc.id && (
+                        <div role="alert" className="border-t border-danger/30 bg-danger/10 px-3 py-1.5 text-[11px] text-danger flex items-center gap-1">
+                          <AlertTriangle size={11} className="shrink-0" aria-hidden="true" />
+                          {allocError.message}
+                        </div>
+                      )}
+
                       {/* 展開後的完整編輯表單（可修改所有欄位） */}
                       {isExpanded && (
                         <div className="border-t border-edge/50 bg-panel/45 px-3 py-2.5 space-y-2.5">
@@ -805,17 +875,21 @@ export default function SampleDetailDrawer({
                               </select>
                             </div>
                             <div className="space-y-0.5">
-                              <label className="text-[10px] text-ink-faint block">{allocMeta.qtyLabel}</label>
+                              <label className="text-[10px] text-ink-faint block">
+                                {allocMeta.qtyLabel}
+                                {!returned && (
+                                  <span className="ml-1 font-mono text-ink-faint/80">
+                                    (上限 {getMaxAllocatableQty(lot, alloc.id)})
+                                  </span>
+                                )}
+                              </label>
                               <input
                                 type="number"
                                 min={1}
+                                max={returned ? undefined : getMaxAllocatableQty(lot, alloc.id)}
                                 aria-label={`數量 ${alloc.recipient}`}
                                 value={alloc.qty}
-                                onChange={(e) =>
-                                  handlePatchAllocation(alloc, {
-                                    qty: Math.max(1, Math.floor(Number(e.target.value) || 1)),
-                                  })
-                                }
+                                onChange={(e) => handleEditAllocationQty(alloc, e.target.value)}
                                 className="w-full h-7 bg-surface border border-edge/80 rounded-md px-2 font-mono text-[11px] text-ink outline-none focus:border-accent"
                               />
                             </div>
@@ -832,6 +906,13 @@ export default function SampleDetailDrawer({
                               />
                             </div>
                           </div>
+
+                          {allocError?.id === alloc.id && (
+                            <p role="alert" className="text-[11px] text-danger flex items-center gap-1">
+                              <AlertTriangle size={11} className="shrink-0" aria-hidden="true" />
+                              {allocError.message}
+                            </p>
+                          )}
 
                           {/* 日期 ＋ 預計歸還日（或移出單號） */}
                           <div className="grid grid-cols-2 gap-2">
@@ -1018,7 +1099,9 @@ export default function SampleDetailDrawer({
             >
               <div className="text-[11px] font-semibold text-ink-subtle flex items-center justify-between">
                 <span>＋ 新增流向 / 送測 / 移出紀錄</span>
-                <span className="font-mono text-ink-faint">目前在手 {stock.onHand} 顆</span>
+                <span className={`font-mono ${availableForNew === 0 || stock.overAllocated ? 'text-danger font-medium' : 'text-ink-faint'}`}>
+                  可用在手 {availableForNew} 顆
+                </span>
               </div>
 
               <div className="flex flex-wrap gap-1">
@@ -1052,10 +1135,13 @@ export default function SampleDetailDrawer({
                   <input
                     type="number"
                     min={1}
+                    max={availableForNew > 0 ? availableForNew : undefined}
                     aria-label="新增流向顆數"
                     value={newQty}
                     onChange={(e) => setNewQty(e.target.value)}
-                    className="w-full h-8 bg-panel border border-edge rounded-lg px-2 font-mono text-xs text-ink outline-none focus:border-accent"
+                    className={`w-full h-8 bg-panel border rounded-lg px-2 font-mono text-xs text-ink outline-none ${
+                      isNewQtyExceeded ? 'border-danger focus:border-danger' : 'border-edge focus:border-accent'
+                    }`}
                   />
                 </div>
                 <div className="space-y-0.5">
@@ -1069,6 +1155,18 @@ export default function SampleDetailDrawer({
                   />
                 </div>
               </div>
+
+              {availableForNew === 0 ? (
+                <p role="alert" className="text-[11px] text-danger flex items-center gap-1">
+                  <AlertTriangle size={11} className="shrink-0" aria-hidden="true" />
+                  目前可用在手為 0 顆，請先歸還既有外借／送測或調高領料總數後再新增。
+                </p>
+              ) : isNewQtyExceeded ? (
+                <p role="alert" className="text-[11px] text-danger flex items-center gap-1">
+                  <AlertTriangle size={11} className="shrink-0" aria-hidden="true" />
+                  超過可用在手上限（目前最多可分配 {availableForNew} 顆），無法新增。
+                </p>
+              ) : null}
 
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-0.5">

@@ -7,6 +7,8 @@ import type { useTemplates } from '../hooks/useTemplates';
 import type { usePrograms } from '../hooks/usePrograms';
 import type { useNotes } from '../hooks/useNotes';
 import type { useSpecFields } from '../hooks/useSpecFields';
+import type { SampleLot } from '../types';
+import { saveSafetySnapshotNow } from '../services/autoBackup';
 import ProjectList from '../components/projects/ProjectList';
 import ProjectDetail, { type ProjectDetailTab } from '../components/projects/ProjectDetail';
 import NewProjectModal, { buildMilestonesForTemplate } from '../components/projects/NewProjectModal';
@@ -18,6 +20,7 @@ interface ProjectsProps {
   programsApi: ReturnType<typeof usePrograms>;
   notesApi: ReturnType<typeof useNotes>;
   specFieldsApi: ReturnType<typeof useSpecFields>;
+  samples?: SampleLot[];
   onUnlinkProjectSamples?: (projectId: string) => void;
   focusProjectId?: string | null;
   focusProjectTab?: ProjectDetailTab | null;
@@ -32,6 +35,7 @@ export default function Projects({
   programsApi,
   notesApi,
   specFieldsApi,
+  samples,
   onUnlinkProjectSamples,
   focusProjectId,
   focusProjectTab,
@@ -82,6 +86,8 @@ export default function Projects({
 
   function handleDeleteProject(id: string) {
     if (id === DEFAULT_PROJECT_ID) return;
+    // 刪除專案前先自動留存一份今日快照供反悔
+    saveSafetySnapshotNow();
     reassignTasksByProject(id, DEFAULT_PROJECT_ID);
     deleteNotesByProject(id);
     onUnlinkProjectSamples?.(id);
@@ -127,6 +133,7 @@ export default function Projects({
         onSaveNote={saveNote}
         specFields={specFieldsApi.fields}
         specSheets={specFieldsApi.sheets}
+        linkedSampleCount={(samples ?? []).filter((s) => s.projectId === selectedProject.id).length}
         initialTab={detailInitialTab}
       />
     );

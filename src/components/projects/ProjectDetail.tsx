@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   CalendarDays,
   FolderKanban,
@@ -85,6 +86,7 @@ interface ProjectDetailProps {
   onSaveNote: (projectId: string, content: string) => void;
   specFields: SpecFieldDef[];
   specSheets?: SpecSheet[];
+  linkedSampleCount?: number;
   initialTab?: ProjectDetailTab;
 }
 
@@ -133,6 +135,7 @@ export default function ProjectDetail({
   onSaveNote,
   specFields,
   specSheets,
+  linkedSampleCount = 0,
   initialTab,
 }: ProjectDetailProps) {
   const [tab, setTab] = useState<ProjectDetailTab>(initialTab ?? 'SCHEDULE');
@@ -171,6 +174,8 @@ export default function ProjectDetail({
   const overdueMilestoneCount = isClosed
     ? 0
     : flattenLeaves(project.milestones).filter((m) => !isMilestoneDone(m) && !!m.plannedDate && m.plannedDate < today).length;
+  const allProjectTaskCount = tasks.filter((t) => t.projectId === project.id).length;
+  const milestoneLeafCount = flattenLeaves(project.milestones).length;
   const openTaskCount = tasks.filter(
     (t) => t.projectId === project.id && getEffectiveStatus(t) !== '已完成'
   ).length;
@@ -681,23 +686,42 @@ export default function ProjectDetail({
             {/* 抽屜底部：刪除專案 */}
             <div className="border-t border-edge bg-surface/50 px-4 py-3">
               {confirmDelete ? (
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="text-danger">確認刪除此專案？（關聯任務將移至日常行政/雜項）</span>
-                  <div className="flex items-center gap-2 shrink-0">
+                <div className="rounded-xl border border-danger/45 bg-danger/10 p-3 space-y-2.5 text-xs">
+                  <div className="flex items-start gap-2 font-semibold text-danger">
+                    <AlertTriangle size={14} className="shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>確定要刪除專案「{formatProjectFullLabel(project, programs)}」？</span>
+                  </div>
+                  <ul className="space-y-1 pl-5 text-[11px] text-ink-subtle list-disc">
+                    <li>
+                      關聯任務 <span className="font-mono font-semibold text-ink">{allProjectTaskCount}</span> 筆 → 自動移至「日常行政/雜項」
+                    </li>
+                    <li>
+                      綁定樣品 <span className="font-mono font-semibold text-ink">{linkedSampleCount}</span> 批 → 保留批次與流向紀錄，解除專案連結
+                    </li>
+                    <li>
+                      專案備忘 <span className="font-mono font-semibold text-ink">{noteHasText ? 1 : 0}</span> 則、已填規格{' '}
+                      <span className="font-mono font-semibold text-ink">{filledSpecCount}</span> 欄、排程{' '}
+                      <span className="font-mono font-semibold text-ink">{milestoneLeafCount}</span> 項 → 永久刪除
+                    </li>
+                  </ul>
+                  <p className="text-[11px] text-ink-faint">
+                    刪除前會自動留存今日快照，若誤刪可至「設定 → 本機每日快照」還原。
+                  </p>
+                  <div className="flex items-center gap-2 pt-0.5">
                     <button
                       type="button"
                       onClick={() => {
                         setEditDrawerOpen(false);
                         onDelete(project.id);
                       }}
-                      className="rounded-md bg-danger px-2.5 py-1 text-white font-medium hover:bg-danger/85"
+                      className="rounded-lg bg-danger px-3 py-1.5 text-xs text-white font-medium hover:bg-danger/85 transition-colors"
                     >
-                      確認刪除
+                      確認刪除專案
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmDelete(false)}
-                      className="text-ink-faint hover:text-ink"
+                      className="rounded-lg border border-edge bg-surface px-3 py-1.5 text-xs text-ink-muted hover:text-ink transition-colors"
                     >
                       取消
                     </button>

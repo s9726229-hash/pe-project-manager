@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   BookOpen,
   CalendarDays,
@@ -16,6 +16,9 @@ import {
   Table,
 } from 'lucide-react';
 import type { ViewState } from '../../App';
+import { APP_VERSION } from '../../services/appMeta';
+import { BACKUP_META_CHANGE_EVENT } from '../../services/backup';
+import { getBackupHealthStatus, type BackupHealthStatus } from '../../services/autoBackup';
 import ThemeToggle from './ThemeToggle';
 
 interface NavItem {
@@ -57,6 +60,22 @@ interface SidebarProps {
 
 export default function Sidebar({ currentView, onNavigate, onOpenSearch }: SidebarProps) {
   const [collapsed, setCollapsed] = useState<boolean>(loadCollapsed);
+  const [backupHealth, setBackupHealth] = useState<BackupHealthStatus | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    async function refreshHealth() {
+      const status = await getBackupHealthStatus();
+      if (active) setBackupHealth(status);
+    }
+    void refreshHealth();
+    const onMetaChange = () => { void refreshHealth(); };
+    window.addEventListener(BACKUP_META_CHANGE_EVENT, onMetaChange);
+    return () => {
+      active = false;
+      window.removeEventListener(BACKUP_META_CHANGE_EVENT, onMetaChange);
+    };
+  }, [currentView]);
 
   function toggleCollapsed() {
     setCollapsed((prev) => {
@@ -123,18 +142,29 @@ export default function Sidebar({ currentView, onNavigate, onOpenSearch }: Sideb
         <div className="my-3 border-t border-edge/70 pt-3 space-y-1">
           {MANAGE_NAV_ITEMS.map(({ view, label, icon: Icon }) => {
             const active = currentView === view;
+            const showBackupDot = view === 'SETTINGS' && !!backupHealth?.needsAttention;
+            const dotTitle = showBackupDot ? backupHealth!.reasons.join('；') : undefined;
+            const dotColor = backupHealth?.level === 'danger' ? 'bg-danger' : 'bg-warning';
             return (
               <button
                 key={view}
                 onClick={() => onNavigate(view)}
-                title={collapsed ? label : undefined}
-                aria-label={label}
-                className={`w-full flex items-center ${collapsed ? 'justify-center px-0 py-2' : 'gap-3 px-3 py-2'} rounded-lg text-sm transition-colors ${
+                title={dotTitle ? `${label}（${dotTitle}）` : collapsed ? label : undefined}
+                aria-label={dotTitle ? `${label}：${dotTitle}` : label}
+                className={`relative w-full flex items-center ${collapsed ? 'justify-center px-0 py-2' : 'gap-3 px-3 py-2'} rounded-lg text-sm transition-colors ${
                   active ? 'bg-accent/20 text-accent' : 'text-ink-subtle hover:bg-surface'
                 }`}
               >
                 <Icon size={18} className="shrink-0" />
-                {!collapsed && <span className="truncate">{label}</span>}
+                {!collapsed && <span className="truncate flex-1 text-left">{label}</span>}
+                {showBackupDot && (
+                  <span
+                    aria-hidden="true"
+                    className={`${dotColor} w-2 h-2 rounded-full shrink-0 ${
+                      collapsed ? 'absolute top-1.5 right-2.5' : ''
+                    }`}
+                  />
+                )}
               </button>
             );
           })}
@@ -157,7 +187,7 @@ export default function Sidebar({ currentView, onNavigate, onOpenSearch }: Sideb
         </button>
         <button
           onClick={() => onNavigate('CHANGELOG')}
-          title={collapsed ? '版本記錄 v1.17' : undefined}
+          title={collapsed ? `版本記錄 ${APP_VERSION}` : undefined}
           aria-label="版本記錄"
           className={`w-full flex items-center ${collapsed ? 'justify-center px-0 py-2' : 'gap-3 px-3 py-2'} rounded-lg text-sm transition-colors ${
             currentView === 'CHANGELOG' ? 'bg-accent/20 text-accent' : 'text-ink-faint hover:bg-surface hover:text-ink-subtle'
@@ -167,7 +197,7 @@ export default function Sidebar({ currentView, onNavigate, onOpenSearch }: Sideb
           {!collapsed && (
             <>
               <span className="flex-1 text-left">版本記錄</span>
-              <span className="text-xs font-mono text-ink-faint">v1.17</span>
+              <span className="text-xs font-mono text-ink-faint">{APP_VERSION}</span>
             </>
           )}
         </button>

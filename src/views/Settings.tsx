@@ -23,19 +23,25 @@ import {
 import {
   ALL_BACKUP_MODULES,
   applySelectedBackupData,
+  BACKUP_META_CHANGE_EVENT,
   clearSelectedData,
   countRealProjects,
   exportBackup,
   exportSelectedBackup,
   exportTemplatePack,
+  extractBackupMeta,
+  getLatestBackupTimestamp,
   inspectBackupModules,
   isTemplatePackBackup,
+  measureLocalStorageBytes,
   parseBackupFile,
   TEMPLATE_PACK_MODULES,
+  type BackupMeta,
   type BackupModule,
   type BackupModuleInfo,
   type ClearDataModule,
 } from '../services/backup';
+import { APP_VERSION } from '../services/appMeta';
 import { getImageStorageStats } from '../services/imageStore';
 import { STORAGE_KEYS } from '../services/storage';
 import {
@@ -52,8 +58,6 @@ import {
   type SnapshotInfo,
 } from '../services/autoBackup';
 import { useTheme } from '../theme/useTheme';
-
-const STORAGE_QUOTA_BYTES = 5 * 1024 * 1024; // 瀏覽器 localStorage 常見上限約 5 MB
 
 const WORK_MEMO_AI_SPEC = `請維持「每日異動（Delta）」Markdown 格式產出，不需要 # 編號欄（可有可無），規則如下：
 1. 頂部資訊（選填）：> **產出時間**：YYYY-MM-DD HH:mm
@@ -96,22 +100,6 @@ function getCount(key: string): number {
   return readStoredArray(key).length;
 }
 
-function measureStorageBytes(): { appBytes: number; snapshotBytes: number } {
-  let appBytes = 0;
-  let snapshotBytes = 0;
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (!key || !key.startsWith('pe-pm:')) continue;
-      const val = localStorage.getItem(key) ?? '';
-      const bytes = (key.length + val.length) * 2;
-      if (key === 'pe-pm:snapshots') snapshotBytes += bytes;
-      else appBytes += bytes;
-    }
-  } catch { /* ignore */ }
-  return { appBytes, snapshotBytes };
-}
-
 function formatBytes(bytes: number): string {
   if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -127,6 +115,7 @@ interface PendingImport {
   data: Record<string, unknown>;
   modules: BackupModuleInfo[];
   isTemplatePack: boolean;
+  meta: BackupMeta | null;
 }
 
 export default function Settings() {
@@ -147,7 +136,8 @@ export default function Settings() {
   const [snapshots, setSnapshots] = useState<SnapshotInfo[]>([]);
   const [snapshotMessage, setSnapshotMessage] = useState<string | null>(null);
   const [confirmRestoreDate, setConfirmRestoreDate] = useState<string | null>(null);
-  const [storageUsage, setStorageUsage] = useState(() => measureStorageBytes());
+  const [storageUsage, setStorageUsage] = useState(() => measureLocalStorageBytes());
+  const [latestBackupAt, setLatestBackupAt] = useState<string | undefined>(() => getLatestBackupTimestamp());
   const [imageStats, setImageStats] = useState<{ count: number; totalBytes: number }>({ count: 0, totalBytes: 0 });
   const [copiedMdSpec, setCopiedMdSpec] = useState(false);
   const [showMdPrompt, setShowMdPrompt] = useState(false);
@@ -164,14 +154,18 @@ export default function Settings() {
 
   function refreshSnapshotsAndUsage() {
     setSnapshots(getSnapshots());
-    setStorageUsage(measureStorageBytes());
+    setStorageUsage(measureLocalStorageBytes());
+    setLatestBackupAt(getLatestBackupTimestamp());
     void getImageStorageStats().then(setImageStats);
   }
 
   useEffect(() => {
     void refreshFolderStatus();
     refreshSnapshotsAndUsage();
+    const onMetaChange = () => setLatestBackupAt(getLatestBackupTimestamp());
+    window.addEventListener(BACKUP_META_CHANGE_EVENT, onMetaChange);
     return () => {
+      window.removeEventListener(BACKUP_META_CHANGE_EVENT, onMetaChange);
       if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
     };
   }, []);
@@ -257,9 +251,15 @@ export default function Settings() {
     { id: 'snapshots', label: '本機每日快照', detail: `${snapshots.length} 份還原點` },
   ];
 
-  const totalBytes = storageUsage.appBytes + storageUsage.snapshotBytes;
-  const usagePct = Math.min(100, Math.round((totalBytes / STORAGE_QUOTA_BYTES) * 100));
+  const { totalBytes, usagePct } = storageUsage;
   const usageBarColor = usagePct >= 80 ? 'bg-danger' : usagePct >= 60 ? 'bg-warning' : 'bg-info';
+
+  const currentCountByLabel: Record<string, number> = {
+    專案: projectCount,
+    待辦: taskCount,
+    知識庫: knowledgeCount,
+    樣品: sampleCount,
+  };
 
   async function handleExportFullBackup() {
     setExportMessage(null);
@@ -331,6 +331,7 @@ export default function Settings() {
         data,
         modules,
         isTemplatePack: isTemplatePackBackup(data),
+        meta: extractBackupMeta(data),
       });
       setSelectedImportModules(new Set(availableIds));
       setShowCustomExport(false);
@@ -398,11 +399,7 @@ export default function Settings() {
     setSnapshotMessage('已更新今日還原點快照。');
   }
 
-  function handleRestore(date: string) {
-    if (confirmRestoreDate !== date) {
-      setConfirmRestoreDate(date);
-      return;
-    }
+  function handleConfirmRestoreSnapshot(date: string) {
     if (restoreSnapshot(date)) {
       window.location.reload();
     } else {
@@ -527,10 +524,12 @@ export default function Settings() {
             <Database size={15} className="text-accent" aria-hidden="true" />
             <span>本機資料與空間總覽</span>
             <span className="text-xs text-accent font-mono bg-accent/10 border border-accent/25 px-2 py-0.5 rounded">
-              v1.17
+              {APP_VERSION}
             </span>
           </div>
-          <span className="text-xs text-ink-faint">PE Project Manager · 單人本機 NPI 工作台</span>
+          <span className="text-xs text-ink-faint">
+            最近備份：{latestBackupAt ? <span className="font-mono text-ink-subtle">{formatDateTime(latestBackupAt)}</span> : <span className="text-warning">尚未備份</span>}
+          </span>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
@@ -719,14 +718,21 @@ export default function Settings() {
             {pendingImport && (
               <div className="mt-2 p-3.5 rounded-lg bg-warning/10 border border-warning/35 space-y-2.5">
                 <div className="flex items-start justify-between gap-2 flex-wrap">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-xs text-ink font-semibold truncate">
-                      預覽匯入「{pendingImport.fileName}」
-                    </span>
-                    {pendingImport.isTemplatePack && (
-                      <span className="shrink-0 text-[10px] font-medium px-1.5 py-0.5 rounded bg-accent/15 border border-accent/35 text-accent">
-                        模板包
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-xs text-ink font-semibold truncate">
+                        預覽匯入「{pendingImport.fileName}」
                       </span>
+                      {pendingImport.isTemplatePack && (
+                        <span className="shrink-0 text-[10px] font-medium px-1.5 py-0.5 rounded bg-accent/15 border border-accent/35 text-accent">
+                          模板包
+                        </span>
+                      )}
+                    </div>
+                    {pendingImport.meta && (
+                      <div className="text-[11px] text-ink-faint font-mono">
+                        版本 {pendingImport.meta.appVersion} · 匯出於 {formatDateTime(pendingImport.meta.exportedAt)}
+                      </div>
                     )}
                   </div>
                   <div className="flex items-center gap-1.5 text-[11px]">
@@ -928,31 +934,92 @@ export default function Settings() {
             {snapshotMessage && <p className="text-xs text-success">{snapshotMessage}</p>}
             {snapshots.length === 0 && <p className="text-xs text-ink-faint">還沒有快照。</p>}
             <div className="space-y-1.5">
-              {snapshots.map((s) => (
-                <div key={s.date} className="flex items-center justify-between bg-surface/50 border border-edge/50 rounded-lg px-3 py-2">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <History size={13} className="text-ink-faint shrink-0" />
-                    <div className="min-w-0">
-                      <div className="text-xs font-mono text-ink-subtle">{s.date}</div>
-                      <div className="text-[11px] text-ink-faint truncate">
-                        {s.counts.map((c) => `${c.label} ${c.value}`).join(' · ')}
+              {snapshots.map((s) => {
+                const isConfirming = confirmRestoreDate === s.date;
+                return (
+                  <div key={s.date} className="bg-surface/50 border border-edge/50 rounded-lg overflow-hidden">
+                    <div className="flex items-center justify-between px-3 py-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <History size={13} className="text-ink-faint shrink-0" />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-mono text-ink-subtle">{s.date}</span>
+                            <span className="text-[10px] font-mono text-ink-faint/80">
+                              {formatDateTime(s.savedAt).slice(11)}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-ink-faint truncate">
+                            {s.counts.map((c) => `${c.label} ${c.value}`).join(' · ')}
+                          </div>
+                        </div>
                       </div>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmRestoreDate(isConfirming ? null : s.date)}
+                        className={`text-xs px-2.5 py-1 rounded-lg shrink-0 ml-3 transition-colors ${
+                          isConfirming
+                            ? 'bg-warning/20 border border-warning/40 text-warning'
+                            : 'bg-surface border border-edge text-ink-muted hover:text-ink'
+                        }`}
+                      >
+                        {isConfirming ? '收合預覽' : '還原'}
+                      </button>
                     </div>
+
+                    {isConfirming && (
+                      <div className="border-t border-warning/35 bg-warning/10 px-3 py-2.5 space-y-2">
+                        <div className="text-xs font-medium text-ink">
+                          確認以 {s.date} 快照完全取代目前本機資料？
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                          {s.counts.map((c) => {
+                            const currVal = currentCountByLabel[c.label] ?? 0;
+                            const changed = currVal !== c.value;
+                            return (
+                              <div
+                                key={c.label}
+                                className={`rounded-md border px-2 py-1 text-[11px] ${
+                                  changed
+                                    ? 'border-warning/45 bg-panel/85 text-ink'
+                                    : 'border-edge/60 bg-panel/50 text-ink-muted'
+                                }`}
+                              >
+                                <div className="text-[10px] text-ink-faint">{c.label}</div>
+                                <div className="font-mono tabular-nums">
+                                  <span className="text-ink-faint">{currVal}</span>
+                                  <span className="mx-1 text-ink-faint/70">→</span>
+                                  <span className={changed ? 'font-semibold text-warning' : 'text-ink-subtle'}>
+                                    {c.value}
+                                  </span>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                        <p className="text-[11px] text-ink-faint">
+                          還原前會先將目前資料蓋存為今日快照，若結果不符可再次還原。
+                        </p>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleConfirmRestoreSnapshot(s.date)}
+                            className="px-2.5 py-1 rounded-lg text-xs font-medium bg-danger/20 border border-danger/40 text-danger hover:bg-danger/30 transition-colors"
+                          >
+                            確認覆蓋還原
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmRestoreDate(null)}
+                            className="px-2.5 py-1 rounded-lg text-xs bg-surface border border-edge text-ink-muted hover:text-ink transition-colors"
+                          >
+                            取消
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleRestore(s.date)}
-                    onMouseLeave={() => { if (confirmRestoreDate === s.date) setConfirmRestoreDate(null); }}
-                    className={`text-xs px-2.5 py-1 rounded-lg shrink-0 ml-3 transition-colors ${
-                      confirmRestoreDate === s.date
-                        ? 'bg-danger/20 border border-danger/40 text-danger'
-                        : 'bg-surface border border-edge text-ink-muted hover:text-ink'
-                    }`}
-                  >
-                    {confirmRestoreDate === s.date ? '確認還原?' : '還原'}
-                  </button>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </section>
         </div>

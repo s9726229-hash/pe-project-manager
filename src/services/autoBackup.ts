@@ -8,17 +8,24 @@ import {
   applyBackupData,
   collectBackupData,
   collectFullBackupData,
+  countRealProjects,
+  getLatestBackupTimestamp,
+  measureLocalStorageBytes,
+  readStoredBackupMeta,
+  recordFolderBackupNow,
   summarizeBackupData,
   type BackupCountSummary,
 } from './backup';
-import { setStorageChangeListener } from './storage';
+import { setStorageChangeListener, STORAGE_KEYS } from './storage';
 import { localTodayIso } from './dateUtils';
 
 const SNAPSHOTS_KEY = 'pe-pm:snapshots';
-const META_KEY = 'pe-pm:backupMeta';
 const KEEP_FILES = 14;
 const KEEP_SNAPSHOTS = 5;
 const DEBOUNCE_MS = 30_000;
+const STALE_BACKUP_DAYS = 7;
+const HIGH_USAGE_WARN_PCT = 75;
+const HIGH_USAGE_DANGER_PCT = 85;
 
 // ── File System Access API 最小型別（lib.dom 還沒收錄 picker/permission）─────
 type FsPermission = 'granted' | 'denied' | 'prompt';
@@ -83,8 +90,22 @@ export interface FolderBackupStatus {
   lastBackupAt?: string;
 }
 
-function readMeta(): { lastBackupAt?: string } {
-  try { return JSON.parse(localStorage.getItem(META_KEY) ?? '{}'); } catch { return {}; }
+export interface BackupHealthStatus {
+  needsAttention: boolean;
+  level: 'ok' | 'warning' | 'danger';
+  reasons: string[];
+  lastBackupAt?: string;
+  usagePct: number;
+}
+
+function readStoredCount(key: string): number {
+  try {
+    const parsed = JSON.parse(localStorage.getItem('pe-pm:' + key) ?? '[]');
+    if (key === STORAGE_KEYS.projects) return countRealProjects(parsed);
+    return Array.isArray(parsed) ? parsed.length : 0;
+  } catch {
+    return 0;
+  }
 }
 
 export async function getFolderBackupStatus(): Promise<FolderBackupStatus> {
@@ -93,7 +114,57 @@ export async function getFolderBackupStatus(): Promise<FolderBackupStatus> {
   if (!handle) return { supported: true };
   let permission: FsPermission = 'prompt';
   try { permission = await handle.queryPermission({ mode: 'readwrite' }); } catch { /* 視同尚未授權 */ }
-  return { supported: true, folderName: handle.name, permission, lastBackupAt: readMeta().lastBackupAt };
+  return { supported: true, folderName: handle.name, permission, lastBackupAt: readStoredBackupMeta().lastBackupAt };
+}
+
+/** 綜合檢查空間用量、自動備份授權與備份新鮮度，供側邊欄低調提醒（一切正常時靜默）。 */
+export async function getBackupHealthStatus(now: Date = new Date()): Promise<BackupHealthStatus> {
+  const { usagePct } = measureLocalStorageBytes();
+  const meta = readStoredBackupMeta();
+  const latestBackupAt = getLatestBackupTimestamp(meta);
+  const reasons: string[] = [];
+  let level: 'ok' | 'warning' | 'danger' = 'ok';
+
+  if (usagePct >= HIGH_USAGE_WARN_PCT) {
+    reasons.push(`本機空間已使用 ${usagePct}%（接近 5 MB 上限）`);
+    level = usagePct >= HIGH_USAGE_DANGER_PCT ? 'danger' : 'warning';
+  }
+
+  const folderStatus = await getFolderBackupStatus();
+  if (folderStatus.folderName && folderStatus.permission !== 'granted') {
+    reasons.push(`自動備份資料夾「${folderStatus.folderName}」需重新授權`);
+    if (level === 'ok') level = 'warning';
+  }
+
+  const hasBusinessData =
+    readStoredCount(STORAGE_KEYS.projects) > 0 ||
+    readStoredCount(STORAGE_KEYS.tasks) > 0 ||
+    readStoredCount(STORAGE_KEYS.samples) > 0 ||
+    readStoredCount(STORAGE_KEYS.knowledgeNotes) > 0;
+
+  if (hasBusinessData) {
+    if (!latestBackupAt) {
+      reasons.push('尚未匯出備份或啟用自動備份資料夾');
+      if (level === 'ok') level = 'warning';
+    } else {
+      const parsedMs = Date.parse(latestBackupAt);
+      if (Number.isFinite(parsedMs)) {
+        const diffDays = Math.floor((now.getTime() - parsedMs) / 86_400_000);
+        if (diffDays >= STALE_BACKUP_DAYS) {
+          reasons.push(`已 ${diffDays} 天未備份資料（上次 ${latestBackupAt.slice(0, 10)}）`);
+          if (level === 'ok') level = 'warning';
+        }
+      }
+    }
+  }
+
+  return {
+    needsAttention: reasons.length > 0,
+    level,
+    reasons,
+    lastBackupAt: latestBackupAt,
+    usagePct,
+  };
 }
 
 /** 跳出資料夾選擇視窗（需使用者手勢觸發）。回傳資料夾名稱；使用者取消回傳 null。 */
@@ -148,7 +219,7 @@ export async function writeFolderBackup(): Promise<boolean> {
       try { await handle.removeEntry(old); } catch { /* 刪不掉就留著 */ }
     }
 
-    localStorage.setItem(META_KEY, JSON.stringify({ lastBackupAt: new Date().toISOString() }));
+    recordFolderBackupNow();
     return true;
   } catch {
     return false;
@@ -254,7 +325,7 @@ export function initAutoBackup(): () => void {
   }, INITIAL_SNAPSHOT_DELAY_MS);
 
   // 當日還沒寫過備份檔的話，開 App 就先寫一份（已授權才會成功，失敗靜默略過）
-  const lastBackupAt = readMeta().lastBackupAt;
+  const lastBackupAt = readStoredBackupMeta().lastBackupAt;
   const today = localTodayIso();
   const lastBackupDay = lastBackupAt ? localTodayIso(new Date(lastBackupAt)) : undefined;
   if (!lastBackupDay || lastBackupDay !== today) {

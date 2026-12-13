@@ -217,4 +217,61 @@ describe('Samples view', () => {
       onAccount: true,
     }));
   });
+
+  it('blocks over-allocated new/edited sample allocations and flags negative on-hand anomaly', () => {
+    const lotWithFive: SampleLot = {
+      id: 'lot-five',
+      projectId: 'p-1',
+      pcbNo: 'Q3010284',
+      bomPartNo: '18-Q280000005',
+      requisitionNo: 'RC2612005',
+      capacity: '1TB',
+      vendor: '健鼎',
+      totalQty: 5,
+      onAccount: true,
+      note: '',
+      allocations: [],
+      createdAt: '2026-12-13T00:00:00.000Z',
+      updatedAt: '2026-12-13T00:00:00.000Z',
+    };
+    const overAllocatedLot: SampleLot = {
+      ...lotWithFive,
+      id: 'lot-over',
+      requisitionNo: 'RC2612099',
+      allocations: [
+        { id: 'a-over', kind: '環測', qty: 99, recipient: '環測室', date: '2026-12-13', verificationStatus: 'Ongoing' },
+      ],
+    };
+
+    const { samplesApi, projectsApi, programsApi, specFieldsApi, addAllocation } = makeApis([
+      lotWithFive,
+      overAllocatedLot,
+    ]);
+
+    render(
+      <Samples
+        samplesApi={samplesApi}
+        projectsApi={projectsApi}
+        programsApi={programsApi}
+        specFieldsApi={specFieldsApi}
+        onOpenProject={vi.fn()}
+      />,
+    );
+
+    // 列表上直接顯示超額異常與真實負數 -94
+    expect(screen.getByText('超額異常 1 批')).toBeTruthy();
+    expect(screen.getByText('超額異常')).toBeTruthy();
+    expect(screen.getByText('-94')).toBeTruthy();
+
+    // 開啟領料 5 顆的批次，嘗試送測 99 顆 -> 被阻擋且顯示錯誤警告
+    fireEvent.click(screen.getByText('RC2612005'));
+    fireEvent.change(screen.getByLabelText('新增流向顆數'), { target: { value: '99' } });
+    fireEvent.change(screen.getByLabelText('新增流向對象'), { target: { value: '環測室' } });
+
+    expect(screen.getByText(/超過可用在手上限（目前最多可分配 5 顆）/)).toBeTruthy();
+    const submitBtn = screen.getByRole('button', { name: /新增紀錄/ }) as HTMLButtonElement;
+    expect(submitBtn.disabled).toBe(true);
+    fireEvent.click(submitBtn);
+    expect(addAllocation).not.toHaveBeenCalled();
+  });
 });

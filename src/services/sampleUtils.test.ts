@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SampleLot } from '../types';
-import { computeSampleStock, mergeSampleSyncIntoSpecValue } from './sampleUtils';
+import { computeSampleStock, getMaxAllocatableQty, mergeSampleSyncIntoSpecValue } from './sampleUtils';
 
 function makeLot(overrides: Partial<SampleLot> = {}): SampleLot {
   return {
@@ -42,6 +42,7 @@ describe('sampleUtils', () => {
     expect(summary).toEqual({
       total: 12,
       onHand: 2, // 12 - 2(lent) - 4(testing: Thermal shock 2 + legacy 送環測 1 + 其他 1) - 4(stockedIn 1 + transferred 1 + scrapped 2)
+      overAllocated: false,
       lentOut: 2,
       testing: 4,
       stockedIn: 1,
@@ -116,5 +117,31 @@ describe('sampleUtils', () => {
       verificationStatus: 'PASS',
     });
     expect(textUpdated).toBe('手動備註\nT1553 PASS');
+  });
+
+  it('preserves negative onHand for over-allocated lots and computes max allocatable quantities accurately', () => {
+    const normalLot = makeLot({
+      totalQty: 5,
+      allocations: [
+        { id: 'a1', kind: '借出', qty: 3, recipient: 'FAE', date: '2026-12-10' },
+        { id: 'a2', kind: '借出', qty: 2, recipient: 'RD', date: '2026-12-09', returnedAt: '2026-12-10' },
+      ],
+    });
+    expect(getMaxAllocatableQty(normalLot)).toBe(2); // 5 - 3
+    expect(getMaxAllocatableQty(normalLot, 'a1')).toBe(5); // 2 + 3
+    expect(getMaxAllocatableQty(normalLot, 'a2')).toBe(2); // returned alloc doesn't occupy stock
+
+    const overLot = makeLot({
+      totalQty: 5,
+      onAccount: true,
+      allocations: [
+        { id: 'o1', kind: '環測', qty: 99, recipient: '環測室', date: '2026-12-10' },
+      ],
+    });
+    const overStock = computeSampleStock(overLot, '2026-12-11');
+    expect(overStock.onHand).toBe(-94);
+    expect(overStock.overAllocated).toBe(true);
+    expect(overStock.accountSettled).toBe(false);
+    expect(getMaxAllocatableQty(overLot)).toBe(0);
   });
 });

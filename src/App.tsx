@@ -91,6 +91,7 @@ export default function App() {
             programsApi={programsApi}
             notesApi={notesApi}
             specFieldsApi={specFieldsApi}
+            samples={samplesApi.lots}
             onUnlinkProjectSamples={samplesApi.unlinkProject}
             focusProjectId={focusProjectId}
             focusProjectTab={focusProjectTab}

@@ -195,4 +195,54 @@ describe('ProjectDetail', () => {
     fireEvent.change(screen.getByLabelText('快速切換專案'), { target: { value: 'project-2' } });
     expect(onSelectProject).toHaveBeenCalledWith('project-2');
   });
+
+  it('reveals full project deletion impact counts and snapshot safety notice before confirming delete', () => {
+    const onDelete = vi.fn();
+    const richProject: Project = {
+      ...project,
+      specValues: { f1: 'PASS', f2: '1TB' },
+      milestones: [
+        { id: 'm1', name: 'EVT', groupOrder: 1, status: '待辦' },
+        { id: 'm2', name: 'DVT', groupOrder: 2, status: '待辦' },
+      ],
+    };
+
+    render(
+      <ProjectDetail
+        project={richProject}
+        programs={[]}
+        onAddProgram={vi.fn(() => 'program-1')}
+        onBack={vi.fn()}
+        onDelete={onDelete}
+        onUpdateProject={vi.fn()}
+        onUpdateMilestones={vi.fn()}
+        tasks={[
+          { id: 't1', projectId: 'project-1', title: 'Task 1', status: '待辦' },
+          { id: 't2', projectId: 'project-1', title: 'Task 2', status: '已完成' },
+        ]}
+        onChangeTask={vi.fn()}
+        onPostponeTask={vi.fn()}
+        onAddSubTask={vi.fn()}
+        onDeleteTask={vi.fn()}
+        notes={[{ id: 'n1', projectId: 'project-1', content: '<p>重要備忘</p>', createdAt: '2026-12-13', updatedAt: '2026-12-13' }]}
+        onSaveNote={vi.fn()}
+        specFields={[
+          { id: 'f1', label: 'Qual', type: '驗證狀態', order: 0 },
+          { id: 'f2', label: 'Capacity', type: '文字', order: 1 },
+        ]}
+        linkedSampleCount={3}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /編輯資料/ }));
+    fireEvent.click(screen.getByRole('button', { name: /刪除此專案/ }));
+
+    expect(screen.getByText(/確定要刪除專案「Project One」？/)).toBeTruthy();
+    expect(screen.getByText(/自動移至「日常行政\/雜項」/)).toBeTruthy();
+    expect(screen.getByText(/保留批次與流向紀錄，解除專案連結/)).toBeTruthy();
+    expect(screen.getByText(/刪除前會自動留存今日快照/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: '確認刪除專案' }));
+    expect(onDelete).toHaveBeenCalledWith('project-1');
+  });
 });

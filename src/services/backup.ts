@@ -1,5 +1,6 @@
 import { PREFERENCE_KEYS, STORAGE_KEYS } from './storage';
 import { localTodayIso } from './dateUtils';
+import { APP_VERSION, BACKUP_SCHEMA_VERSION } from './appMeta';
 import { DEFAULT_PROJECT_ID } from '../hooks/useProjects';
 import { extractProgramIdFromTaskProjectId } from './projectUtils';
 import { extractReferencedImageIds } from './richText';
@@ -19,6 +20,94 @@ export interface BackupCountSummary {
 export interface BackupPreferences {
   theme?: string;
   projectListColWidths?: string[];
+}
+
+export interface BackupMeta {
+  appVersion: string;
+  schemaVersion?: number;
+  exportedAt: string;
+  exportKind?: 'full' | 'template-pack' | 'custom';
+}
+
+export interface StoredBackupMeta {
+  lastBackupAt?: string;
+  lastManualBackupAt?: string;
+}
+
+export const BACKUP_META_STORAGE_KEY = 'pe-pm:backupMeta';
+export const BACKUP_META_CHANGE_EVENT = 'pe-pm:backup-meta-changed';
+export const STORAGE_QUOTA_BYTES = 5 * 1024 * 1024;
+
+export function readStoredBackupMeta(): StoredBackupMeta {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(BACKUP_META_STORAGE_KEY) ?? '{}');
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    return {
+      lastBackupAt: typeof parsed.lastBackupAt === 'string' ? parsed.lastBackupAt : undefined,
+      lastManualBackupAt: typeof parsed.lastManualBackupAt === 'string' ? parsed.lastManualBackupAt : undefined,
+    };
+  } catch {
+    return {};
+  }
+}
+
+function writeStoredBackupMeta(patch: Partial<StoredBackupMeta>): StoredBackupMeta {
+  const next: StoredBackupMeta = { ...readStoredBackupMeta(), ...patch };
+  try {
+    localStorage.setItem(BACKUP_META_STORAGE_KEY, JSON.stringify(next));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event(BACKUP_META_CHANGE_EVENT));
+    }
+  } catch { /* ignore */ }
+  return next;
+}
+
+export function recordFolderBackupNow(now: Date = new Date()): StoredBackupMeta {
+  return writeStoredBackupMeta({ lastBackupAt: now.toISOString() });
+}
+
+export function recordManualBackupNow(now: Date = new Date()): StoredBackupMeta {
+  return writeStoredBackupMeta({ lastManualBackupAt: now.toISOString() });
+}
+
+export function getLatestBackupTimestamp(meta: StoredBackupMeta = readStoredBackupMeta()): string | undefined {
+  const a = meta.lastBackupAt;
+  const b = meta.lastManualBackupAt;
+  if (a && b) return a >= b ? a : b;
+  return a ?? b;
+}
+
+export function measureLocalStorageBytes(): { appBytes: number; snapshotBytes: number; totalBytes: number; usagePct: number } {
+  let appBytes = 0;
+  let snapshotBytes = 0;
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key || !key.startsWith('pe-pm:')) continue;
+      const val = localStorage.getItem(key) ?? '';
+      const bytes = (key.length + val.length) * 2;
+      if (key === 'pe-pm:snapshots') snapshotBytes += bytes;
+      else appBytes += bytes;
+    }
+  } catch { /* ignore */ }
+  const totalBytes = appBytes + snapshotBytes;
+  const usagePct = Math.min(100, Math.round((totalBytes / STORAGE_QUOTA_BYTES) * 100));
+  return { appBytes, snapshotBytes, totalBytes, usagePct };
+}
+
+export function extractBackupMeta(data: Record<string, unknown>): BackupMeta | null {
+  if (!isPlainObject(data._meta)) return null;
+  const { appVersion, schemaVersion, exportedAt, exportKind } = data._meta;
+  if (typeof appVersion !== 'string' || typeof exportedAt !== 'string') return null;
+  return {
+    appVersion,
+    schemaVersion: typeof schemaVersion === 'number' ? schemaVersion : undefined,
+    exportedAt,
+    exportKind:
+      exportKind === 'full' || exportKind === 'template-pack' || exportKind === 'custom'
+        ? exportKind
+        : undefined,
+  };
 }
 
 export interface BackupValidationOk {
@@ -148,6 +237,10 @@ export function validateBackupData(raw: unknown): BackupValidationResult {
         return { ok: false, error: '備份檔內含無法識別的圖片資料，已取消匯入。' };
       }
     }
+  }
+
+  if ('_meta' in raw && raw._meta !== undefined && !isPlainObject(raw._meta)) {
+    return { ok: false, error: '備份檔的標頭資訊格式異常，已取消匯入。' };
   }
 
   return { ok: true, data: raw, summary: summarizeBackupData(raw) };
@@ -339,10 +432,18 @@ export async function collectSelectedBackupData(
     data._exportKind = 'template-pack';
   }
 
+  const meta: BackupMeta = {
+    appVersion: APP_VERSION,
+    schemaVersion: BACKUP_SCHEMA_VERSION,
+    exportedAt: new Date().toISOString(),
+    exportKind: opts?.exportKind ?? 'custom',
+  };
+  data._meta = meta;
+
   return data;
 }
 
-/** 收集完整備份資料（含 IndexedDB 中被引用的圖片），供手動匯出與資料夾自動備份使用。 */
+/** 收集完整備份資料（含 IndexedDB 中被引用的圖片與版本標頭），供手動匯出與資料夾自動備份使用。 */
 export async function collectFullBackupData(): Promise<Record<string, unknown>> {
   const data = collectBackupData();
   const referencedIds = collectReferencedImageIdsFromData(data);
@@ -352,6 +453,13 @@ export async function collectFullBackupData(): Promise<Record<string, unknown>> 
       data._images = images;
     }
   }
+  const meta: BackupMeta = {
+    appVersion: APP_VERSION,
+    schemaVersion: BACKUP_SCHEMA_VERSION,
+    exportedAt: new Date().toISOString(),
+    exportKind: 'full',
+  };
+  data._meta = meta;
   return data;
 }
 
@@ -553,6 +661,7 @@ function triggerJsonDownload(payload: Record<string, unknown>, filename: string)
 export async function exportBackup(): Promise<void> {
   const fullData = await collectFullBackupData();
   triggerJsonDownload(fullData, `pe-pm-backup-${localTodayIso()}.json`);
+  recordManualBackupNow();
 }
 
 /** 匯出模板包（僅含範本與分類、專案總表分頁與欄位，不含任何專案／待辦／樣品／知識庫業務資料）。 */
