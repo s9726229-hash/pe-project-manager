@@ -31,14 +31,14 @@
   --theme-raised: 230 220 204;
   --theme-edge: 212 199 180;
   --theme-ink: 35 29 24;
-  --theme-ink-subtle: 74 64 54;
-  --theme-ink-muted: 102 90 77;
-  --theme-ink-faint: 118 105 91;
+  --theme-ink-subtle: 64 55 46;
+  --theme-ink-muted: 94 82 69;
+  --theme-ink-faint: 110 97 83;
   --theme-accent: 43 95 138;
-  --theme-danger: 192 54 44;
-  --theme-warning: 166 102 10;
-  --theme-info: 36 112 124;
-  --theme-success: 39 107 76;
+  --theme-danger: 185 48 38;
+  --theme-warning: 146 78 6;
+  --theme-info: 32 104 116;
+  --theme-success: 34 102 70;
 }
 
 /* 切換主題當下暫時關閉過渡動畫，避免數千個表格／SVG 節點同時觸發主執行緒重繪造成頓挫 */

@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { AlertTriangle, ChevronDown, ChevronRight, Flame, MessageSquareText } from 'lucide-react';
-import type { Task, TaskStatus } from '../../types';
+import type { Program, Project, Task, TaskStatus } from '../../types';
+import { DEFAULT_PROJECT_ID } from '../../hooks/useProjects';
+import { formatProjectFullLabel, toProgramTaskProjectId } from '../../services/projectUtils';
 import {
   getEffectiveDueDate,
   getEffectiveStatus,
@@ -12,9 +14,9 @@ import {
 // 統一的 7 欄固定網格：展開槽 | 狀態燈 | 標題＋摘要 | 專案歸屬 | 球權燈 | 到期日 | 狀態標記
 // 個別專案內可省略「專案歸屬」欄（6 欄），確保表頭、單一任務、父任務、子任務完全垂直對齊。
 export const TASK_LIST_GRID =
-  'grid grid-cols-[1.125rem_4.75rem_minmax(0,1fr)_10.5rem_4.5rem_5.75rem_4.5rem] items-center gap-2.5';
+  'grid grid-cols-[1.125rem_4.75rem_minmax(0,1fr)_10.5rem_4.5rem_7.75rem_4.5rem] items-center gap-2.5';
 export const TASK_LIST_GRID_COMPACT =
-  'grid grid-cols-[1.125rem_4.75rem_minmax(0,1fr)_4.5rem_5.75rem_4.5rem] items-center gap-2.5';
+  'grid grid-cols-[1.125rem_4.75rem_minmax(0,1fr)_4.5rem_7.75rem_4.5rem] items-center gap-2.5';
 
 const STATUS_PILL_STYLE: Record<TaskStatus, string> = {
   待辦: 'border-edge bg-surface/80 text-ink-muted',
@@ -27,12 +29,15 @@ interface CompactTaskRowProps {
   scopeLabel?: string;
   isAssignedScope?: boolean;
   hideScope?: boolean;
+  projects?: Project[];
+  programs?: Program[];
   inlineAction?: ReactNode;
   today: string;
   selected?: boolean;
   subTaskSummary?: { total: number; done: number; visible: number };
   onSelect: (taskId: string) => void;
   onChange: (updated: Task) => void;
+  onPostpone?: (id: string, newDate: string) => void;
 }
 
 export function TaskListHeader({ hideScope = false }: { hideScope?: boolean } = {}) {
@@ -56,16 +61,23 @@ export default function CompactTaskRow({
   scopeLabel = '',
   isAssignedScope = false,
   hideScope = false,
+  projects,
+  programs = [],
   inlineAction,
   today,
   selected = false,
   subTaskSummary,
   onSelect,
   onChange,
+  onPostpone,
 }: CompactTaskRowProps) {
   const [collapsed, setCollapsed] = useState(false);
 
   const gridClass = hideScope ? TASK_LIST_GRID_COMPACT : TASK_LIST_GRID;
+  const selectableProjects = projects
+    ? projects.filter((p) => p.id !== DEFAULT_PROJECT_ID)
+    : null;
+  const canEditScopeInline = !hideScope && selectableProjects !== null;
   const isParent = isParentTask(task);
   const effectiveStatus: TaskStatus = getEffectiveStatus(task) ?? '待辦';
   const effectiveDueDate = getEffectiveDueDate(task);
@@ -91,6 +103,22 @@ export default function CompactTaskRow({
       ...task,
       subTasks: subs.map((s) => (s.id === subId ? { ...s, status } : s)),
     });
+  }
+
+  function handleDueDateChange(targetId: string, nextDate: string, isSub = false) {
+    if (onPostpone) {
+      onPostpone(targetId, nextDate);
+      return;
+    }
+    const normalized = nextDate.trim() || undefined;
+    if (isSub) {
+      onChange({
+        ...task,
+        subTasks: subs.map((s) => (s.id === targetId ? { ...s, dueDate: normalized } : s)),
+      });
+    } else {
+      updateField({ dueDate: normalized });
+    }
   }
 
   // 右側「標記」欄優先順序：延遲 > 長期 > 順延（維持單一對齊膠囊，不堆疊）
@@ -234,19 +262,53 @@ export default function CompactTaskRow({
           )}
         </div>
 
-        {/* Col 4: 所屬專案／主控（固定寬度對齊；單一專案檢視時隱藏） */}
+        {/* Col 4: 所屬專案／主控（支援原地直接切換；單一專案檢視時隱藏） */}
         {!hideScope && (
-          <div className="min-w-0">
-            <span
-              title={scopeLabel}
-              className={`block truncate rounded px-1.5 py-0.5 text-[11px] ${
-                isAssignedScope
-                  ? 'bg-accent/10 text-accent'
-                  : 'text-ink-faint'
-              }`}
-            >
-              {scopeLabel}
-            </span>
+          <div className="min-w-0" onClick={(e) => e.stopPropagation()}>
+            {canEditScopeInline ? (
+              <select
+                aria-label={`變更 ${task.title} 專案歸屬`}
+                title={scopeLabel}
+                value={task.projectId}
+                onChange={(e) => updateField({ projectId: e.target.value })}
+                className={`h-6 w-full cursor-pointer truncate rounded border border-transparent px-1.5 text-[11px] outline-none transition-colors hover:border-edge focus:border-accent ${
+                  isAssignedScope
+                    ? 'bg-accent/10 text-accent font-medium hover:bg-accent/15'
+                    : 'bg-transparent text-ink-faint hover:bg-surface/60'
+                }`}
+              >
+                <option value={DEFAULT_PROJECT_ID} className="bg-panel text-ink">
+                  日常行政/雜項
+                </option>
+                {programs.length > 0 && (
+                  <optgroup label="主控/Other（平台級）">
+                    {programs.map((pg) => (
+                      <option key={pg.id} value={toProgramTaskProjectId(pg.id)} className="bg-panel text-ink">
+                        主控：{pg.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                <optgroup label="個別專案">
+                  {selectableProjects!.map((p) => (
+                    <option key={p.id} value={p.id} className="bg-panel text-ink">
+                      {formatProjectFullLabel(p, programs)}
+                    </option>
+                  ))}
+                </optgroup>
+              </select>
+            ) : (
+              <span
+                title={scopeLabel}
+                className={`block truncate rounded px-1.5 py-0.5 text-[11px] ${
+                  isAssignedScope
+                    ? 'bg-accent/10 text-accent'
+                    : 'text-ink-faint'
+                }`}
+              >
+                {scopeLabel}
+              </span>
+            )}
           </div>
         )}
 
@@ -266,13 +328,38 @@ export default function CompactTaskRow({
           </button>
         </div>
 
-        {/* Col 6: 到期日（等寬右對齊） */}
+        {/* Col 6: 到期日（葉任務支援原地直改；父任務顯示子項最早到期日） */}
         <div
-          className={`text-right font-mono text-xs tabular-nums whitespace-nowrap ${
-            overdueDays > 0 ? 'text-danger font-medium' : 'text-ink-muted'
-          }`}
+          onClick={(e) => {
+            if (!isParent) e.stopPropagation();
+          }}
+          className="flex justify-end"
         >
-          {effectiveDueDate ?? '—'}
+          {isParent ? (
+            <span
+              title="父任務到期日由子任務最早到期日自動推算"
+              className={`px-1 font-mono text-xs tabular-nums whitespace-nowrap ${
+                overdueDays > 0 ? 'text-danger font-medium' : 'text-ink-muted'
+              }`}
+            >
+              {effectiveDueDate ?? '—'}
+            </span>
+          ) : (
+            <input
+              type="date"
+              aria-label={`變更 ${task.title} 到期日`}
+              title={task.dueDate ? `到期日 ${task.dueDate}（點擊直接修改）` : '尚未設定到期日（點擊設定）'}
+              value={task.dueDate ?? ''}
+              onChange={(e) => handleDueDateChange(task.id, e.target.value, false)}
+              className={`h-6 w-full cursor-pointer rounded border border-transparent bg-transparent px-1 text-right font-mono text-[11px] tabular-nums outline-none transition-colors hover:border-edge hover:bg-surface/60 focus:border-accent ${
+                overdueDays > 0
+                  ? 'text-danger font-medium'
+                  : task.dueDate
+                    ? 'text-ink-muted'
+                    : 'text-ink-faint/60'
+              }`}
+            />
+          )}
         </div>
 
         {/* 狀態標記（延遲 / 長期 / 順延） */}
@@ -331,12 +418,21 @@ export default function CompactTaskRow({
                 {!hideScope && <span aria-hidden="true" />}
                 <span aria-hidden="true" />
 
-                <div
-                  className={`text-right font-mono text-xs tabular-nums whitespace-nowrap ${
-                    subOverdue > 0 ? 'text-danger font-medium' : 'text-ink-faint'
-                  }`}
-                >
-                  {sub.dueDate ?? '—'}
+                <div onClick={(e) => e.stopPropagation()} className="flex justify-end">
+                  <input
+                    type="date"
+                    aria-label={`變更子任務 ${sub.title} 到期日`}
+                    title={sub.dueDate ? `到期日 ${sub.dueDate}（點擊直接修改）` : '點擊設定子任務到期日'}
+                    value={sub.dueDate ?? ''}
+                    onChange={(e) => handleDueDateChange(sub.id, e.target.value, true)}
+                    className={`h-5 w-full cursor-pointer rounded border border-transparent bg-transparent px-1 text-right font-mono text-[11px] tabular-nums outline-none transition-colors hover:border-edge hover:bg-surface/60 focus:border-accent ${
+                      subOverdue > 0
+                        ? 'text-danger font-medium'
+                        : sub.dueDate
+                          ? 'text-ink-faint'
+                          : 'text-ink-faint/55'
+                    }`}
+                  />
                 </div>
 
                 <div className="flex justify-end">

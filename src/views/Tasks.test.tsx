@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { useTasks } from '../hooks/useTasks';
@@ -91,5 +91,38 @@ describe('Tasks compact aligned list + detail drawer', () => {
 
     await user.click(screen.getByRole('button', { name: '+3天' }));
     expect(postponeTask).toHaveBeenCalledWith('t1', '2099-12-23');
+  });
+
+  it('allows changing task project/program scope and dueDate inline without opening the detail drawer', () => {
+    const { tasksApi, projectsApi, programsApi, updateTask, postponeTask } = makeProps();
+    projectsApi.projects.push({
+      id: 'proj-a',
+      name: 'M.2 2280-D5',
+      productLine: 'Q280',
+      grade: '商規',
+      startDate: '2026-07-01',
+      appliedTemplateId: '',
+      status: '進行中',
+      owner: '',
+      notes: '',
+      programId: 'pg-e28',
+      milestones: [],
+    });
+
+    render(<Tasks tasksApi={tasksApi} projectsApi={projectsApi} programsApi={programsApi} />);
+
+    // 原地切換專案歸屬（不開抽屜）
+    const scopeSelect = screen.getByLabelText('變更 E28 溫濕度測試掉碟 專案歸屬');
+    fireEvent.click(scopeSelect);
+    fireEvent.change(scopeSelect, { target: { value: 'proj-a' } });
+    expect(screen.queryByRole('dialog', { name: '任務詳情' })).toBeNull();
+    expect(updateTask).toHaveBeenCalledWith('t1', expect.objectContaining({ projectId: 'proj-a' }));
+
+    // 原地修改到期日（走 postponeTask，不開抽屜）
+    const dateInput = screen.getByLabelText('變更 E28 溫濕度測試掉碟 到期日');
+    fireEvent.click(dateInput);
+    fireEvent.change(dateInput, { target: { value: '2099-12-25' } });
+    expect(screen.queryByRole('dialog', { name: '任務詳情' })).toBeNull();
+    expect(postponeTask).toHaveBeenCalledWith('t1', '2099-12-25');
   });
 });

@@ -8,6 +8,7 @@ import {
   HelpCircle,
   Keyboard,
   LayoutDashboard,
+  Package,
   Settings as SettingsIcon,
   ShieldCheck,
   Table,
@@ -62,6 +63,16 @@ const GUIDE_CARDS: GuideCard[] = [
     bullets: [
       '點儲存格直接編輯：型別分「文字」（純多行）與「驗證狀態」（下拉選 待測 / Ongoing / PASS / FAIL / N/A，並可附掛單號／備註）。',
       '右上「管理欄位」右側抽屜支援分組卡片、跨組拖曳排序、整組改名／複製與批次新增；同名分組自動整合顯示。',
+    ],
+  },
+  {
+    view: 'SAMPLES',
+    title: '樣品管理',
+    subtitle: 'RC／BOM 帳務與送測追蹤',
+    icon: Package,
+    bullets: [
+      '以領料單號（RC）與 BOM 料號管理批次樣品，自動即時計算在手／外借／送測／移出顆數，超額分配自動阻擋並標示異常。',
+      '送測紀錄綁定專案總表欄位後，更新驗證狀態或測試單號會自動非破壞性同步至專案總表；全數移出自動判讀「已銷帳」。',
     ],
   },
   {

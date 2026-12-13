@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { Program, Template, TemplateCategory } from '../../types';
+import type { Program, Project, Template, TemplateCategory } from '../../types';
 import { applyTemplateSteps } from '../../services/scheduling';
 import { localTodayIso } from '../../services/dateUtils';
 
@@ -7,6 +7,7 @@ interface NewProjectModalProps {
   categories: TemplateCategory[];
   templates: Template[];
   programs: Program[];
+  existingProjects?: Project[];
   onAddProgram: (name: string) => string;
   onCancel: () => void;
   onCreate: (input: {
@@ -23,7 +24,7 @@ interface NewProjectModalProps {
 
 const NEW_PROGRAM_VALUE = '__new__';
 
-export default function NewProjectModal({ categories, templates, programs, onAddProgram, onCancel, onCreate }: NewProjectModalProps) {
+export default function NewProjectModal({ categories, templates, programs, existingProjects = [], onAddProgram, onCancel, onCreate }: NewProjectModalProps) {
   // 範本不限分類，各種範本都能選——只是預設優先選「專案階段範本」分類底下的預設範本，比較符合多數情況。
   const stageCategory = categories.find((c) => c.name === '專案階段範本');
   const defaultTemplate =
@@ -41,6 +42,10 @@ export default function NewProjectModal({ categories, templates, programs, onAdd
 
   const creatingProgram = programId === NEW_PROGRAM_VALUE;
   const canSubmit = !!(name.trim() && startDate && (!creatingProgram || newProgramName.trim()));
+  const trimmedNameLower = name.trim().toLowerCase();
+  const hasDuplicateName =
+    trimmedNameLower.length > 0 &&
+    existingProjects.some((p) => p.name.trim().toLowerCase() === trimmedNameLower);
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -111,6 +116,11 @@ export default function NewProjectModal({ categories, templates, programs, onAdd
         <label className="text-xs text-ink-muted space-y-1 block">
           機種
           <input className="w-full bg-surface rounded px-2 py-1.5 text-sm" value={name} onChange={(e) => setName(e.target.value)} />
+          {hasDuplicateName && (
+            <p className="text-[11px] text-warning pt-0.5">
+              提醒：已有同名機種專案，建議於下方「備註」填寫客戶或版本以利區分。
+            </p>
+          )}
         </label>
 
         <div className="grid grid-cols-2 gap-3">

@@ -35,6 +35,17 @@ function renderKindIcon(kind: ChangeKind) {
 
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: 'v1.19',
+    date: '2026-12-14',
+    headline: '待辦原地改專案／到期日、排程階段篩選與暖色對比打磨',
+    items: [
+      { kind: 'feat', area: '待辦事項', text: '列表列支援直接修改「專案／主控」下拉選單與「到期日」（含子任務與專案內任務分頁），免點進抽屜即可快速調整並自動保留順延紀錄' },
+      { kind: 'improve', area: '待辦新增', text: '新增待辦表單送出後自動將到期日重置回今天，避免補記過去日期後誤建逾期任務' },
+      { kind: 'feat', area: '專案排程', text: '排程進度工具列新增「全部階段／僅未完成／僅逾期」快篩，範本管理與專案進度補上清楚語意提示' },
+      { kind: 'improve', area: '介面打磨', text: '操作說明補齊「樣品管理」卡片；Dashboard 0 值改柔和中性色並補齊單位與跨年 MP 年份；調深暖色亮白琥珀色對比，新增同名專案加溫和提醒' },
+    ],
+  },
+  {
     version: 'v1.18',
     date: '2026-12-13',
     headline: '樣品超額防呆、刪除專案影響預覽與備份新鮮度安全網',

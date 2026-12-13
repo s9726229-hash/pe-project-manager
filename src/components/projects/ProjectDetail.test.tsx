@@ -245,4 +245,67 @@ describe('ProjectDetail', () => {
     fireEvent.click(screen.getByRole('button', { name: '確認刪除專案' }));
     expect(onDelete).toHaveBeenCalledWith('project-1');
   });
+
+  it('filters schedule stages by incomplete and overdue states', () => {
+    const stagedProject: Project = {
+      ...project,
+      milestones: [
+        {
+          id: 'st-done',
+          name: 'Kickoff',
+          groupOrder: 1,
+          subMilestones: [{ id: 'k1', name: 'Kickoff Meeting', groupOrder: 1, plannedDate: '2025-01-01', status: '已完成' }],
+        },
+        {
+          id: 'st-overdue',
+          name: 'EVT',
+          groupOrder: 2,
+          subMilestones: [{ id: 'e1', name: 'EVT Build', groupOrder: 1, plannedDate: '2025-02-01', status: '進行中' }],
+        },
+        {
+          id: 'st-future',
+          name: 'MP',
+          groupOrder: 3,
+          subMilestones: [{ id: 'm1', name: 'MP Release', groupOrder: 1, plannedDate: '2099-05-01', status: '待辦' }],
+        },
+      ],
+    };
+
+    render(
+      <ProjectDetail
+        project={stagedProject}
+        programs={[]}
+        onAddProgram={vi.fn(() => 'program-1')}
+        onBack={vi.fn()}
+        onDelete={vi.fn()}
+        onUpdateProject={vi.fn()}
+        onUpdateMilestones={vi.fn()}
+        tasks={[]}
+        onChangeTask={vi.fn()}
+        onPostponeTask={vi.fn()}
+        onAddSubTask={vi.fn()}
+        onDeleteTask={vi.fn()}
+        notes={[]}
+        onSaveNote={vi.fn()}
+        specFields={[]}
+      />,
+    );
+
+    // 預設全部階段都在
+    expect(screen.getByDisplayValue('Kickoff')).toBeTruthy();
+    expect(screen.getByDisplayValue('EVT')).toBeTruthy();
+    expect(screen.getByDisplayValue('MP')).toBeTruthy();
+
+    // 切「僅未完成」→ 隱藏已完成的 Kickoff
+    fireEvent.click(screen.getByRole('button', { name: '僅未完成' }));
+    expect(screen.queryByDisplayValue('Kickoff')).toBeNull();
+    expect(screen.getByDisplayValue('EVT')).toBeTruthy();
+    expect(screen.getByDisplayValue('MP')).toBeTruthy();
+
+    // 切「僅逾期」→ 只顯示逾期的 EVT
+    fireEvent.click(screen.getByRole('button', { name: /僅逾期/ }));
+    expect(screen.queryByDisplayValue('Kickoff')).toBeNull();
+    expect(screen.getByDisplayValue('EVT')).toBeTruthy();
+    expect(screen.queryByDisplayValue('MP')).toBeNull();
+  });
 });

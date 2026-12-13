@@ -74,6 +74,12 @@ function findRootTaskByLeafId(tasks: Task[], leafId: string): Task | null {
   return null;
 }
 
+function formatCompactMpDate(iso: string, today: string): string {
+  // 同年顯示 MM-DD，跨年補上西元後兩碼（如 27/01/15）避免跨年混淆
+  if (iso.slice(0, 4) === today.slice(0, 4)) return iso.slice(5);
+  return `${iso.slice(2, 4)}/${iso.slice(5).replace('-', '/')}`;
+}
+
 function ProjectRiskCard({ project, programs, today, weekEnd, onOpen }: {
   project: Project;
   programs: Program[];
@@ -117,11 +123,11 @@ function ProjectRiskCard({ project, programs, today, weekEnd, onOpen }: {
         <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface">
           <div
             className={`h-full rounded-full ${overdueCount > 0 ? 'bg-danger' : 'bg-warning'}`}
-            style={{ width: `${progress}%` }}
+            style={{ width: `${progress > 0 ? Math.max(progress, 5) : 0}%` }}
           />
         </div>
         <span className="font-mono tabular-nums">{progress}%</span>
-        {targetMp && <span className="font-mono">MP {targetMp.slice(5)}</span>}
+        {targetMp && <span className="font-mono" title={`預計 MP ${targetMp}`}>MP {formatCompactMpDate(targetMp, today)}</span>}
       </div>
     </button>
   );
@@ -370,19 +376,25 @@ export default function Dashboard({ tasksApi, projectsApi, programsApi, onOpenPr
         <span className="shrink-0 text-xs font-mono tabular-nums text-ink-faint">{formatDateChinese(today)}</span>
       </div>
 
-      {/* 精簡橫向狀態條（省去重複高度，每項皆可互動） */}
+      {/* 精簡橫向狀態條（省去重複高度，每項皆可互動；0 值採中性色避免雜訊） */}
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
         <button
           type="button"
           onClick={() => handleSelectTab('overdue')}
           className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-left transition-colors ${
             activeTaskTab === 'overdue'
-              ? 'border-danger/50 bg-danger/10'
-              : 'border-danger/20 bg-danger/5 hover:border-danger/40'
+              ? overdueTasks.length > 0
+                ? 'border-danger/50 bg-danger/10'
+                : 'border-accent/50 bg-accent/10'
+              : overdueTasks.length > 0
+                ? 'border-danger/25 bg-danger/5 hover:border-danger/45'
+                : 'border-edge bg-panel/60 hover:border-accent/40'
           }`}
         >
           <span className="text-xs text-ink-muted">延遲任務</span>
-          <span className="text-lg font-bold tabular-nums text-danger">{overdueTasks.length}</span>
+          <span className={`text-lg font-bold tabular-nums ${overdueTasks.length > 0 ? 'text-danger' : 'text-ink-faint'}`}>
+            {overdueTasks.length}
+          </span>
         </button>
 
         <button
@@ -391,11 +403,15 @@ export default function Dashboard({ tasksApi, projectsApi, programsApi, onOpenPr
           className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-left transition-colors ${
             activeTaskTab === 'inProgress'
               ? 'border-info/50 bg-info/10'
-              : 'border-info/20 bg-info/5 hover:border-info/40'
+              : inProgressTasks.length > 0
+                ? 'border-info/25 bg-info/5 hover:border-info/45'
+                : 'border-edge bg-panel/60 hover:border-accent/40'
           }`}
         >
           <span className="text-xs text-ink-muted">進行中工作</span>
-          <span className="text-lg font-bold tabular-nums text-info">{inProgressTasks.length}</span>
+          <span className={`text-lg font-bold tabular-nums ${inProgressTasks.length > 0 ? 'text-info' : 'text-ink-faint'}`}>
+            {inProgressTasks.length}
+          </span>
         </button>
 
         <button
@@ -405,7 +421,9 @@ export default function Dashboard({ tasksApi, projectsApi, programsApi, onOpenPr
           className="flex items-center justify-between rounded-xl border border-edge bg-panel/60 px-3.5 py-2.5 text-left transition-colors hover:border-accent/40 disabled:cursor-default"
         >
           <span className="text-xs text-ink-muted">進行中專案</span>
-          <span className="text-lg font-bold tabular-nums text-ink">{activeProjects.length}</span>
+          <span className={`text-lg font-bold tabular-nums ${activeProjects.length > 0 ? 'text-ink' : 'text-ink-faint'}`}>
+            {activeProjects.length}
+          </span>
         </button>
 
         <button
@@ -419,7 +437,7 @@ export default function Dashboard({ tasksApi, projectsApi, programsApi, onOpenPr
           }`}
         >
           <span className="text-xs text-ink-muted">有風險專案</span>
-          <span className={`text-lg font-bold tabular-nums ${riskProjects.length > 0 ? 'text-warning' : 'text-success'}`}>
+          <span className={`text-lg font-bold tabular-nums ${riskProjects.length > 0 ? 'text-warning' : 'text-ink-faint'}`}>
             {riskProjects.length}
           </span>
         </button>
@@ -559,13 +577,13 @@ export default function Dashboard({ tasksApi, projectsApi, programsApi, onOpenPr
                         <div className="text-xs font-medium text-ink truncate" title={label}>
                           {label}
                         </div>
-                        <div className="text-[11px] text-ink-faint truncate">
-                          {stage?.name ?? '—'}{targetMp ? ` · MP ${targetMp.slice(5)}` : ''}
+                        <div className="text-[11px] text-ink-faint truncate" title={targetMp ? `預計 MP ${targetMp}` : undefined}>
+                          {stage?.name ?? '—'}{targetMp ? ` · MP ${formatCompactMpDate(targetMp, today)}` : ''}
                         </div>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
                         <div className="w-12 h-1.5 bg-surface rounded-full overflow-hidden">
-                          <div className="h-full rounded-full bg-info" style={{ width: `${progress}%` }} />
+                          <div className="h-full rounded-full bg-info" style={{ width: `${progress > 0 ? Math.max(progress, 8) : 0}%` }} />
                         </div>
                         <span className="font-mono text-[11px] text-ink-muted tabular-nums w-7 text-right">
                           {progress}%

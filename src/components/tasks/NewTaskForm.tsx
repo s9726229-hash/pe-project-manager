@@ -40,6 +40,7 @@ export default function NewTaskForm({ projects, programs = [], onCreate }: NewTa
       horizon,
     });
     setTitle('');
+    setDueDate(localTodayIso());
     setUrgent(false);
     setWaitingOn('me');
     setHorizon('short');

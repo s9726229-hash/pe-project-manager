@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ChevronsDownUp, ChevronsUpDown, FolderPlus, Plus } from 'lucide-react';
 import type { Milestone } from '../../types';
+import { localTodayIso } from '../../services/dateUtils';
 import {
   makeNewGroupMilestone,
   makeNewLeafMilestone,
@@ -13,10 +14,13 @@ import {
   findMilestoneById,
   flattenLeaves,
   isGroupMilestone,
+  isMilestoneDone,
   nextGroupOrder,
   removeMilestoneById,
 } from '../../services/milestoneUtils';
 import MilestoneRow from './MilestoneRow';
+
+type ScheduleFilter = 'all' | 'open' | 'overdue';
 
 interface ScheduleTabProps {
   milestones: Milestone[];
@@ -27,10 +31,23 @@ interface ScheduleTabProps {
 export default function ScheduleTab({ milestones, projectStartDate, onChange }: ScheduleTabProps) {
   const [collapseSignal, setCollapseSignal] = useState<{ collapsed: boolean; seq: number } | undefined>(undefined);
   const [allCollapsed, setAllCollapsed] = useState(false);
+  const [filterMode, setFilterMode] = useState<ScheduleFilter>('all');
 
+  const today = localTodayIso();
   const hasGroups = milestones.some(isGroupMilestone);
   const leaves = flattenLeaves(milestones);
   const naCount = leaves.filter((l) => l.status === '不適用').length;
+  const overdueStageCount = milestones.filter((m) =>
+    flattenLeaves([m]).some((leaf) => !isMilestoneDone(leaf) && !!leaf.plannedDate && leaf.plannedDate < today)
+  ).length;
+
+  const visibleMilestones = milestones.filter((m) => {
+    if (filterMode === 'all') return true;
+    if (filterMode === 'open') return !isMilestoneDone(m);
+    return flattenLeaves([m]).some(
+      (leaf) => !isMilestoneDone(leaf) && !!leaf.plannedDate && leaf.plannedDate < today
+    );
+  });
 
   function updateMilestone(updated: Milestone) {
     onChange(milestones.map((m) => (m.id === updated.id ? updated : m)));
@@ -102,32 +119,70 @@ export default function ScheduleTab({ milestones, projectStartDate, onChange }: 
           )}
         </div>
 
-        {hasGroups && (
-          <button
-            type="button"
-            onClick={handleToggleAllGroups}
-            className="inline-flex items-center gap-1 rounded-lg border border-edge bg-surface/60 px-2.5 py-1.5 text-xs text-ink-muted hover:text-ink hover:bg-surface transition-colors"
-          >
-            {allCollapsed ? (
-              <>
-                <ChevronsUpDown size={13} aria-hidden="true" /> 全部展開
-              </>
-            ) : (
-              <>
-                <ChevronsDownUp size={13} aria-hidden="true" /> 全部收合
-              </>
-            )}
-          </button>
-        )}
+        <div className="flex items-center gap-2 flex-wrap">
+          {milestones.length > 0 && (
+            <div
+              className="inline-flex items-center rounded-lg border border-edge bg-surface/60 p-0.5 text-xs"
+              role="group"
+              aria-label="排程階段篩選"
+            >
+              {(
+                [
+                  ['all', '全部階段'],
+                  ['open', '僅未完成'],
+                  ['overdue', overdueStageCount > 0 ? `僅逾期 (${overdueStageCount})` : '僅逾期'],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={filterMode === id}
+                  onClick={() => setFilterMode(id)}
+                  className={`rounded-md px-2 py-1 transition-colors ${
+                    filterMode === id
+                      ? id === 'overdue'
+                        ? 'bg-danger/15 text-danger font-medium'
+                        : 'bg-panel text-ink font-medium shadow-xs'
+                      : 'text-ink-muted hover:text-ink'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {hasGroups && (
+            <button
+              type="button"
+              onClick={handleToggleAllGroups}
+              className="inline-flex items-center gap-1 rounded-lg border border-edge bg-surface/60 px-2.5 py-1.5 text-xs text-ink-muted hover:text-ink hover:bg-surface transition-colors"
+            >
+              {allCollapsed ? (
+                <>
+                  <ChevronsUpDown size={13} aria-hidden="true" /> 全部展開
+                </>
+              ) : (
+                <>
+                  <ChevronsDownUp size={13} aria-hidden="true" /> 全部收合
+                </>
+              )}
+            </button>
+          )}
+        </div>
       </div>
 
       {milestones.length === 0 ? (
         <div className="rounded-xl border border-edge/70 bg-panel/40 px-4 py-8 text-center text-sm text-ink-faint">
           此專案尚未設定排程里程碑，可點擊上方「新增項目」或「新增群組」建立。
         </div>
+      ) : visibleMilestones.length === 0 ? (
+        <div className="rounded-xl border border-edge/70 bg-panel/40 px-4 py-8 text-center text-xs text-ink-faint">
+          {filterMode === 'overdue' ? '目前沒有逾期的排程階段。' : '所有排程階段皆已完成。'}
+        </div>
       ) : (
         <div className="space-y-3">
-          {milestones.map((m) => (
+          {visibleMilestones.map((m) => (
             <MilestoneRow
               key={m.id}
               milestone={m}

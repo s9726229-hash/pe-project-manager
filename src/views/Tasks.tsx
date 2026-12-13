@@ -431,10 +431,13 @@ export default function Tasks({ tasksApi, projectsApi, programsApi }: TasksProps
                             task={task}
                             scopeLabel={scopeLabel}
                             isAssignedScope={task.projectId !== DEFAULT_PROJECT_ID}
+                            projects={projectsApi.projects}
+                            programs={programs}
                             today={today}
                             selected={selectedTaskId === task.id}
                             subTaskSummary={subTaskSummary}
                             onSelect={(id) => setSelectedTaskId(id)}
+                            onPostpone={postponeTask}
                             onChange={(updated) => {
                               const source = tasks.find((t) => t.id === updated.id);
                               updateTask(updated.id, source ? mergeFilteredTaskUpdate(source, updated) : updated);

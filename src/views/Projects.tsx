@@ -160,6 +160,7 @@ export default function Projects({
           categories={categories}
           templates={templates}
           programs={programs}
+          existingProjects={projects}
           onAddProgram={addProgram}
           onCancel={() => setShowNewProject(false)}
           onCreate={handleCreate}

@@ -316,11 +316,14 @@ export default function ProjectDetail({
 
           <div className="flex items-center gap-3 shrink-0 flex-wrap">
             {project.milestones.length > 0 && (
-              <div className="flex items-center gap-2 text-xs text-ink-faint">
+              <div
+                className="flex items-center gap-2 text-xs text-ink-faint"
+                title="進度依葉項目完成數計算（已排除不適用 N/A），工期以日曆天順推"
+              >
                 <div className="w-16 h-1.5 bg-surface rounded-full overflow-hidden">
                   <div
                     className={`h-full rounded-full ${isClosed || progress === 100 ? 'bg-success' : overdueMilestoneCount > 0 ? 'bg-warning' : 'bg-info'}`}
-                    style={{ width: `${progress}%` }}
+                    style={{ width: `${progress > 0 ? Math.max(progress, 6) : 0}%` }}
                   />
                 </div>
                 <span className="font-mono tabular-nums text-ink-subtle font-medium">{progress}%</span>
@@ -331,7 +334,7 @@ export default function ProjectDetail({
                 )}
                 {overdueMilestoneCount > 0 && (
                   <span className="px-1.5 py-0.5 rounded border border-danger/35 bg-danger/10 text-danger text-[11px] font-medium">
-                    逾期 {overdueMilestoneCount}
+                    逾期 {overdueMilestoneCount} 項
                   </span>
                 )}
               </div>

@@ -78,6 +78,7 @@ export default function ProjectTaskList({
       horizon,
     });
     setTitle('');
+    setDueDate(localTodayIso());
     setUrgent(false);
     setWaitingOn('me');
     setHorizon('short');
@@ -180,6 +181,7 @@ export default function ProjectTaskList({
                         selected={selectedTaskId === task.id}
                         onSelect={setSelectedTaskId}
                         onChange={onChange}
+                        onPostpone={onPostpone}
                       />
                     ))}
                   </div>
@@ -220,6 +222,7 @@ export default function ProjectTaskList({
                           selected={selectedTaskId === task.id}
                           onSelect={setSelectedTaskId}
                           onChange={onChange}
+                          onPostpone={onPostpone}
                         />
                       ))}
                     </div>
@@ -266,6 +269,7 @@ export default function ProjectTaskList({
                       selected={selectedTaskId === task.id}
                       onSelect={setSelectedTaskId}
                       onChange={onChange}
+                      onPostpone={onPostpone}
                       inlineAction={
                         <button
                           type="button"

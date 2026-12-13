@@ -130,10 +130,13 @@ export default function TemplateManager({ templatesApi }: TemplateManagerProps) 
     <div className="flex flex-col h-full">
       {/* 頂部標題與控制列（與知識庫、專案頁一致） */}
       <div className="mb-4 flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-baseline gap-2.5">
+        <div className="flex items-baseline gap-2.5 flex-wrap">
           <h1 className="text-2xl font-semibold">範本管理</h1>
           <span className="text-xs text-ink-faint tabular-nums">
             {templates.length} 份 · {categories.length} 分類
+          </span>
+          <span className="text-xs text-ink-faint">
+            · 修改範本僅套用於未來新建專案，不影響既有專案排程
           </span>
         </div>
         <div className="flex items-center gap-2.5 flex-wrap">
