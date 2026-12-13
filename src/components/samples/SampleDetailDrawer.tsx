@@ -48,6 +48,7 @@ import {
 
 interface SampleDetailDrawerProps {
   lot: SampleLot | null;
+  focusAllocId?: string | null;
   projects: Project[];
   programs: Program[];
   specFields: SpecFieldDef[];
@@ -252,6 +253,7 @@ function renderToneIcon(tone: Exclude<CellStatusTone, null>) {
 
 export default function SampleDetailDrawer({
   lot,
+  focusAllocId,
   projects,
   programs,
   specFields,
@@ -290,8 +292,8 @@ export default function SampleDetailDrawer({
     setConfirmDelete(false);
     setSyncFlashId(null);
     setAllocError(null);
-    setExpandedAllocIds(new Set());
-  }, [lot?.id]);
+    setExpandedAllocIds(focusAllocId ? new Set([focusAllocId]) : new Set());
+  }, [lot?.id, focusAllocId]);
 
   useEffect(() => {
     if (!lot) return;

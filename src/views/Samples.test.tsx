@@ -274,4 +274,90 @@ describe('Samples view', () => {
     fireEvent.click(submitBtn);
     expect(addAllocation).not.toHaveBeenCalled();
   });
+
+  it('switches to 驗證進度 tab, supports inline status sync to SpecMatrix, return toggle, grouping, and focused drawer open', () => {
+    const lot: SampleLot = {
+      id: 'lot-ver',
+      projectId: 'p-1',
+      pcbNo: 'Q3010284',
+      bomPartNo: '18-Q280000010',
+      requisitionNo: 'RC2612010',
+      capacity: '1TB',
+      vendor: '健鼎',
+      totalQty: 10,
+      onAccount: true,
+      note: '',
+      allocations: [
+        {
+          id: 'a-loan',
+          kind: '借出',
+          qty: 1,
+          recipient: 'RD 小張',
+          date: '2026-12-10',
+        },
+        {
+          id: 'a-test',
+          kind: '環測',
+          qty: 3,
+          recipient: '環測室',
+          date: '2026-12-11',
+          ticketNo: 'REL2612888',
+          testItem: '溫濕度 85/85',
+          verificationStatus: 'Ongoing',
+          specFieldId: 'f-env',
+        },
+      ],
+      createdAt: '2026-12-10T00:00:00.000Z',
+      updatedAt: '2026-12-11T00:00:00.000Z',
+    };
+
+    const {
+      samplesApi,
+      projectsApi,
+      programsApi,
+      specFieldsApi,
+      updateAllocation,
+      toggleReturnAllocation,
+      updateProject,
+    } = makeApis([lot]);
+
+    render(
+      <Samples
+        samplesApi={samplesApi}
+        projectsApi={projectsApi}
+        programsApi={programsApi}
+        specFieldsApi={specFieldsApi}
+        onOpenProject={vi.fn()}
+      />,
+    );
+
+    // 切到「驗證進度」分頁（只顯示 1 筆送測，不含借出）
+    fireEvent.click(screen.getByRole('tab', { name: /驗證進度/ }));
+    expect(screen.getByText('REL2612888')).toBeTruthy();
+    expect(screen.queryByText('RD 小張')).toBeNull();
+
+    // 預設以「依驗證項目」分組（群組標題為 環測），可切換「依專案」
+    expect(screen.getByRole('button', { name: '依驗證項目' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText('環測')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '依專案' }));
+    expect(screen.getAllByText(/E28 · M\.2 2280-D-M-H1/).length).toBeGreaterThanOrEqual(2);
+
+    // 原地修改驗證狀態為 PASS → 同步更新 allocation 與專案總表
+    fireEvent.change(screen.getByLabelText('變更 REL2612888 驗證狀態'), { target: { value: 'PASS' } });
+    expect(updateAllocation).toHaveBeenCalledWith('lot-ver', 'a-test', { verificationStatus: 'PASS' });
+    expect(updateProject).toHaveBeenCalledWith('p-1', {
+      specValues: {
+        'f-env': 'PASS\nREL2607001\nREL2612888',
+      },
+    });
+
+    // 原地一鍵標記歸還
+    fireEvent.click(screen.getByLabelText('標記歸還 REL2612888'));
+    expect(toggleReturnAllocation).toHaveBeenCalledWith('lot-ver', 'a-test');
+
+    // 點擊該送測列 → 開啟詳情抽屜並自動展開該筆送測紀錄（單號欄位立即可見）
+    fireEvent.click(screen.getByText('REL2612888'));
+    expect(screen.getByRole('dialog', { name: '樣品詳情' })).toBeTruthy();
+    expect(screen.getByLabelText('單號 環測室')).toBeTruthy();
+  });
 });

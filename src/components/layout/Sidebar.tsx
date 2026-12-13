@@ -28,10 +28,10 @@ interface NavItem {
 }
 
 const MAIN_NAV_ITEMS: NavItem[] = [
-  { view: 'DASHBOARD',      label: 'Dashboard', icon: LayoutDashboard },
+  { view: 'DASHBOARD',      label: '儀表板',     icon: LayoutDashboard },
   { view: 'PROJECTS',       label: '專案',       icon: FolderKanban },
   { view: 'SPEC_MATRIX',    label: '專案總表',    icon: Table },
-  { view: 'SAMPLES',        label: '樣品管理',    icon: Package },
+  { view: 'SAMPLES',        label: '樣品／驗證',  icon: Package },
   { view: 'TASKS',          label: '待辦事項',    icon: CheckSquare },
   { view: 'CALENDAR',       label: '行事曆',      icon: CalendarDays },
   { view: 'KNOWLEDGE_BASE', label: '知識庫',      icon: BookOpen },

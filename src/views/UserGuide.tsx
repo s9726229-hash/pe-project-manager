@@ -37,7 +37,7 @@ const QUICK_FLOW = [
 const GUIDE_CARDS: GuideCard[] = [
   {
     view: 'DASHBOARD',
-    title: 'Dashboard',
+    title: '儀表板',
     subtitle: '每日開工總覽',
     icon: LayoutDashboard,
     bullets: [
@@ -67,12 +67,12 @@ const GUIDE_CARDS: GuideCard[] = [
   },
   {
     view: 'SAMPLES',
-    title: '樣品管理',
-    subtitle: 'RC／BOM 帳務與送測追蹤',
+    title: '樣品／驗證',
+    subtitle: 'RC／BOM 帳務與驗證進度彙整',
     icon: Package,
     bullets: [
-      '以領料單號（RC）與 BOM 料號管理批次樣品，自動即時計算在手／外借／送測／移出顆數，超額分配自動阻擋並標示異常。',
-      '送測紀錄綁定專案總表欄位後，更新驗證狀態或測試單號會自動非破壞性同步至專案總表；全數移出自動判讀「已銷帳」。',
+      '「樣品帳務」以 RC 領料單號與 BOM 料號管理批次樣品，自動即時計算在手／外借／送測／移出顆數，超額分配自動阻擋並標示異常。',
+      '「驗證進度」以驗證項目為主軸彙整所有送測單，支援依驗證項目／專案／日期分組、原地改驗證狀態（自動同步專案總表）與一鍵歸還切換。',
     ],
   },
   {

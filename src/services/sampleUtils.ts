@@ -1,4 +1,6 @@
 import type {
+  Program,
+  Project,
   SampleAllocation,
   SampleAllocationKind,
   SampleLot,
@@ -284,4 +286,137 @@ export function getLotVerificationHighlight(lot: SampleLot): SampleVerificationS
   if (withStatus.some((a) => a.verificationStatus === '待測')) return '待測';
   if (withStatus.some((a) => a.verificationStatus === 'PASS')) return 'PASS';
   return withStatus[withStatus.length - 1].verificationStatus ?? null;
+}
+
+export interface SampleVerificationRow {
+  id: string;
+  lot: SampleLot;
+  alloc: SampleAllocation;
+  projectId?: string;
+  projectLabel: string;
+  programId?: string;
+  programName?: string;
+  specFieldLabel?: string;
+  returned: boolean;
+  overdue: boolean;
+}
+
+export interface VerificationKpiSummary {
+  total: number;
+  totalQty: number;
+  activeCount: number; // Ongoing + 待測
+  failCount: number;
+  passCount: number;
+  overdueCount: number;
+  passRatePct: number | null; // 分母為有效已定案筆數（PASS + FAIL + Ongoing + 待測，排除 N/A）
+}
+
+function verificationStatusPriority(row: SampleVerificationRow): number {
+  const status = row.alloc.verificationStatus;
+  if (status === 'FAIL') return 0;
+  if (row.overdue) return 1;
+  if (status === 'Ongoing') return 2;
+  if (status === '待測') return 3;
+  if (!status) return 4;
+  if (status === 'PASS') return 5;
+  return 6; // N/A
+}
+
+/**
+ * 將所有樣品批次底下的送測流向紀錄攤平為「樣品驗證進度」單一資料來源，
+ * 預設依風險與進度排序（FAIL → 逾期未還 → Ongoing → 待測 → PASS → N/A，同級以送測日期新到舊）。
+ */
+export function flattenSampleVerificationRows(
+  lots: SampleLot[],
+  projectById: Map<string, Project>,
+  programById: Map<string, Program>,
+  specFieldById: Map<string, SpecFieldDef>,
+  sheetNameById: Map<string, string>,
+  fallbackSheetId: string | undefined,
+  today: string,
+): SampleVerificationRow[] {
+  const rows: SampleVerificationRow[] = [];
+
+  for (const lot of lots) {
+    const project = lot.projectId ? projectById.get(lot.projectId) : undefined;
+    const program = project?.programId ? programById.get(project.programId) : undefined;
+    const projectLabel = project
+      ? program
+        ? `${program.name} · ${project.name}`
+        : project.name
+      : lot.pcbNo.trim()
+        ? `未綁定專案 (PCB ${lot.pcbNo.trim()})`
+        : '未綁定專案';
+
+    for (const alloc of lot.allocations ?? []) {
+      if (!isTestingAllocationKind(alloc.kind)) continue;
+      const syncedField = alloc.specFieldId ? specFieldById.get(alloc.specFieldId) : undefined;
+      const specFieldLabel = syncedField
+        ? formatSpecFieldOptionLabel(
+            sheetNameById.get(syncedField.sheetId ?? fallbackSheetId ?? '') ?? '專案總表',
+            syncedField,
+          )
+        : undefined;
+
+      rows.push({
+        id: `${lot.id}::${alloc.id}`,
+        lot,
+        alloc,
+        projectId: lot.projectId,
+        projectLabel,
+        programId: program?.id,
+        programName: program?.name,
+        specFieldLabel,
+        returned: !!alloc.returnedAt,
+        overdue: isAllocationOverdue(alloc, today),
+      });
+    }
+  }
+
+  rows.sort((a, b) => {
+    const rankDiff = verificationStatusPriority(a) - verificationStatusPriority(b);
+    if (rankDiff !== 0) return rankDiff;
+    return (b.alloc.date ?? '').localeCompare(a.alloc.date ?? '');
+  });
+
+  return rows;
+}
+
+export function computeVerificationKpi(rows: SampleVerificationRow[]): VerificationKpiSummary {
+  let totalQty = 0;
+  let activeCount = 0;
+  let failCount = 0;
+  let passCount = 0;
+  let overdueCount = 0;
+  let validDenominator = 0;
+
+  for (const row of rows) {
+    totalQty += Math.max(0, Math.floor(Number(row.alloc.qty) || 0));
+    if (row.overdue) overdueCount += 1;
+    const st = row.alloc.verificationStatus;
+    if (st === 'FAIL') {
+      failCount += 1;
+      validDenominator += 1;
+    } else if (st === 'PASS') {
+      passCount += 1;
+      validDenominator += 1;
+    } else if (st === 'Ongoing' || st === '待測') {
+      activeCount += 1;
+      validDenominator += 1;
+    } else if (st !== 'N/A' && row.alloc.kind !== '其他') {
+      activeCount += 1;
+      validDenominator += 1;
+    }
+  }
+
+  const passRatePct = validDenominator > 0 ? Math.round((passCount / validDenominator) * 100) : null;
+  return {
+    total: rows.length,
+    totalQty,
+    activeCount,
+    failCount,
+    passCount,
+    overdueCount,
+    passRatePct,
+  };
 }

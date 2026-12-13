@@ -23,16 +23,21 @@ import { localTodayIso } from '../services/dateUtils';
 import { formatProjectFullLabel } from '../services/projectUtils';
 import {
   computeSampleStock,
+  flattenSampleVerificationRows,
   formatSpecFieldOptionLabel,
   getLotVerificationHighlight,
   isAllocationOverdue,
   isClosedAllocationKind,
   mergeSampleSyncIntoSpecValue,
   type SampleSpecSyncEntry,
+  type SampleVerificationRow,
 } from '../services/sampleUtils';
 import { detectStatusTone, type CellStatusTone } from '../services/specMatrixUtils';
 import NewSampleModal from '../components/samples/NewSampleModal';
 import SampleDetailDrawer from '../components/samples/SampleDetailDrawer';
+import VerificationProgressPanel from '../components/samples/VerificationProgressPanel';
+
+type SamplesTab = 'LOTS' | 'VERIFICATION';
 
 interface SamplesProps {
   samplesApi: ReturnType<typeof useSamples>;
@@ -82,12 +87,15 @@ export default function Samples({
   const { programs } = programsApi;
   const { fields: specFields, sheets: specSheets } = specFieldsApi;
 
+  const [activeTab, setActiveTab] = useState<SamplesTab>('LOTS');
   const [filterMode, setFilterMode] = useState<SampleFilterMode>('ALL');
   const [filterProgramId, setFilterProgramId] = useState<string>('ALL');
   const [filterProjectId, setFilterProjectId] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedLotIds, setExpandedLotIds] = useState<Set<string>>(() => new Set());
   const [selectedLotId, setSelectedLotId] = useState<string | null>(null);
+  const [focusAllocId, setFocusAllocId] = useState<string | null>(null);
+  const [verificationSyncFlashId, setVerificationSyncFlashId] = useState<string | null>(null);
   const [newModalOpen, setNewModalOpen] = useState(false);
 
   const today = localTodayIso();
@@ -185,6 +193,49 @@ export default function Samples({
     );
   });
 
+  const allVerificationRows = useMemo(
+    () =>
+      flattenSampleVerificationRows(
+        lots,
+        projectById,
+        programById,
+        specFieldById,
+        sheetNameById,
+        fallbackSheetId,
+        today,
+      ),
+    [lots, projectById, programById, specFieldById, sheetNameById, fallbackSheetId, today],
+  );
+
+  const filteredVerificationRows = useMemo(() => {
+    return allVerificationRows.filter((row) => {
+      if (filterProgramId !== 'ALL') {
+        if (filterProgramId === '__ungrouped__') {
+          if (row.programId && programById.has(row.programId)) return false;
+        } else if (row.programId !== filterProgramId) {
+          return false;
+        }
+      }
+      if (filterProjectId !== 'ALL' && row.projectId !== filterProjectId) return false;
+      if (!trimmedQuery) return true;
+      return [
+        row.alloc.kind,
+        row.alloc.ticketNo,
+        row.alloc.testItem,
+        row.alloc.recipient,
+        row.alloc.note,
+        row.alloc.verificationStatus,
+        row.lot.requisitionNo,
+        row.lot.bomPartNo,
+        row.lot.pcbNo,
+        row.lot.capacity,
+        row.lot.vendor,
+        row.projectLabel,
+        row.specFieldLabel,
+      ].some((v) => v?.toLowerCase().includes(trimmedQuery));
+    });
+  }, [allVerificationRows, filterProgramId, filterProjectId, programById, trimmedQuery]);
+
   const selectedLot = selectedLotId ? (lots.find((l) => l.id === selectedLotId) ?? null) : null;
 
   function toggleExpandLot(id: string) {
@@ -210,20 +261,87 @@ export default function Samples({
     });
   }
 
+  function handleVerificationStatusChange(
+    row: SampleVerificationRow,
+    nextStatus: SampleVerificationStatus | undefined,
+  ) {
+    updateAllocation(row.lot.id, row.alloc.id, { verificationStatus: nextStatus });
+    if (row.lot.projectId && row.alloc.specFieldId) {
+      handleSyncToSpecMatrix(row.lot.projectId, row.alloc.specFieldId, {
+        ticketNo: row.alloc.ticketNo,
+        verificationStatus: nextStatus,
+      });
+      setVerificationSyncFlashId(row.alloc.id);
+      window.setTimeout(() => {
+        setVerificationSyncFlashId((curr) => (curr === row.alloc.id ? null : curr));
+      }, 2000);
+    }
+  }
+
+  function handleVerificationToggleReturn(row: SampleVerificationRow): string | null {
+    if (row.returned) {
+      const stock = computeSampleStock(row.lot, today);
+      if (row.alloc.qty > stock.onHand) {
+        return `目前在手僅 ${Math.max(0, stock.onHand)} 顆，無法取消歸還（需佔用 ${row.alloc.qty} 顆）。`;
+      }
+    }
+    toggleReturnAllocation(row.lot.id, row.alloc.id);
+    return null;
+  }
+
   return (
     <div className="space-y-4">
-      {/* 頂部標題與控制列 */}
+      {/* 頂部標題與控制列（含 樣品帳務 / 驗證進度 雙分頁切換） */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-baseline gap-2.5">
-          <h1 className="text-2xl font-semibold">樣品管理</h1>
-          <span className="text-xs text-ink-faint tabular-nums">
-            共 {lots.length} 批 · 目前在手 {kpi.totalOnHand} 顆
-            {kpi.overAllocatedLots > 0 && (
-              <span className="ml-2 rounded border border-danger/45 bg-danger/15 px-1.5 py-0.5 text-[11px] font-medium text-danger">
-                超額異常 {kpi.overAllocatedLots} 批
-              </span>
-            )}
-          </span>
+        <div className="flex items-center gap-3 flex-wrap">
+          <div className="flex items-baseline gap-2.5">
+            <h1 className="text-2xl font-semibold">樣品／驗證</h1>
+            <span className="text-xs text-ink-faint tabular-nums">
+              共 {lots.length} 批 · 目前在手 {kpi.totalOnHand} 顆
+              {kpi.overAllocatedLots > 0 && (
+                <span className="ml-2 rounded border border-danger/45 bg-danger/15 px-1.5 py-0.5 text-[11px] font-medium text-danger">
+                  超額異常 {kpi.overAllocatedLots} 批
+                </span>
+              )}
+            </span>
+          </div>
+
+          <div
+            className="inline-flex items-center gap-0.5 rounded-lg border border-edge bg-panel/70 p-0.5"
+            role="tablist"
+            aria-label="樣品管理檢視分頁"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'LOTS'}
+              onClick={() => setActiveTab('LOTS')}
+              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs transition-colors ${
+                activeTab === 'LOTS'
+                  ? 'bg-accent/20 text-accent font-medium'
+                  : 'text-ink-muted hover:text-ink'
+              }`}
+            >
+              <Package size={13} aria-hidden="true" />
+              樣品帳務
+              <span className="font-mono text-[11px] opacity-80 tabular-nums">{lots.length}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'VERIFICATION'}
+              onClick={() => setActiveTab('VERIFICATION')}
+              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs transition-colors ${
+                activeTab === 'VERIFICATION'
+                  ? 'bg-accent/20 text-accent font-medium'
+                  : 'text-ink-muted hover:text-ink'
+              }`}
+            >
+              <FlaskConical size={13} aria-hidden="true" />
+              驗證進度
+              <span className="font-mono text-[11px] opacity-80 tabular-nums">{allVerificationRows.length}</span>
+            </button>
+          </div>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
@@ -258,8 +376,70 @@ export default function Samples({
         </div>
       </div>
 
-      {/* 頂部 4 張互動 KPI 快篩條 */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+      {/* 共用：主控膠囊 ＋ 專案篩選列 */}
+      {lots.length > 0 && (
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <button
+              type="button"
+              onClick={() => setFilterProgramId('ALL')}
+              className={`rounded-full px-2.5 py-1 text-xs border transition-colors ${
+                filterProgramId === 'ALL'
+                  ? 'border-accent/50 bg-accent/15 text-accent font-medium'
+                  : 'border-edge bg-surface/60 text-ink-muted hover:text-ink'
+              }`}
+            >
+              全部主控
+            </button>
+            {filterablePrograms.map((pg) => (
+              <button
+                key={pg.id}
+                type="button"
+                onClick={() => setFilterProgramId(pg.id)}
+                className={`rounded-full px-2.5 py-1 text-xs border transition-colors ${
+                  filterProgramId === pg.id
+                    ? 'border-accent/50 bg-accent/15 text-accent font-medium'
+                    : 'border-edge bg-surface/60 text-ink-muted hover:text-ink'
+                }`}
+              >
+                {pg.name}
+              </button>
+            ))}
+          </div>
+
+          <select
+            aria-label="依專案篩選樣品"
+            value={filterProjectId}
+            onChange={(e) => setFilterProjectId(e.target.value)}
+            className="h-8 bg-surface border border-edge rounded-lg px-2.5 text-xs text-ink outline-none max-w-[14rem]"
+          >
+            <option value="ALL">全部專案</option>
+            {realProjects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {formatProjectFullLabel(p, programs)}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      {activeTab === 'VERIFICATION' ? (
+        <VerificationProgressPanel
+          rows={filteredVerificationRows}
+          totalUnfilteredCount={allVerificationRows.length}
+          syncFlashId={verificationSyncFlashId}
+          onSelectAllocation={(lotId, allocId) => {
+            setFocusAllocId(allocId);
+            setSelectedLotId(lotId);
+          }}
+          onChangeStatus={handleVerificationStatusChange}
+          onToggleReturn={handleVerificationToggleReturn}
+          onOpenProject={onOpenProject}
+        />
+      ) : (
+        <>
+          {/* 頂部 4 張互動 KPI 快篩條（樣品帳務視角） */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
         <button
           type="button"
           onClick={() => setFilterMode('ALL')}
@@ -342,53 +522,6 @@ export default function Samples({
         </button>
       </div>
 
-      {/* 主控膠囊 ＋ 專案篩選列 */}
-      {lots.length > 0 && (
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <button
-              type="button"
-              onClick={() => setFilterProgramId('ALL')}
-              className={`rounded-full px-2.5 py-1 text-xs border transition-colors ${
-                filterProgramId === 'ALL'
-                  ? 'border-accent/50 bg-accent/15 text-accent font-medium'
-                  : 'border-edge bg-surface/60 text-ink-muted hover:text-ink'
-              }`}
-            >
-              全部主控
-            </button>
-            {filterablePrograms.map((pg) => (
-              <button
-                key={pg.id}
-                type="button"
-                onClick={() => setFilterProgramId(pg.id)}
-                className={`rounded-full px-2.5 py-1 text-xs border transition-colors ${
-                  filterProgramId === pg.id
-                    ? 'border-accent/50 bg-accent/15 text-accent font-medium'
-                    : 'border-edge bg-surface/60 text-ink-muted hover:text-ink'
-                }`}
-              >
-                {pg.name}
-              </button>
-            ))}
-          </div>
-
-          <select
-            aria-label="依專案篩選樣品"
-            value={filterProjectId}
-            onChange={(e) => setFilterProjectId(e.target.value)}
-            className="h-8 bg-surface border border-edge rounded-lg px-2.5 text-xs text-ink outline-none max-w-[14rem]"
-          >
-            <option value="ALL">全部專案</option>
-            {realProjects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {formatProjectFullLabel(p, programs)}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
-
       {/* 主清單 */}
       {lots.length === 0 ? (
         <div className="rounded-xl border border-edge bg-panel/50 px-6 py-12 text-center space-y-3">
@@ -448,10 +581,14 @@ export default function Samples({
                       <div
                         role="button"
                         tabIndex={0}
-                        onClick={() => setSelectedLotId(lot.id)}
+                        onClick={() => {
+                          setFocusAllocId(null);
+                          setSelectedLotId(lot.id);
+                        }}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter' || e.key === ' ') {
                             e.preventDefault();
+                            setFocusAllocId(null);
                             setSelectedLotId(lot.id);
                           }
                         }}
@@ -663,6 +800,8 @@ export default function Samples({
           </div>
         </section>
       )}
+        </>
+      )}
 
       {/* 新增樣品批次 Modal */}
       <NewSampleModal
@@ -672,6 +811,7 @@ export default function Samples({
         onClose={() => setNewModalOpen(false)}
         onCreate={(input) => {
           const id = addLot(input);
+          setFocusAllocId(null);
           setSelectedLotId(id);
         }}
       />
@@ -679,11 +819,15 @@ export default function Samples({
       {/* 右側滿高樣品詳情抽屜 */}
       <SampleDetailDrawer
         lot={selectedLot}
+        focusAllocId={focusAllocId}
         projects={projects}
         programs={programs}
         specFields={specFields}
         specSheets={specSheets}
-        onClose={() => setSelectedLotId(null)}
+        onClose={() => {
+          setSelectedLotId(null);
+          setFocusAllocId(null);
+        }}
         onUpdateLot={updateLot}
         onDeleteLot={deleteLot}
         onAddAllocation={addAllocation}

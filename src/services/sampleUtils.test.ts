@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { SampleLot } from '../types';
-import { computeSampleStock, getMaxAllocatableQty, mergeSampleSyncIntoSpecValue } from './sampleUtils';
+import {
+  computeSampleStock,
+  computeVerificationKpi,
+  flattenSampleVerificationRows,
+  getMaxAllocatableQty,
+  mergeSampleSyncIntoSpecValue,
+} from './sampleUtils';
 
 function makeLot(overrides: Partial<SampleLot> = {}): SampleLot {
   return {
@@ -143,5 +149,43 @@ describe('sampleUtils', () => {
     expect(overStock.overAllocated).toBe(true);
     expect(overStock.accountSettled).toBe(false);
     expect(getMaxAllocatableQty(overLot)).toBe(0);
+  });
+
+  it('flattens only testing allocations for verification view, prioritizes FAIL/overdue, and computes KPI pass rate', () => {
+    const lot = makeLot({
+      totalQty: 10,
+      allocations: [
+        { id: 'loan', kind: '借出', qty: 1, recipient: 'RD', date: '2026-12-10' },
+        { id: 'pass-1', kind: 'PCBA Qual', qty: 2, recipient: '產工', date: '2026-12-12', ticketNo: 'T1001', verificationStatus: 'PASS' },
+        { id: 'fail-1', kind: '環測', qty: 2, recipient: '環測室', date: '2026-12-08', ticketNo: 'REL001', verificationStatus: 'FAIL', specFieldId: 'f-env' },
+        { id: 'ongoing-1', kind: 'Thermal shock', qty: 2, recipient: '可靠度', date: '2026-12-11', ticketNo: 'REL002', verificationStatus: 'Ongoing', dueReturnDate: '2026-12-09' },
+        { id: 'na-1', kind: '安規', qty: 1, recipient: '安規室', date: '2026-12-05', verificationStatus: 'N/A' },
+      ],
+    });
+
+    const rows = flattenSampleVerificationRows(
+      [lot],
+      new Map([['p-1', { id: 'p-1', name: 'M.2 2280', programId: 'pg-1' } as never]]),
+      new Map([['pg-1', { id: 'pg-1', name: 'E28' }]]),
+      new Map([['f-env', { id: 'f-env', label: '環測', group: '可靠度', type: '驗證狀態', order: 0, sheetId: 's1' }]]),
+      new Map([['s1', '驗證需求']]),
+      's1',
+      '2026-12-14',
+    );
+
+    expect(rows.map((r) => r.alloc.id)).toEqual(['fail-1', 'ongoing-1', 'pass-1', 'na-1']);
+    expect(rows[0].specFieldLabel).toBe('驗證需求 / 可靠度 · 環測');
+    expect(rows[1].overdue).toBe(true);
+
+    const kpi = computeVerificationKpi(rows);
+    expect(kpi).toEqual({
+      total: 4,
+      totalQty: 7,
+      activeCount: 1,
+      failCount: 1,
+      passCount: 1,
+      overdueCount: 1,
+      passRatePct: 33, // 1 PASS / (1 FAIL + 1 PASS + 1 Ongoing)，排除 N/A
+    });
   });
 });
