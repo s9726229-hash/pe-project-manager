@@ -2,15 +2,21 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   applyBackupData,
   applyFullBackupData,
+  applySelectedBackupData,
   clearSelectedData,
   collectBackupData,
   collectFullBackupData,
+  collectSelectedBackupData,
   countRealProjects,
+  inspectBackupModules,
+  isTemplatePackBackup,
+  TEMPLATE_PACK_MODULES,
   validateBackupData,
 } from './backup';
 import { clearImageMemoryCache, getImageDataUrl, putImageRecord } from './imageStore';
 import { PREFERENCE_KEYS, STORAGE_KEYS } from './storage';
 import { DEFAULT_PROJECT_ID } from '../hooks/useProjects';
+import { toProgramTaskProjectId } from './projectUtils';
 
 describe('backup service', () => {
   beforeEach(() => {
@@ -184,5 +190,225 @@ describe('backup service', () => {
     ]);
     expect(localStorage.getItem('pe-pm:' + STORAGE_KEYS.templates)).not.toBeNull();
     expect(await getImageDataUrl('img-note-1')).toBeUndefined();
+  });
+
+  it('collects a template pack with only templates & specMatrix and recognizes it via inspectBackupModules', async () => {
+    clearImageMemoryCache();
+    await putImageRecord({
+      id: 'img-kb-pack',
+      dataUrl: 'data:image/png;base64,iVBORw0KGgo=',
+      mimeType: 'image/png',
+      bytes: 12,
+      createdAt: '2026-12-13T00:00:00.000Z',
+    });
+
+    localStorage.setItem('pe-pm:' + STORAGE_KEYS.templateCategories, JSON.stringify([{ id: 'tc-1', name: 'NPI' }]));
+    localStorage.setItem('pe-pm:' + STORAGE_KEYS.templates, JSON.stringify([{ id: 'tpl-1', categoryId: 'tc-1', name: 'SSD 流程', steps: [] }]));
+    localStorage.setItem('pe-pm:' + STORAGE_KEYS.specSheets, JSON.stringify([{ id: 'sheet-1', name: '驗證需求' }]));
+    localStorage.setItem('pe-pm:' + STORAGE_KEYS.specFields, JSON.stringify([{ id: 'f-1', label: 'PCBA Qual', type: '驗證狀態', order: 0 }]));
+    localStorage.setItem('pe-pm:' + STORAGE_KEYS.projects, JSON.stringify([{ id: 'p-1', name: 'Secret Project' }]));
+    localStorage.setItem('pe-pm:' + STORAGE_KEYS.tasks, JSON.stringify([{ id: 't-1', projectId: 'p-1', title: 'Secret Task' }]));
+    localStorage.setItem('pe-pm:' + STORAGE_KEYS.knowledgeNotes, JSON.stringify([{ id: 'kn-1', content: '<img data-img-id="img-kb-pack">' }]));
+    localStorage.setItem(PREFERENCE_KEYS.theme, 'warm-light');
+
+    const pack = await collectSelectedBackupData(TEMPLATE_PACK_MODULES, { exportKind: 'template-pack' });
+
+    expect(pack._exportKind).toBe('template-pack');
+    expect(Object.keys(pack).sort()).toEqual([
+      '_exportKind',
+      'specFields',
+      'specSheets',
+      'templateCategories',
+      'templates',
+    ]);
+    expect(validateBackupData(pack).ok).toBe(true);
+    expect(isTemplatePackBackup(pack)).toBe(true);
+
+    const modules = inspectBackupModules(pack);
+    const byId = Object.fromEntries(modules.map((m) => [m.id, m]));
+    expect(byId.templates.available).toBe(true);
+    expect(byId.templates.detail).toContain('1 份範本');
+    expect(byId.specMatrix.available).toBe(true);
+    expect(byId.specMatrix.detail).toContain('1 分頁 · 1 欄');
+    expect(byId.projects.available).toBe(false);
+    expect(byId.tasks.available).toBe(false);
+    expect(byId.samples.available).toBe(false);
+    expect(byId.knowledge.available).toBe(false);
+    expect(modules.length).toBe(6);
+  });
+
+  it('imports only selected template modules while preserving all other local data and images', async () => {
+    clearImageMemoryCache();
+    await putImageRecord({
+      id: 'img-local-kb',
+      dataUrl: 'data:image/png;base64,iVBORw0KGgo=',
+      mimeType: 'image/png',
+      bytes: 12,
+      createdAt: '2026-12-13T00:00:00.000Z',
+    });
+
+    // 現有本機資料
+    localStorage.setItem('pe-pm:' + STORAGE_KEYS.templates, JSON.stringify([{ id: 'tpl-old', name: 'Old Template' }]));
+    localStorage.setItem('pe-pm:' + STORAGE_KEYS.specFields, JSON.stringify([{ id: 'f-old', label: 'Old Field' }]));
+    localStorage.setItem('pe-pm:' + STORAGE_KEYS.projects, JSON.stringify([{ id: 'p-local', name: 'My Local Project' }]));
+    localStorage.setItem('pe-pm:' + STORAGE_KEYS.tasks, JSON.stringify([{ id: 't-local', projectId: 'p-local', title: 'Local Task' }]));
+    localStorage.setItem('pe-pm:' + STORAGE_KEYS.samples, JSON.stringify([{ id: 's-local', projectId: 'p-local', pcbNo: 'E28-V1' }]));
+    localStorage.setItem('pe-pm:' + STORAGE_KEYS.knowledgeNotes, JSON.stringify([{ id: 'kn-local', content: '<img data-img-id="img-local-kb">' }]));
+    localStorage.setItem(PREFERENCE_KEYS.theme, 'dark');
+
+    // 外部完整備份檔（包含所有模組，但使用者僅勾選「模板」）
+    const incomingBackup: Record<string, unknown> = {
+      templateCategories: [{ id: 'tc-new', name: 'New Cat' }],
+      templates: [{ id: 'tpl-new', categoryId: 'tc-new', name: 'New Template', steps: [] }],
+      specSheets: [{ id: 'sheet-new', name: '新分頁' }],
+      specFields: [{ id: 'f-new', label: 'New Field', type: '文字', order: 0, sheetId: 'sheet-new' }],
+      projects: [{ id: 'p-other', name: 'Other Project' }],
+      tasks: [{ id: 't-other', projectId: 'p-other', title: 'Other Task' }],
+      samples: [{ id: 's-other', pcbNo: 'OTHER' }],
+      knowledgeNotes: [{ id: 'kn-other', content: 'Other KB' }],
+      _preferences: { theme: 'warm-light' },
+    };
+
+    const applied = await applySelectedBackupData(incomingBackup, ['templates', 'specMatrix']);
+    expect(applied).toEqual(['templates', 'specMatrix']);
+
+    // 已勾選模組被覆蓋
+    expect(JSON.parse(localStorage.getItem('pe-pm:' + STORAGE_KEYS.templates)!)).toEqual(incomingBackup.templates);
+    expect(JSON.parse(localStorage.getItem('pe-pm:' + STORAGE_KEYS.specSheets)!)).toEqual(incomingBackup.specSheets);
+    expect(JSON.parse(localStorage.getItem('pe-pm:' + STORAGE_KEYS.specFields)!)).toEqual(incomingBackup.specFields);
+
+    // 未勾選模組完整保留
+    expect(JSON.parse(localStorage.getItem('pe-pm:' + STORAGE_KEYS.projects)!)).toEqual([{ id: 'p-local', name: 'My Local Project' }]);
+    expect(JSON.parse(localStorage.getItem('pe-pm:' + STORAGE_KEYS.tasks)!)).toEqual([{ id: 't-local', projectId: 'p-local', title: 'Local Task' }]);
+    expect(JSON.parse(localStorage.getItem('pe-pm:' + STORAGE_KEYS.samples)!)).toEqual([{ id: 's-local', projectId: 'p-local', pcbNo: 'E28-V1' }]);
+    expect(localStorage.getItem(PREFERENCE_KEYS.theme)).toBe('dark');
+    expect(await getImageDataUrl('img-local-kb')).toBe('data:image/png;base64,iVBORw0KGgo=');
+  });
+
+  it('reconciles orphaned task and sample references when importing projects without tasks/samples or vice versa', async () => {
+    // 現有本機資料：專案 p-keep / p-gone，主控 pg-keep / pg-gone
+    localStorage.setItem('pe-pm:' + STORAGE_KEYS.projects, JSON.stringify([{ id: 'p-keep', name: 'Keep' }, { id: 'p-gone', name: 'Gone' }]));
+    localStorage.setItem('pe-pm:' + STORAGE_KEYS.programs, JSON.stringify([{ id: 'pg-keep', name: 'E28' }, { id: 'pg-gone', name: 'S12' }]));
+    localStorage.setItem(
+      'pe-pm:' + STORAGE_KEYS.tasks,
+      JSON.stringify([
+        { id: 't-keep-proj', projectId: 'p-keep', title: 'Still matches project' },
+        { id: 't-keep-prog', projectId: toProgramTaskProjectId('pg-keep'), title: 'Still matches program' },
+        {
+          id: 't-orphan-proj',
+          projectId: 'p-gone',
+          title: 'Orphaned project task',
+          subTasks: [{ id: 'st-1', projectId: 'p-gone', title: 'Subtask' }],
+        },
+        { id: 't-orphan-prog', projectId: toProgramTaskProjectId('pg-gone'), title: 'Orphaned program task' },
+      ])
+    );
+    localStorage.setItem(
+      'pe-pm:' + STORAGE_KEYS.samples,
+      JSON.stringify([
+        { id: 's-keep', projectId: 'p-keep', pcbNo: 'PCB-KEEP' },
+        { id: 's-orphan', projectId: 'p-gone', pcbNo: 'PCB-GONE' },
+      ])
+    );
+
+    // 僅匯入 projects（新專案清單僅保留 p-keep 與 pg-keep）
+    await applySelectedBackupData(
+      {
+        projects: [{ id: 'p-keep', name: 'Keep Updated' }],
+        programs: [{ id: 'pg-keep', name: 'E28' }],
+        notes: [],
+      },
+      ['projects']
+    );
+
+    const tasksAfter = JSON.parse(localStorage.getItem('pe-pm:' + STORAGE_KEYS.tasks)!);
+    expect(tasksAfter.find((t: { id: string }) => t.id === 't-keep-proj').projectId).toBe('p-keep');
+    expect(tasksAfter.find((t: { id: string }) => t.id === 't-keep-prog').projectId).toBe(toProgramTaskProjectId('pg-keep'));
+    expect(tasksAfter.find((t: { id: string }) => t.id === 't-orphan-proj').projectId).toBe(DEFAULT_PROJECT_ID);
+    expect(tasksAfter.find((t: { id: string }) => t.id === 't-orphan-proj').subTasks[0].projectId).toBe(DEFAULT_PROJECT_ID);
+    expect(tasksAfter.find((t: { id: string }) => t.id === 't-orphan-prog').projectId).toBe(DEFAULT_PROJECT_ID);
+
+    const samplesAfter = JSON.parse(localStorage.getItem('pe-pm:' + STORAGE_KEYS.samples)!);
+    expect(samplesAfter.find((s: { id: string }) => s.id === 's-keep').projectId).toBe('p-keep');
+    expect(samplesAfter.find((s: { id: string }) => s.id === 's-orphan').projectId).toBeUndefined();
+    expect(samplesAfter.find((s: { id: string }) => s.id === 's-orphan').pcbNo).toBe('PCB-GONE');
+
+    // 反向測試：僅匯入 tasks（其中一筆指向不存在的專案 p-unknown）
+    await applySelectedBackupData(
+      {
+        tasks: [
+          { id: 't-valid', projectId: 'p-keep', title: 'Matches local project' },
+          { id: 't-missing', projectId: 'p-unknown', title: 'Missing project' },
+        ],
+      },
+      ['tasks']
+    );
+    const importedTasks = JSON.parse(localStorage.getItem('pe-pm:' + STORAGE_KEYS.tasks)!);
+    expect(importedTasks).toEqual([
+      { id: 't-valid', projectId: 'p-keep', title: 'Matches local project' },
+      { id: 't-missing', projectId: DEFAULT_PROJECT_ID, title: 'Missing project' },
+    ]);
+  });
+
+  it('imports only knowledge images and keeps existing project note images when selectively restoring knowledge', async () => {
+    clearImageMemoryCache();
+    await putImageRecord({
+      id: 'img-local-note',
+      dataUrl: 'data:image/png;base64,iVBORw0KGgo=',
+      mimeType: 'image/png',
+      bytes: 12,
+      createdAt: '2026-12-13T00:00:00.000Z',
+    });
+    await putImageRecord({
+      id: 'img-old-kb',
+      dataUrl: 'data:image/png;base64,iVBORw0KGgo=',
+      mimeType: 'image/png',
+      bytes: 12,
+      createdAt: '2026-12-13T00:00:00.000Z',
+    });
+
+    localStorage.setItem(
+      'pe-pm:' + STORAGE_KEYS.notes,
+      JSON.stringify([{ id: 'n-local', projectId: 'p-1', content: '<img data-img-id="img-local-note">' }])
+    );
+    localStorage.setItem(
+      'pe-pm:' + STORAGE_KEYS.knowledgeNotes,
+      JSON.stringify([{ id: 'kn-old', categoryId: 'kc-1', content: '<img data-img-id="img-old-kb">' }])
+    );
+
+    const incoming: Record<string, unknown> = {
+      knowledgeCategories: [{ id: 'kc-new', name: 'SOP' }],
+      knowledgeNotes: [{ id: 'kn-new', categoryId: 'kc-new', content: '<img data-img-id="img-new-kb">' }],
+      notes: [{ id: 'n-other', projectId: 'p-other', content: '<img data-img-id="img-other-note">' }],
+      _images: {
+        'img-new-kb': {
+          id: 'img-new-kb',
+          dataUrl: 'data:image/png;base64,NEWKB==',
+          mimeType: 'image/png',
+          bytes: 8,
+          createdAt: '2026-12-13T00:00:00.000Z',
+        },
+        'img-other-note': {
+          id: 'img-other-note',
+          dataUrl: 'data:image/png;base64,OTHERNOTE==',
+          mimeType: 'image/png',
+          bytes: 8,
+          createdAt: '2026-12-13T00:00:00.000Z',
+        },
+      },
+    };
+
+    await applySelectedBackupData(incoming, ['knowledge']);
+
+    expect(await getImageDataUrl('img-new-kb')).toBe('data:image/png;base64,NEWKB==');
+    expect(await getImageDataUrl('img-local-note')).toBe('data:image/png;base64,iVBORw0KGgo=');
+    expect(await getImageDataUrl('img-old-kb')).toBeUndefined();
+    expect(await getImageDataUrl('img-other-note')).toBeUndefined();
+  });
+
+  it('rejects empty selective import module lists and selections absent from backup', async () => {
+    const templateOnly = { templates: [{ id: 'tpl-1', name: 'SSD' }] };
+    await expect(applySelectedBackupData(templateOnly, [])).rejects.toThrow();
+    await expect(applySelectedBackupData(templateOnly, ['projects'])).rejects.toThrow();
   });
 });

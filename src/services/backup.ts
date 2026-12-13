@@ -1,6 +1,7 @@
 import { PREFERENCE_KEYS, STORAGE_KEYS } from './storage';
 import { localTodayIso } from './dateUtils';
 import { DEFAULT_PROJECT_ID } from '../hooks/useProjects';
+import { extractProgramIdFromTaskProjectId } from './projectUtils';
 import { extractReferencedImageIds } from './richText';
 import {
   clearAllImages,
@@ -32,6 +33,41 @@ export interface BackupValidationError {
 }
 
 export type BackupValidationResult = BackupValidationOk | BackupValidationError;
+
+export type BackupModule =
+  | 'templates'
+  | 'specMatrix'
+  | 'projects'
+  | 'tasks'
+  | 'samples'
+  | 'knowledge';
+
+export const ALL_BACKUP_MODULES: BackupModule[] = [
+  'templates',
+  'specMatrix',
+  'projects',
+  'tasks',
+  'samples',
+  'knowledge',
+];
+
+export const TEMPLATE_PACK_MODULES: BackupModule[] = ['templates', 'specMatrix'];
+
+export interface BackupModuleInfo {
+  id: BackupModule;
+  label: string;
+  available: boolean;
+  detail: string;
+}
+
+const BACKUP_MODULE_STORAGE_KEYS: Record<BackupModule, string[]> = {
+  templates: [STORAGE_KEYS.templateCategories, STORAGE_KEYS.templates],
+  specMatrix: [STORAGE_KEYS.specSheets, STORAGE_KEYS.specFields],
+  projects: [STORAGE_KEYS.programs, STORAGE_KEYS.projects, STORAGE_KEYS.notes],
+  tasks: [STORAGE_KEYS.tasks],
+  samples: [STORAGE_KEYS.samples],
+  knowledge: [STORAGE_KEYS.knowledgeCategories, STORAGE_KEYS.knowledgeNotes],
+};
 
 const VALID_STORAGE_KEYS = new Set<string>(Object.values(STORAGE_KEYS));
 // 舊版備份檔可能仍包含已下架的 cases / documents 欄位，驗證時放行以維持向下相容。
@@ -148,21 +184,162 @@ export function collectBackupData(): Record<string, unknown> {
   return data;
 }
 
-function collectReferencedImageIdsFromData(data: Record<string, unknown>): Set<string> {
+function collectReferencedImageIdsFromArray(arr: unknown): Set<string> {
   const ids = new Set<string>();
-  const scanArray = (arr: unknown) => {
-    if (!Array.isArray(arr)) return;
-    for (const item of arr) {
-      if (isPlainObject(item) && typeof item.content === 'string') {
-        for (const id of extractReferencedImageIds(item.content)) {
-          ids.add(id);
-        }
+  if (!Array.isArray(arr)) return ids;
+  for (const item of arr) {
+    if (isPlainObject(item) && typeof item.content === 'string') {
+      for (const id of extractReferencedImageIds(item.content)) {
+        ids.add(id);
       }
     }
-  };
-  scanArray(data.knowledgeNotes);
-  scanArray(data.notes);
+  }
   return ids;
+}
+
+function collectReferencedImageIdsFromData(data: Record<string, unknown>): Set<string> {
+  const ids = new Set<string>();
+  for (const id of collectReferencedImageIdsFromArray(data.knowledgeNotes)) ids.add(id);
+  for (const id of collectReferencedImageIdsFromArray(data.notes)) ids.add(id);
+  return ids;
+}
+
+function countArrayField(data: Record<string, unknown>, key: string): number {
+  return Array.isArray(data[key]) ? data[key].length : 0;
+}
+
+function hasAnyKey(data: Record<string, unknown>, keys: string[]): boolean {
+  return keys.some((key) => Object.prototype.hasOwnProperty.call(data, key));
+}
+
+/** 檢視備份檔包含哪些模組及筆數，供匯入預覽逐項勾選。 */
+export function inspectBackupModules(data: Record<string, unknown>): BackupModuleInfo[] {
+  const availableImages = isPlainObject(data._images) ? data._images : {};
+
+  const templatesAvailable = hasAnyKey(data, BACKUP_MODULE_STORAGE_KEYS.templates);
+  const templateCount = countArrayField(data, STORAGE_KEYS.templates);
+  const templateCatCount = countArrayField(data, STORAGE_KEYS.templateCategories);
+
+  const specAvailable = hasAnyKey(data, BACKUP_MODULE_STORAGE_KEYS.specMatrix);
+  const specSheetCount = countArrayField(data, STORAGE_KEYS.specSheets);
+  const specFieldCount = countArrayField(data, STORAGE_KEYS.specFields);
+
+  const projectsAvailable = hasAnyKey(data, BACKUP_MODULE_STORAGE_KEYS.projects);
+  const projectCount = countRealProjects(data.projects);
+  const programCount = countArrayField(data, STORAGE_KEYS.programs);
+  const noteCount = countArrayField(data, STORAGE_KEYS.notes);
+
+  const tasksAvailable = hasAnyKey(data, BACKUP_MODULE_STORAGE_KEYS.tasks);
+  const taskCount = countArrayField(data, STORAGE_KEYS.tasks);
+
+  const samplesAvailable = hasAnyKey(data, BACKUP_MODULE_STORAGE_KEYS.samples);
+  const sampleCount = countArrayField(data, STORAGE_KEYS.samples);
+
+  const knowledgeAvailable = hasAnyKey(data, BACKUP_MODULE_STORAGE_KEYS.knowledge);
+  const knowledgeCount = countArrayField(data, STORAGE_KEYS.knowledgeNotes);
+  let kbImageCount = 0;
+  if (knowledgeAvailable) {
+    for (const id of collectReferencedImageIdsFromArray(data.knowledgeNotes)) {
+      if (Object.prototype.hasOwnProperty.call(availableImages, id)) kbImageCount++;
+    }
+  }
+
+  return [
+    {
+      id: 'templates',
+      label: '範本與分類',
+      available: templatesAvailable,
+      detail: templatesAvailable
+        ? `${templateCount} 份範本 · ${templateCatCount} 分類`
+        : '檔案未包含（保留現有）',
+    },
+    {
+      id: 'specMatrix',
+      label: '總表分頁與欄位',
+      available: specAvailable,
+      detail: specAvailable
+        ? (specSheetCount > 0 ? `${specSheetCount} 分頁 · ${specFieldCount} 欄` : `${specFieldCount} 欄`)
+        : '檔案未包含（保留現有）',
+    },
+    {
+      id: 'projects',
+      label: '專案、主控與備忘',
+      available: projectsAvailable,
+      detail: projectsAvailable
+        ? `${projectCount} 案 · ${programCount} 主控${noteCount > 0 ? ` · ${noteCount} 備忘` : ''}`
+        : '檔案未包含（保留現有）',
+    },
+    {
+      id: 'tasks',
+      label: '待辦事項',
+      available: tasksAvailable,
+      detail: tasksAvailable ? `${taskCount} 筆任務` : '檔案未包含（保留現有）',
+    },
+    {
+      id: 'samples',
+      label: '樣品與驗證紀錄',
+      available: samplesAvailable,
+      detail: samplesAvailable ? `${sampleCount} 批樣品` : '檔案未包含（保留現有）',
+    },
+    {
+      id: 'knowledge',
+      label: '知識庫與圖片',
+      available: knowledgeAvailable,
+      detail: knowledgeAvailable
+        ? `${knowledgeCount} 則${kbImageCount > 0 ? ` · ${kbImageCount} 張圖` : ''}`
+        : '檔案未包含（保留現有）',
+    },
+  ];
+}
+
+/** 判斷備份檔是否屬於「模板包」（僅含範本與／或總表欄位）。 */
+export function isTemplatePackBackup(data: Record<string, unknown>): boolean {
+  if (data._exportKind === 'template-pack') return true;
+  const availableIds = inspectBackupModules(data)
+    .filter((m) => m.available)
+    .map((m) => m.id);
+  return (
+    availableIds.length > 0 &&
+    availableIds.every((id) => TEMPLATE_PACK_MODULES.includes(id))
+  );
+}
+
+/** 依指定模組收集可匯出的備份資料（含該模組引用的圖片）。 */
+export async function collectSelectedBackupData(
+  modules: BackupModule[],
+  opts?: { exportKind?: 'full' | 'template-pack' | 'custom' }
+): Promise<Record<string, unknown>> {
+  const selected = new Set<BackupModule>(modules);
+  const data: Record<string, unknown> = {};
+
+  for (const mod of selected) {
+    for (const key of BACKUP_MODULE_STORAGE_KEYS[mod]) {
+      const raw = localStorage.getItem('pe-pm:' + key);
+      if (raw !== null) {
+        try { data[key] = JSON.parse(raw); } catch { /* skip corrupted key */ }
+      }
+    }
+  }
+
+  const referencedIds = new Set<string>();
+  if (selected.has('knowledge')) {
+    for (const id of collectReferencedImageIdsFromArray(data.knowledgeNotes)) referencedIds.add(id);
+  }
+  if (selected.has('projects')) {
+    for (const id of collectReferencedImageIdsFromArray(data.notes)) referencedIds.add(id);
+  }
+  if (referencedIds.size > 0) {
+    const images = await exportReferencedImages(referencedIds);
+    if (Object.keys(images).length > 0) {
+      data._images = images;
+    }
+  }
+
+  if (opts?.exportKind === 'template-pack') {
+    data._exportKind = 'template-pack';
+  }
+
+  return data;
 }
 
 /** 收集完整備份資料（含 IndexedDB 中被引用的圖片），供手動匯出與資料夾自動備份使用。 */
@@ -212,17 +389,199 @@ export async function applyFullBackupData(data: Record<string, unknown>): Promis
   }
 }
 
-export async function exportBackup(): Promise<void> {
-  const fullData = await collectFullBackupData();
-  const blob = new Blob([JSON.stringify(fullData, null, 2)], { type: 'application/json' });
+function readStoredIdSet(storageKey: string): Set<string> {
+  const ids = new Set<string>();
+  const raw = localStorage.getItem('pe-pm:' + storageKey);
+  if (!raw) return ids;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return ids;
+    for (const item of parsed) {
+      if (isPlainObject(item) && typeof item.id === 'string' && item.id) {
+        ids.add(item.id);
+      }
+    }
+  } catch { /* ignore */ }
+  return ids;
+}
+
+function reconcileTasksWithStoredProjects(): void {
+  const key = 'pe-pm:' + STORAGE_KEYS.tasks;
+  const raw = localStorage.getItem(key);
+  if (!raw) return;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return;
+    const validProjectIds = readStoredIdSet(STORAGE_KEYS.projects);
+    validProjectIds.add(DEFAULT_PROJECT_ID);
+    const validProgramIds = readStoredIdSet(STORAGE_KEYS.programs);
+
+    const isValidProjectRef = (projectId: unknown): boolean => {
+      if (typeof projectId !== 'string' || !projectId) return false;
+      if (projectId === DEFAULT_PROJECT_ID) return true;
+      const progId = extractProgramIdFromTaskProjectId(projectId);
+      if (progId) return validProgramIds.has(progId);
+      return validProjectIds.has(projectId);
+    };
+
+    const reconcileTree = (item: unknown): unknown => {
+      if (!isPlainObject(item)) return item;
+      const next: Record<string, unknown> = isValidProjectRef(item.projectId)
+        ? { ...item }
+        : { ...item, projectId: DEFAULT_PROJECT_ID };
+      if (Array.isArray(item.subTasks)) {
+        next.subTasks = item.subTasks.map(reconcileTree);
+      }
+      return next;
+    };
+
+    localStorage.setItem(key, JSON.stringify(parsed.map(reconcileTree)));
+  } catch { /* ignore */ }
+}
+
+function reconcileSamplesWithStoredProjects(): void {
+  const key = 'pe-pm:' + STORAGE_KEYS.samples;
+  const raw = localStorage.getItem(key);
+  if (!raw) return;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return;
+    const validProjectIds = readStoredIdSet(STORAGE_KEYS.projects);
+
+    const cleaned = parsed.map((item) => {
+      if (!isPlainObject(item)) return item;
+      if (typeof item.projectId === 'string' && item.projectId && !validProjectIds.has(item.projectId)) {
+        const { projectId: _removed, ...rest } = item;
+        return rest;
+      }
+      return item;
+    });
+    localStorage.setItem(key, JSON.stringify(cleaned));
+  } catch { /* ignore */ }
+}
+
+/**
+ * 依使用者勾選的模組執行局部還原：
+ * - 未勾選模組保留本機現有資料不動；
+ * - 跨模組關聯（任務／樣品對應專案）自動修復避免孤兒資料；
+ * - 圖片庫僅寫入本次匯入模組引用的圖片並清理失效孤圖。
+ */
+export async function applySelectedBackupData(
+  data: Record<string, unknown>,
+  modules: BackupModule[]
+): Promise<BackupModule[]> {
+  const validation = validateBackupData(data);
+  if (!validation.ok) {
+    throw new Error(validation.error);
+  }
+
+  const availableSet = new Set(
+    inspectBackupModules(data)
+      .filter((m) => m.available)
+      .map((m) => m.id)
+  );
+  const applied = new Set<BackupModule>();
+  for (const mod of modules) {
+    if (availableSet.has(mod)) applied.add(mod);
+  }
+
+  if (applied.size === 0) {
+    throw new Error('請至少勾選一個備份檔內包含的模組。');
+  }
+
+  for (const mod of applied) {
+    for (const key of BACKUP_MODULE_STORAGE_KEYS[mod]) {
+      if (Object.prototype.hasOwnProperty.call(data, key)) {
+        localStorage.setItem('pe-pm:' + key, JSON.stringify(data[key]));
+      } else {
+        localStorage.removeItem('pe-pm:' + key);
+      }
+    }
+  }
+
+  // 跨模組引用修復：僅匯入其中一側時，將無法對應現有專案／主控的任務或樣品安全歸位
+  if (applied.has('projects') !== applied.has('tasks')) {
+    reconcileTasksWithStoredProjects();
+  }
+  if (applied.has('projects') !== applied.has('samples')) {
+    reconcileSamplesWithStoredProjects();
+  }
+
+  // 圖片庫局部同步：僅在匯入知識庫或專案備忘時處理 IndexedDB
+  if (applied.has('knowledge') || applied.has('projects')) {
+    const importedImageIds = new Set<string>();
+    if (applied.has('knowledge')) {
+      for (const id of collectReferencedImageIdsFromArray(data.knowledgeNotes)) importedImageIds.add(id);
+    }
+    if (applied.has('projects')) {
+      for (const id of collectReferencedImageIdsFromArray(data.notes)) importedImageIds.add(id);
+    }
+
+    if (isPlainObject(data._images) && importedImageIds.size > 0) {
+      const subset: Record<string, StoredImage> = {};
+      for (const id of importedImageIds) {
+        const entry = (data._images as Record<string, unknown>)[id];
+        if (isPlainObject(entry)) {
+          subset[id] = entry as unknown as StoredImage;
+        }
+      }
+      if (Object.keys(subset).length > 0) {
+        await importImagesMap(subset);
+      }
+    }
+
+    const remainingData = collectBackupData();
+    const keepIds = collectReferencedImageIdsFromData(remainingData);
+    await pruneUnreferencedImages(keepIds);
+  }
+
+  return Array.from(applied);
+}
+
+function triggerJsonDownload(payload: Record<string, unknown>, filename: string): void {
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `pe-pm-backup-${localTodayIso()}.json`;
+  a.download = filename;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
+}
+
+export async function exportBackup(): Promise<void> {
+  const fullData = await collectFullBackupData();
+  triggerJsonDownload(fullData, `pe-pm-backup-${localTodayIso()}.json`);
+}
+
+/** 匯出模板包（僅含範本與分類、專案總表分頁與欄位，不含任何專案／待辦／樣品／知識庫業務資料）。 */
+export async function exportTemplatePack(): Promise<void> {
+  const pack = await collectSelectedBackupData(TEMPLATE_PACK_MODULES, { exportKind: 'template-pack' });
+  triggerJsonDownload(pack, `pe-pm-template-pack-${localTodayIso()}.json`);
+}
+
+/** 依使用者勾選的模組匯出局部或完整備份檔。 */
+export async function exportSelectedBackup(modules: BackupModule[]): Promise<void> {
+  const unique = Array.from(new Set(modules));
+  if (unique.length === 0) {
+    throw new Error('請至少勾選一個要匯出的模組。');
+  }
+  const isFull = ALL_BACKUP_MODULES.every((m) => unique.includes(m));
+  const isTemplatePack =
+    unique.length === TEMPLATE_PACK_MODULES.length &&
+    TEMPLATE_PACK_MODULES.every((m) => unique.includes(m));
+
+  if (isFull) {
+    await exportBackup();
+    return;
+  }
+  if (isTemplatePack) {
+    await exportTemplatePack();
+    return;
+  }
+  const partialData = await collectSelectedBackupData(unique, { exportKind: 'custom' });
+  triggerJsonDownload(partialData, `pe-pm-partial-backup-${localTodayIso()}.json`);
 }
 
 export async function parseBackupFile(file: File): Promise<BackupValidationOk> {

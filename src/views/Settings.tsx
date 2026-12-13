@@ -8,23 +8,32 @@ import {
   Copy,
   Database,
   Download,
+  FileStack,
   FileText,
   FolderCheck,
   FolderOpen,
   HardDrive,
   History,
   Moon,
+  SlidersHorizontal,
   Sun,
   Trash2,
   Upload,
 } from 'lucide-react';
 import {
-  applyFullBackupData,
+  ALL_BACKUP_MODULES,
+  applySelectedBackupData,
   clearSelectedData,
   countRealProjects,
   exportBackup,
+  exportSelectedBackup,
+  exportTemplatePack,
+  inspectBackupModules,
+  isTemplatePackBackup,
   parseBackupFile,
-  type BackupCountSummary,
+  TEMPLATE_PACK_MODULES,
+  type BackupModule,
+  type BackupModuleInfo,
   type ClearDataModule,
 } from '../services/backup';
 import { getImageStorageStats } from '../services/imageStore';
@@ -116,7 +125,8 @@ function formatDateTime(iso: string): string {
 interface PendingImport {
   fileName: string;
   data: Record<string, unknown>;
-  summary: BackupCountSummary[];
+  modules: BackupModuleInfo[];
+  isTemplatePack: boolean;
 }
 
 export default function Settings() {
@@ -124,6 +134,12 @@ export default function Settings() {
   const [importStatus, setImportStatus] = useState<'idle' | 'ok' | 'error'>('idle');
   const [importError, setImportError] = useState('');
   const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
+  const [selectedImportModules, setSelectedImportModules] = useState<Set<BackupModule>>(() => new Set());
+  const [showCustomExport, setShowCustomExport] = useState(false);
+  const [selectedExportModules, setSelectedExportModules] = useState<Set<BackupModule>>(
+    () => new Set(TEMPLATE_PACK_MODULES)
+  );
+  const [exportMessage, setExportMessage] = useState<{ text: string; tone: 'success' | 'error' } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [folderStatus, setFolderStatus] = useState<FolderBackupStatus | null>(null);
@@ -186,8 +202,36 @@ export default function Settings() {
   const sampleCount = getCount(STORAGE_KEYS.samples);
   const knowledgeCount = getCount(STORAGE_KEYS.knowledgeNotes);
   const programCount = getCount(STORAGE_KEYS.programs);
+  const noteCount = getCount(STORAGE_KEYS.notes);
   const templateCount = getCount(STORAGE_KEYS.templates);
+  const templateCatCount = getCount(STORAGE_KEYS.templateCategories);
+  const specSheetCount = getCount(STORAGE_KEYS.specSheets);
   const specFieldCount = getCount(STORAGE_KEYS.specFields);
+
+  const exportModuleOptions: Array<{
+    id: BackupModule;
+    label: string;
+    detail: string;
+  }> = [
+    { id: 'templates', label: '範本與分類', detail: `${templateCount} 份範本 · ${templateCatCount} 分類` },
+    {
+      id: 'specMatrix',
+      label: '總表分頁與欄位',
+      detail: specSheetCount > 0 ? `${specSheetCount} 分頁 · ${specFieldCount} 欄` : `${specFieldCount} 欄`,
+    },
+    {
+      id: 'projects',
+      label: '專案、主控與備忘',
+      detail: `${projectCount} 案 · ${programCount} 主控${noteCount > 0 ? ` · ${noteCount} 備忘` : ''}`,
+    },
+    { id: 'tasks', label: '待辦事項', detail: `${taskCount} 筆任務` },
+    { id: 'samples', label: '樣品與驗證紀錄', detail: `${sampleCount} 批樣品` },
+    {
+      id: 'knowledge',
+      label: '知識庫與圖片',
+      detail: `${knowledgeCount} 則${imageStats.count > 0 ? ` · ${imageStats.count} 張圖` : ''}`,
+    },
+  ];
 
   const stats = [
     { label: '專案', value: projectCount },
@@ -217,16 +261,82 @@ export default function Settings() {
   const usagePct = Math.min(100, Math.round((totalBytes / STORAGE_QUOTA_BYTES) * 100));
   const usageBarColor = usagePct >= 80 ? 'bg-danger' : usagePct >= 60 ? 'bg-warning' : 'bg-info';
 
+  async function handleExportFullBackup() {
+    setExportMessage(null);
+    try {
+      await exportBackup();
+      setExportMessage({ text: '已匯出完整備份 JSON。', tone: 'success' });
+    } catch {
+      setExportMessage({ text: '匯出備份失敗，請重試。', tone: 'error' });
+    }
+  }
+
+  async function handleExportTemplatePack() {
+    setExportMessage(null);
+    try {
+      await exportTemplatePack();
+      setExportMessage({ text: '已匯出模板包（範本與分類＋總表分頁與欄位）。', tone: 'success' });
+    } catch {
+      setExportMessage({ text: '匯出模板包失敗，請重試。', tone: 'error' });
+    }
+  }
+
+  async function handleExportSelected() {
+    const list = Array.from(selectedExportModules);
+    if (list.length === 0) return;
+    setExportMessage(null);
+    try {
+      await exportSelectedBackup(list);
+      setExportMessage({ text: `已匯出所選 ${list.length} 個模組的備份檔。`, tone: 'success' });
+      setShowCustomExport(false);
+    } catch (err) {
+      setExportMessage({
+        text: err instanceof Error ? err.message : '匯出失敗，請重試。',
+        tone: 'error',
+      });
+    }
+  }
+
+  function toggleExportModule(id: BackupModule) {
+    setExportMessage(null);
+    setSelectedExportModules((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleImportModule(id: BackupModule) {
+    setSelectedImportModules((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
   async function handleImport(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
     setImportStatus('idle');
     setImportError('');
+    setExportMessage(null);
     try {
-      const { data, summary } = await parseBackupFile(file);
-      setPendingImport({ fileName: file.name, data, summary });
+      const { data } = await parseBackupFile(file);
+      const modules = inspectBackupModules(data);
+      const availableIds = modules.filter((m) => m.available).map((m) => m.id);
+      setPendingImport({
+        fileName: file.name,
+        data,
+        modules,
+        isTemplatePack: isTemplatePackBackup(data),
+      });
+      setSelectedImportModules(new Set(availableIds));
+      setShowCustomExport(false);
     } catch (err) {
       setPendingImport(null);
+      setSelectedImportModules(new Set());
       setImportStatus('error');
       setImportError(err instanceof Error ? err.message : '檔案格式錯誤，請確認是正確的備份檔。');
     }
@@ -234,15 +344,17 @@ export default function Settings() {
   }
 
   async function handleConfirmImport() {
-    if (!pendingImport) return;
+    if (!pendingImport || selectedImportModules.size === 0) return;
     try {
       saveSafetySnapshotNow();
-      await applyFullBackupData(pendingImport.data);
+      await applySelectedBackupData(pendingImport.data, Array.from(selectedImportModules));
       setPendingImport(null);
+      setSelectedImportModules(new Set());
       setImportStatus('ok');
       setTimeout(() => window.location.reload(), 800);
     } catch (err) {
       setPendingImport(null);
+      setSelectedImportModules(new Set());
       setImportStatus('error');
       setImportError(err instanceof Error ? err.message : '匯入失敗，請確認備份檔內容。');
     }
@@ -353,6 +465,22 @@ export default function Settings() {
     .filter((m) => selectedClearModules.has(m.id))
     .map((m) => m.label);
 
+  const availableImportIds = pendingImport
+    ? pendingImport.modules.filter((m) => m.available).map((m) => m.id)
+    : [];
+  const availableImportTemplateIds = TEMPLATE_PACK_MODULES.filter((id) =>
+    availableImportIds.includes(id)
+  );
+  const isFullSelectedImport =
+    availableImportIds.length > 0 &&
+    availableImportIds.length === ALL_BACKUP_MODULES.length &&
+    availableImportIds.every((id) => selectedImportModules.has(id));
+  const hasImportCrossModuleWarning =
+    (selectedImportModules.has('projects') && !selectedImportModules.has('tasks') && taskCount > 0) ||
+    (!selectedImportModules.has('projects') && selectedImportModules.has('tasks')) ||
+    (selectedImportModules.has('projects') && !selectedImportModules.has('samples') && sampleCount > 0) ||
+    (!selectedImportModules.has('projects') && selectedImportModules.has('samples'));
+
   return (
     <div className="max-w-5xl space-y-5">
       {/* 頂部標題列 ＋ 外觀主題快速切換 */}
@@ -399,7 +527,7 @@ export default function Settings() {
             <Database size={15} className="text-accent" aria-hidden="true" />
             <span>本機資料與空間總覽</span>
             <span className="text-xs text-accent font-mono bg-accent/10 border border-accent/25 px-2 py-0.5 rounded">
-              v1.16
+              v1.17
             </span>
           </div>
           <span className="text-xs text-ink-faint">PE Project Manager · 單人本機 NPI 工作台</span>
@@ -448,58 +576,247 @@ export default function Settings() {
         <div className="lg:col-span-6 space-y-5">
           {/* 手動備份與還原 */}
           <section className="p-5 bg-panel/60 border border-edge rounded-xl space-y-3">
-            <div className="flex items-center gap-2 text-sm font-semibold text-ink-subtle">
-              <Download size={15} className="text-accent" aria-hidden="true" />
-              <span>手動備份與還原</span>
-            </div>
-            <p className="text-xs text-ink-faint">
-              匯出完整 JSON（含總表分頁、知識庫圖片與外觀偏好），可在其他電腦或瀏覽器一鍵還原。
-            </p>
-            <div className="flex items-center gap-2.5 flex-wrap">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2 text-sm font-semibold text-ink-subtle">
+                <Download size={15} className="text-accent" aria-hidden="true" />
+                <span>手動備份與還原</span>
+              </div>
               <button
                 type="button"
-                onClick={() => void exportBackup()}
-                className="flex items-center gap-2 px-3.5 py-2 bg-accent/20 border border-accent/40 text-accent rounded-lg text-xs font-medium hover:bg-accent/30 transition-colors"
+                aria-expanded={showCustomExport}
+                onClick={() => {
+                  setShowCustomExport((v) => !v);
+                  setExportMessage(null);
+                }}
+                className="inline-flex items-center gap-1 text-xs text-ink-muted hover:text-accent transition-colors"
+              >
+                <SlidersHorizontal size={12} aria-hidden="true" />
+                <span>自訂匯出</span>
+                {showCustomExport ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+              </button>
+            </div>
+            <p className="text-xs text-ink-faint">
+              支援匯出完整 JSON、一鍵匯出模板包（範本＋總表欄位）與自訂模組匯出；匯入還原時可預覽並勾選指定模組，未勾選的現有資料保留不覆蓋。
+            </p>
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => void handleExportFullBackup()}
+                className="flex items-center gap-1.5 px-3 py-2 bg-accent/20 border border-accent/40 text-accent rounded-lg text-xs font-medium hover:bg-accent/30 transition-colors"
               >
                 <Download size={14} />
-                匯出備份 JSON
+                匯出完整備份
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleExportTemplatePack()}
+                title="僅匯出「範本與分類」與「專案總表分頁與欄位」，不含專案、待辦、樣品與知識庫資料"
+                className="flex items-center gap-1.5 px-3 py-2 bg-surface border border-edge text-ink-subtle rounded-lg text-xs font-medium hover:border-accent/40 hover:text-accent transition-colors"
+              >
+                <FileStack size={14} />
+                匯出模板包
               </button>
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="flex items-center gap-2 px-3.5 py-2 bg-surface border border-edge text-ink-subtle rounded-lg text-xs font-medium hover:bg-raised transition-colors"
+                className="flex items-center gap-1.5 px-3 py-2 bg-surface border border-edge text-ink-subtle rounded-lg text-xs font-medium hover:bg-raised transition-colors"
               >
                 <Upload size={14} />
                 匯入還原
               </button>
               <input ref={fileInputRef} type="file" accept=".json" className="hidden" onChange={handleImport} />
-              {importStatus === 'ok' && <span className="text-xs text-success">匯入成功，重新載入中...</span>}
-              {importStatus === 'error' && (
-                <span className="text-xs text-danger">{importError || '檔案格式錯誤，請確認是正確的備份檔。'}</span>
-              )}
             </div>
-            {pendingImport && (
-              <div className="mt-2 p-3 rounded-lg bg-warning/10 border border-warning/30 space-y-2">
-                <div className="text-xs text-ink font-medium">
-                  確認從「{pendingImport.fileName}」還原備份？
+
+            {exportMessage && (
+              <p className={`text-xs ${exportMessage.tone === 'error' ? 'text-danger' : 'text-success'}`}>
+                {exportMessage.text}
+              </p>
+            )}
+            {importStatus === 'ok' && <p className="text-xs text-success">匯入成功，重新載入中...</p>}
+            {importStatus === 'error' && (
+              <p className="text-xs text-danger">{importError || '檔案格式錯誤，請確認是正確的備份檔。'}</p>
+            )}
+
+            {/* 自訂匯出模組面板 */}
+            {showCustomExport && (
+              <div className="p-3 rounded-lg bg-surface/55 border border-edge space-y-2.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-xs font-medium text-ink">勾選要匯出的模組</span>
+                  <div className="flex items-center gap-1.5 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedExportModules(new Set(TEMPLATE_PACK_MODULES))}
+                      className="rounded-md border border-accent/35 bg-accent/10 px-2 py-0.5 text-accent hover:bg-accent/20 transition-colors"
+                    >
+                      僅模板包
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedExportModules(new Set(ALL_BACKUP_MODULES))}
+                      className="rounded-md border border-edge bg-panel px-2 py-0.5 text-ink-muted hover:text-ink transition-colors"
+                    >
+                      全選
+                    </button>
+                    {selectedExportModules.size > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedExportModules(new Set())}
+                        className="px-1.5 py-0.5 text-ink-faint hover:text-ink"
+                      >
+                        取消勾選
+                      </button>
+                    )}
+                  </div>
                 </div>
-                <div className="text-[11px] text-ink-muted">
-                  內容摘要：{pendingImport.summary.map((c) => `${c.label} ${c.value}`).join(' · ')}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                  {exportModuleOptions.map((opt) => {
+                    const checked = selectedExportModules.has(opt.id);
+                    return (
+                      <label
+                        key={opt.id}
+                        className={`flex items-start gap-2 rounded-lg border px-2.5 py-1.5 cursor-pointer transition-colors ${
+                          checked
+                            ? 'border-accent/50 bg-accent/10'
+                            : 'border-edge/70 bg-panel/50 hover:bg-panel'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleExportModule(opt.id)}
+                          className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-accent"
+                        />
+                        <div className="min-w-0">
+                          <div className="text-xs font-medium text-ink">{opt.label}</div>
+                          <div className="text-[11px] text-ink-faint truncate">{opt.detail}</div>
+                        </div>
+                      </label>
+                    );
+                  })}
                 </div>
-                <div className="text-[11px] text-ink-faint">
-                  匯入將會覆蓋目前全部資料（系統會先自動把現在的資料存成今日快照供反悔）。
-                </div>
-                <div className="flex items-center gap-2 pt-1">
+                <div className="flex items-center justify-end gap-2 pt-0.5">
                   <button
                     type="button"
-                    onClick={() => void handleConfirmImport()}
-                    className="px-3 py-1 rounded-lg text-xs bg-danger/20 border border-danger/40 text-danger hover:bg-danger/30 transition-colors"
+                    onClick={() => setShowCustomExport(false)}
+                    className="px-2.5 py-1 rounded-lg text-xs bg-panel border border-edge text-ink-muted hover:text-ink transition-colors"
                   >
-                    確認覆蓋還原
+                    收合
                   </button>
                   <button
                     type="button"
-                    onClick={() => setPendingImport(null)}
+                    disabled={selectedExportModules.size === 0}
+                    onClick={() => void handleExportSelected()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium bg-accent/20 border border-accent/40 text-accent hover:bg-accent/30 disabled:opacity-40 transition-colors"
+                  >
+                    <Download size={12} aria-hidden="true" />
+                    匯出已勾選{selectedExportModules.size > 0 ? `（${selectedExportModules.size} 項）` : ''}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* 匯入預覽與模組勾選 */}
+            {pendingImport && (
+              <div className="mt-2 p-3.5 rounded-lg bg-warning/10 border border-warning/35 space-y-2.5">
+                <div className="flex items-start justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-xs text-ink font-semibold truncate">
+                      預覽匯入「{pendingImport.fileName}」
+                    </span>
+                    {pendingImport.isTemplatePack && (
+                      <span className="shrink-0 text-[10px] font-medium px-1.5 py-0.5 rounded bg-accent/15 border border-accent/35 text-accent">
+                        模板包
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5 text-[11px]">
+                    <button
+                      type="button"
+                      disabled={availableImportTemplateIds.length === 0}
+                      onClick={() => setSelectedImportModules(new Set(availableImportTemplateIds))}
+                      className="rounded-md border border-accent/35 bg-accent/10 px-2 py-0.5 text-accent hover:bg-accent/20 disabled:opacity-40 transition-colors"
+                    >
+                      僅匯入模板
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedImportModules(new Set(availableImportIds))}
+                      className="rounded-md border border-edge bg-surface px-2 py-0.5 text-ink-muted hover:text-ink transition-colors"
+                    >
+                      全選可匯入
+                    </button>
+                    {selectedImportModules.size > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedImportModules(new Set())}
+                        className="px-1.5 py-0.5 text-ink-faint hover:text-ink"
+                      >
+                        取消勾選
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                  {pendingImport.modules.map((mod) => {
+                    const checked = mod.available && selectedImportModules.has(mod.id);
+                    return (
+                      <label
+                        key={mod.id}
+                        className={`flex items-start gap-2 rounded-lg border px-2.5 py-1.5 transition-colors ${
+                          !mod.available
+                            ? 'border-edge/40 bg-surface/25 opacity-55 cursor-not-allowed'
+                            : checked
+                              ? 'border-accent/55 bg-panel cursor-pointer'
+                              : 'border-edge/70 bg-surface/50 hover:bg-surface/85 cursor-pointer'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          disabled={!mod.available}
+                          checked={checked}
+                          onChange={() => toggleImportModule(mod.id)}
+                          className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-accent"
+                        />
+                        <div className="min-w-0">
+                          <div className="text-xs font-medium text-ink">{mod.label}</div>
+                          <div className="text-[11px] text-ink-faint truncate">{mod.detail}</div>
+                        </div>
+                      </label>
+                    );
+                  })}
+                </div>
+
+                <div className="space-y-1 text-[11px] text-ink-muted leading-relaxed">
+                  <div>
+                    {selectedImportModules.size === 0
+                      ? '請勾選至少一個要匯入的模組。'
+                      : isFullSelectedImport
+                        ? '將覆蓋全部已勾選模組（系統會先自動把現在的資料存成今日快照供反悔）。'
+                        : `僅覆蓋已勾選的 ${selectedImportModules.size} 個模組，其餘現有資料保留不覆蓋；匯入前會自動留存今日快照供反悔。`}
+                  </div>
+                  {hasImportCrossModuleWarning && (
+                    <div className="text-warning">
+                      跨模組提醒：未同步匯入專案時，無法對應的待辦將自動歸入「日常行政/雜項」，樣品保留板號並解除舊專案連結。
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    disabled={selectedImportModules.size === 0}
+                    onClick={() => void handleConfirmImport()}
+                    className="px-3 py-1 rounded-lg text-xs font-medium bg-danger/20 border border-danger/40 text-danger hover:bg-danger/30 disabled:opacity-40 transition-colors"
+                  >
+                    確認匯入{selectedImportModules.size > 0 ? `（${selectedImportModules.size} 項）` : ''}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPendingImport(null);
+                      setSelectedImportModules(new Set());
+                    }}
                     className="px-3 py-1 rounded-lg text-xs bg-surface border border-edge text-ink-muted hover:text-ink transition-colors"
                   >
                     取消
