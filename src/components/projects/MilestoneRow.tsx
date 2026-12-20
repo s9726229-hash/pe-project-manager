@@ -60,7 +60,7 @@ const TODAY_LABEL: Record<string, string> = {
 };
 
 const LEAF_STATUS_STYLE: Record<string, string> = {
-  待辦: 'text-ink-muted bg-surface/80 border-edge',
+  待辦: 'text-info bg-info/12 border-info/40',
   進行中: 'text-warning bg-warning/15 border-warning/40',
   已完成: 'text-success bg-success/15 border-success/40',
   不適用: 'text-ink-faint bg-surface/50 border-edge/60',

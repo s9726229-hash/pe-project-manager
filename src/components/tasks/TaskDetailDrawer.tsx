@@ -34,7 +34,7 @@ interface TaskDetailDrawerProps {
 const STATUS_OPTIONS: TaskStatus[] = ['待辦', '進行中', '已完成'];
 
 const STATUS_ACTIVE_STYLE: Record<TaskStatus, string> = {
-  待辦: 'bg-surface border-accent/50 text-ink font-medium',
+  待辦: 'bg-info/12 border-info/45 text-info font-medium',
   進行中: 'bg-warning/15 border-warning/45 text-warning font-medium',
   已完成: 'bg-success/15 border-success/45 text-success font-medium',
 };

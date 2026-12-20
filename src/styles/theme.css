@@ -34,11 +34,72 @@
   --theme-ink-subtle: 64 55 46;
   --theme-ink-muted: 94 82 69;
   --theme-ink-faint: 110 97 83;
-  --theme-accent: 43 95 138;
-  --theme-danger: 185 48 38;
-  --theme-warning: 146 78 6;
-  --theme-info: 32 104 116;
-  --theme-success: 34 102 70;
+  --theme-accent: 29 78 216;
+  --theme-danger: 210 34 34;
+  --theme-warning: 194 65 12;
+  --theme-info: 2 106 162;
+  --theme-success: 15 118 68;
+}
+
+/* 暖色亮白模式下強化半透明狀態徽章的底色彩度與邊框辨識度（避免與米白底融在一起） */
+:root[data-theme='warm-light'] .bg-warning\/15 {
+  background-color: rgb(245 158 11 / 0.24);
+}
+:root[data-theme='warm-light'] .bg-warning\/12,
+:root[data-theme='warm-light'] .bg-warning\/10 {
+  background-color: rgb(245 158 11 / 0.18);
+}
+:root[data-theme='warm-light'] .border-warning\/35,
+:root[data-theme='warm-light'] .border-warning\/40,
+:root[data-theme='warm-light'] .border-warning\/45 {
+  border-color: rgb(217 119 6 / 0.55);
+}
+
+:root[data-theme='warm-light'] .bg-info\/15 {
+  background-color: rgb(14 165 233 / 0.19);
+}
+:root[data-theme='warm-light'] .bg-info\/12,
+:root[data-theme='warm-light'] .bg-info\/10 {
+  background-color: rgb(14 165 233 / 0.15);
+}
+:root[data-theme='warm-light'] .border-info\/35,
+:root[data-theme='warm-light'] .border-info\/40,
+:root[data-theme='warm-light'] .border-info\/45 {
+  border-color: rgb(2 132 199 / 0.48);
+}
+
+:root[data-theme='warm-light'] .bg-success\/15 {
+  background-color: rgb(16 185 129 / 0.19);
+}
+:root[data-theme='warm-light'] .bg-success\/12,
+:root[data-theme='warm-light'] .bg-success\/10 {
+  background-color: rgb(16 185 129 / 0.15);
+}
+:root[data-theme='warm-light'] .border-success\/35,
+:root[data-theme='warm-light'] .border-success\/40,
+:root[data-theme='warm-light'] .border-success\/45 {
+  border-color: rgb(16 185 129 / 0.5);
+}
+
+:root[data-theme='warm-light'] .bg-danger\/15 {
+  background-color: rgb(239 68 68 / 0.17);
+}
+:root[data-theme='warm-light'] .bg-danger\/12,
+:root[data-theme='warm-light'] .bg-danger\/10 {
+  background-color: rgb(239 68 68 / 0.13);
+}
+:root[data-theme='warm-light'] .border-danger\/35,
+:root[data-theme='warm-light'] .border-danger\/40,
+:root[data-theme='warm-light'] .border-danger\/45 {
+  border-color: rgb(220 38 38 / 0.48);
+}
+
+:root[data-theme='warm-light'] .bg-accent\/15 {
+  background-color: rgb(37 99 235 / 0.15);
+}
+:root[data-theme='warm-light'] .bg-accent\/12,
+:root[data-theme='warm-light'] .bg-accent\/10 {
+  background-color: rgb(37 99 235 / 0.12);
 }
 
 /* 切換主題當下暫時關閉過渡動畫，避免數千個表格／SVG 節點同時觸發主執行緒重繪造成頓挫 */

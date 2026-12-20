@@ -19,7 +19,7 @@ export const TASK_LIST_GRID_COMPACT =
   'grid grid-cols-[1.125rem_4.75rem_minmax(0,1fr)_4.5rem_7.75rem_4.5rem] items-center gap-2.5';
 
 const STATUS_PILL_STYLE: Record<TaskStatus, string> = {
-  待辦: 'border-edge bg-surface/80 text-ink-muted',
+  待辦: 'border-info/40 bg-info/12 text-info',
   進行中: 'border-warning/40 bg-warning/15 text-warning',
   已完成: 'border-success/40 bg-success/15 text-success',
 };

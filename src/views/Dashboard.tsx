@@ -41,7 +41,7 @@ const INITIAL_TASK_LIMIT = 8;
 const ACTIVE_PROJECT_PREVIEW_LIMIT = 6;
 
 const STATUS_STYLE: Record<TaskStatus, string> = {
-  待辦: 'text-ink-muted bg-surface/80 border-edge',
+  待辦: 'text-info bg-info/12 border-info/40',
   進行中: 'text-warning bg-warning/15 border-warning/40',
   已完成: 'text-success bg-success/15 border-success/40',
 };
