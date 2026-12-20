@@ -15,6 +15,9 @@ import {
 import type { SampleAllocationKind, SampleVerificationStatus } from '../../types';
 import {
   computeVerificationKpi,
+  getDisplayRecipient,
+  hasTestTicketKind,
+  normalizeSampleAllocationKind,
   SAMPLE_ALLOCATION_KINDS,
   type SampleVerificationRow,
 } from '../../services/sampleUtils';
@@ -24,12 +27,13 @@ import {
   type CellStatusTone,
 } from '../../services/specMatrixUtils';
 
-type StatusFilter = 'ALL' | 'ATTENTION' | 'ACTIVE' | 'FAIL' | 'PASS' | 'OVERDUE';
+type StatusFilter = 'ALL' | 'ACTIVE' | 'FAIL' | 'PASS' | 'OVERDUE';
 type GroupMode = 'project' | 'kind' | 'none';
 
 interface VerificationProgressPanelProps {
   rows: SampleVerificationRow[];
   totalUnfilteredCount: number;
+  singleSheet?: boolean;
   syncFlashId: string | null;
   onSelectAllocation: (lotId: string, allocId: string) => void;
   onChangeStatus: (row: SampleVerificationRow, nextStatus: SampleVerificationStatus | undefined) => void;
@@ -50,30 +54,19 @@ const STATUS_SELECT_STYLE: Record<Exclude<CellStatusTone, null>, string> = {
 };
 
 function getKindBadgeStyle(kind: SampleAllocationKind): string {
-  switch (kind) {
-    case 'PCBA Qual':
-    case '送PCBA Qual':
+  switch (normalizeSampleAllocationKind(kind)) {
+    case 'PCBA QUAL':
     case '送產工':
       return 'bg-info/15 text-info border-info/35';
-    case '環測':
-    case '送環測':
+    case 'Reliability':
     case 'Thermal shock':
       return 'bg-warning/15 text-warning border-warning/35';
     case '安規':
     case 'FAE':
-    case '送FAE':
       return 'bg-accent/15 text-accent border-accent/35';
     default:
       return 'bg-surface text-ink-muted border-edge';
   }
-}
-
-function isAttentionRow(row: SampleVerificationRow): boolean {
-  const st = row.alloc.verificationStatus;
-  if (st === 'FAIL' || st === 'Ongoing' || st === '待測') return true;
-  if (row.overdue) return true;
-  if (!st && row.alloc.kind !== '其他') return true;
-  return false;
 }
 
 function isActiveRow(row: SampleVerificationRow): boolean {
@@ -92,6 +85,7 @@ interface VerificationGroup {
 export default function VerificationProgressPanel({
   rows,
   totalUnfilteredCount,
+  singleSheet = false,
   syncFlashId,
   onSelectAllocation,
   onChangeStatus,
@@ -110,8 +104,6 @@ export default function VerificationProgressPanel({
       switch (statusFilter) {
         case 'ALL':
           return true;
-        case 'ATTENTION':
-          return isAttentionRow(row);
         case 'ACTIVE':
           return isActiveRow(row);
         case 'FAIL':
@@ -148,14 +140,15 @@ export default function VerificationProgressPanel({
           });
         }
       } else {
-        const key = `kind:${row.alloc.kind}`;
+        const displayKind = normalizeSampleAllocationKind(row.alloc.kind);
+        const key = `kind:${displayKind}`;
         const existing = map.get(key);
         if (existing) {
           existing.rows.push(row);
         } else {
           map.set(key, {
             id: key,
-            label: row.alloc.kind,
+            label: displayKind,
             rows: [row],
           });
         }
@@ -300,36 +293,36 @@ export default function VerificationProgressPanel({
         </button>
       </div>
 
-      {/* 狀態快篩 ＋ 分組切換列 */}
+      {/* 精簡工具列：僅保留非重複的「逾期未還」快篩與右側分組切換（其餘直接點上方 4 張 KPI 卡篩選） */}
       {totalUnfilteredCount > 0 && (
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-1.5 flex-wrap" role="group" aria-label="驗證狀態快篩">
-            {(
-              [
-                ['ALL', '全部'],
-                ['ATTENTION', '需關注'],
-                ['ACTIVE', '進行中／待測'],
-                ['FAIL', 'FAIL'],
-                ['PASS', 'PASS'],
-                ['OVERDUE', '逾期未還'],
-              ] as const
-            ).map(([id, label]) => (
+          <div className="flex items-center gap-2 flex-wrap">
+            {(kpi.overdueCount > 0 || statusFilter === 'OVERDUE') && (
               <button
-                key={id}
                 type="button"
-                aria-pressed={statusFilter === id}
-                onClick={() => setStatusFilter(id)}
-                className={`rounded-full px-2.5 py-1 text-xs border transition-colors ${
-                  statusFilter === id
-                    ? id === 'FAIL' || id === 'OVERDUE'
-                      ? 'border-danger/55 bg-danger/15 text-danger font-medium'
-                      : 'border-accent/55 bg-accent/15 text-accent font-medium'
-                    : 'border-edge bg-surface/60 text-ink-muted hover:text-ink'
+                aria-pressed={statusFilter === 'OVERDUE'}
+                onClick={() => setStatusFilter((f) => (f === 'OVERDUE' ? 'ALL' : 'OVERDUE'))}
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs border transition-colors ${
+                  statusFilter === 'OVERDUE'
+                    ? 'border-danger/55 bg-danger/15 text-danger font-medium'
+                    : 'border-danger/35 bg-danger/5 text-danger/90 hover:border-danger/55'
                 }`}
               >
-                {label}
+                <AlertTriangle size={11} className="shrink-0" aria-hidden="true" />
+                逾期未還
+                <span className="font-mono text-[11px] tabular-nums">{kpi.overdueCount}</span>
               </button>
-            ))}
+            )}
+            {statusFilter !== 'ALL' && (
+              <button
+                type="button"
+                onClick={() => setStatusFilter('ALL')}
+                className="inline-flex items-center gap-1 text-xs text-ink-faint hover:text-ink transition-colors"
+              >
+                <X size={11} aria-hidden="true" />
+                顯示全部
+              </button>
+            )}
           </div>
 
           <div
@@ -388,7 +381,7 @@ export default function VerificationProgressPanel({
           <FlaskConical size={26} className="mx-auto text-ink-faint/60" aria-hidden="true" />
           <div className="text-sm font-medium text-ink-subtle">尚無任何樣品送測紀錄</div>
           <p className="text-xs text-ink-faint max-w-md mx-auto">
-            到「樣品帳務」點進任一批次並新增送測流向（PCBA Qual、環測、Thermal shock、安規、FAE 等），這裡會自動彙整所有送測進度並支援原地更新狀態。
+            到「樣品帳務」點進任一批次並新增送測流向（PCBA QUAL、Reliability、Thermal shock、安規、FAE 等），這裡會自動彙整所有送測進度並支援原地更新狀態。
           </p>
         </div>
       ) : filteredRows.length === 0 ? (
@@ -481,6 +474,14 @@ export default function VerificationProgressPanel({
                       <div className="divide-y divide-edge/55 bg-panel/35">
                         {group.rows.map((row) => {
                           const { lot, alloc } = row;
+                          const displayKind = normalizeSampleAllocationKind(alloc.kind);
+                          const displayRecipient = getDisplayRecipient(alloc.recipient, alloc.kind);
+                          const supportsTestTicket = hasTestTicketKind(alloc.kind);
+                          const usedRecipientAsPrimary = !alloc.ticketNo && !supportsTestTicket && !alloc.testItem;
+                          const subtitleRecipient = usedRecipientAsPrimary ? '' : displayRecipient;
+                          const specFieldDisplay = singleSheet
+                            ? (row.specFieldShortLabel ?? row.specFieldLabel)
+                            : row.specFieldLabel;
                           const tone = detectStatusTone(alloc.verificationStatus ?? '') ?? 'muted';
                           const statusStyle = STATUS_SELECT_STYLE[tone];
 
@@ -505,9 +506,9 @@ export default function VerificationProgressPanel({
                                 <div className="flex items-center gap-1.5 min-w-0">
                                   {groupMode !== 'kind' && (
                                     <span
-                                      className={`inline-block rounded border px-1.5 py-0.5 text-[10px] font-medium leading-none shrink-0 ${getKindBadgeStyle(alloc.kind)}`}
+                                      className={`inline-block rounded border px-1.5 py-0.5 text-[10px] font-medium leading-none shrink-0 ${getKindBadgeStyle(displayKind)}`}
                                     >
-                                      {alloc.kind}
+                                      {displayKind}
                                     </span>
                                   )}
                                   {alloc.testItem && (
@@ -515,19 +516,33 @@ export default function VerificationProgressPanel({
                                       {alloc.testItem}
                                     </span>
                                   )}
-                                  <span
-                                    className={`font-mono text-xs truncate ${
-                                      alloc.ticketNo ? 'font-semibold text-accent' : 'text-ink-faint'
-                                    }`}
-                                    title={alloc.ticketNo || undefined}
-                                  >
-                                    {alloc.ticketNo || '未填單號'}
-                                  </span>
+                                  {alloc.ticketNo ? (
+                                    <span
+                                      className="font-mono text-xs font-semibold text-accent truncate"
+                                      title={alloc.ticketNo}
+                                    >
+                                      {alloc.ticketNo}
+                                    </span>
+                                  ) : supportsTestTicket ? (
+                                    <span className="font-mono text-xs text-ink-faint truncate">
+                                      未填單號
+                                    </span>
+                                  ) : !alloc.testItem ? (
+                                    <span className="text-xs font-medium text-ink-subtle truncate">
+                                      {displayRecipient || displayKind}
+                                    </span>
+                                  ) : null}
                                 </div>
-                                <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-ink-faint truncate">
-                                  <span className="truncate">{alloc.recipient}</span>
-                                  {alloc.note && <span className="truncate opacity-80">· {alloc.note}</span>}
-                                </div>
+                                {(subtitleRecipient || alloc.note) && (
+                                  <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-ink-faint truncate">
+                                    {subtitleRecipient && <span className="truncate">{subtitleRecipient}</span>}
+                                    {alloc.note && (
+                                      <span className="truncate opacity-80">
+                                        {subtitleRecipient ? `· ${alloc.note}` : alloc.note}
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
                               </div>
 
                               {/* Col 2: 專案 / 總表欄位 */}
@@ -552,13 +567,13 @@ export default function VerificationProgressPanel({
                                   )}
                                 </div>
                                 <div className="mt-0.5 flex items-center gap-1.5 min-w-0">
-                                  {row.specFieldLabel ? (
+                                  {row.specFieldLabel && specFieldDisplay ? (
                                     <span
                                       className="inline-flex items-center gap-1 text-[10px] text-accent/90 truncate"
                                       title={`自動同步至：${row.specFieldLabel}`}
                                     >
                                       <Link2 size={10} className="shrink-0" aria-hidden="true" />
-                                      <span className="truncate">{row.specFieldLabel}</span>
+                                      <span className="truncate">{specFieldDisplay}</span>
                                     </span>
                                   ) : (
                                     <span className="text-[10px] text-ink-faint/65">未綁定總表</span>
@@ -604,7 +619,7 @@ export default function VerificationProgressPanel({
                               {/* Col 5: 驗證狀態（原地直改＋自動同步總表） */}
                               <div onClick={(e) => e.stopPropagation()}>
                                 <select
-                                  aria-label={`變更 ${alloc.ticketNo || alloc.recipient} 驗證狀態`}
+                                  aria-label={`變更 ${alloc.ticketNo || alloc.recipient || displayKind} 驗證狀態`}
                                   value={alloc.verificationStatus ?? ''}
                                   onChange={(e) => {
                                     const val = e.target.value;
@@ -628,7 +643,7 @@ export default function VerificationProgressPanel({
                               <div className="flex justify-end" onClick={(e) => e.stopPropagation()}>
                                 <button
                                   type="button"
-                                  aria-label={`${row.returned ? '取消歸還' : '標記歸還'} ${alloc.ticketNo || alloc.recipient}`}
+                                  aria-label={`${row.returned ? '取消歸還' : '標記歸還'} ${alloc.ticketNo || alloc.recipient || displayKind}`}
                                   title={row.returned ? '點擊取消歸還' : '標記為已歸還'}
                                   onClick={() => handleSafeReturnClick(row)}
                                   className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${

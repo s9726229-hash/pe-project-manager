@@ -4,8 +4,13 @@ import {
   computeSampleStock,
   computeVerificationKpi,
   flattenSampleVerificationRows,
+  formatSpecFieldShortLabel,
+  getDisplayRecipient,
   getMaxAllocatableQty,
+  hasTestTicketKind,
   mergeSampleSyncIntoSpecValue,
+  normalizeSampleAllocationKind,
+  suggestSpecFieldsForAllocation,
 } from './sampleUtils';
 
 function makeLot(overrides: Partial<SampleLot> = {}): SampleLot {
@@ -187,5 +192,79 @@ describe('sampleUtils', () => {
       overdueCount: 1,
       passRatePct: 33, // 1 PASS / (1 FAIL + 1 PASS + 1 Ongoing)，排除 N/A
     });
+  });
+
+  it('normalizes legacy allocation kinds and restricts test ticket numbers to PCBA QUAL / Reliability / Thermal shock', () => {
+    expect(normalizeSampleAllocationKind('環測')).toBe('Reliability');
+    expect(normalizeSampleAllocationKind('送環測')).toBe('Reliability');
+    expect(normalizeSampleAllocationKind('PCBA Qual')).toBe('PCBA QUAL');
+    expect(normalizeSampleAllocationKind('送PCBA Qual')).toBe('PCBA QUAL');
+    expect(normalizeSampleAllocationKind('Thermal shock')).toBe('Thermal shock');
+
+    expect(hasTestTicketKind('PCBA QUAL')).toBe(true);
+    expect(hasTestTicketKind('Reliability')).toBe(true);
+    expect(hasTestTicketKind('Thermal shock')).toBe(true);
+    expect(hasTestTicketKind('環測')).toBe(true);
+    expect(hasTestTicketKind('PCBA Qual')).toBe(true);
+
+    expect(hasTestTicketKind('安規')).toBe(false);
+    expect(hasTestTicketKind('FAE')).toBe(false);
+    expect(hasTestTicketKind('借出')).toBe(false);
+    expect(hasTestTicketKind('轉帳他人')).toBe(false);
+    expect(hasTestTicketKind('報廢')).toBe(false);
+    expect(hasTestTicketKind('其他')).toBe(false);
+  });
+
+  it('suggests matching SpecMatrix fields with SSD capacity equivalence, same-group affinity, and cleans duplicate prefixes/recipients', () => {
+    const fields = [
+      { id: 'f-text', label: '備註', type: '文字' as const, order: 0 },
+      { id: 'f-aml1-480', label: ' PCBA Approve 480GB', group: 'AML01', type: '驗證狀態' as const, order: 1 },
+      { id: 'f-aml1-1920', label: 'PCBA Approve 1920GB', group: 'AML01', type: '驗證狀態' as const, order: 2 },
+      { id: 'f-aml2-1920', label: 'AML02 PCBA Approve 1920GB', group: 'AML02', type: '文字' as const, order: 3 },
+      { id: 'f-aml2-rel-1920', label: 'AML02 Relibility 1920GB', group: 'AML02', type: '文字' as const, order: 4 },
+    ];
+    const lot = makeLot({
+      capacity: '2TB',
+      vendor: '健鼎',
+      allocations: [
+        { id: 'prev-1', kind: 'Thermal shock', qty: 1, recipient: 'Thermal shock', date: '2026-12-17', specFieldId: 'f-aml2-1920' },
+      ],
+    });
+
+    // 2TB 等效配對 1920GB，且因同批次已綁 AML02，AML02 1920GB 排第 1（不被 AML01 擠掉）
+    const forPcba = suggestSpecFieldsForAllocation(fields, 'PCBA QUAL', lot, 3);
+    expect(forPcba[0].id).toBe('f-aml2-1920');
+    expect(forPcba[1].id).toBe('f-aml1-1920');
+
+    const forRel = suggestSpecFieldsForAllocation(fields, 'Reliability', lot, 3);
+    expect(forRel[0].id).toBe('f-aml2-rel-1920');
+
+    // 去重分組前綴與多餘空白
+    expect(formatSpecFieldShortLabel(fields[3])).toBe('AML02 · PCBA Approve 1920GB');
+    expect(formatSpecFieldShortLabel(fields[1])).toBe('AML01 · PCBA Approve 480GB');
+
+    // 與類別同名的冗餘對象自動隱藏，實際人員名稱保留
+    expect(getDisplayRecipient('PCBA Qual', 'PCBA Qual')).toBe('');
+    expect(getDisplayRecipient('環測', '環測')).toBe('');
+    expect(getDisplayRecipient('Thermal shock', 'Thermal shock')).toBe('');
+    expect(getDisplayRecipient('FAE Willy', 'FAE')).toBe('FAE Willy');
+
+    // 無驗證狀態／測項／單號／總表綁定的「其他」（如組裝中）不計入驗證進度，有狀態的「其他」仍納入
+    const mixedLot = makeLot({
+      allocations: [
+        { id: 'other-asm', kind: '其他', qty: 30, recipient: '組裝中 Peter', date: '2026-12-17' },
+        { id: 'other-ver', kind: '其他', qty: 2, recipient: '外部實驗室', date: '2026-12-17', verificationStatus: 'Ongoing' },
+      ],
+    });
+    const rows = flattenSampleVerificationRows(
+      [mixedLot],
+      new Map(),
+      new Map(),
+      new Map(),
+      new Map(),
+      undefined,
+      '2026-12-20',
+    );
+    expect(rows.map((r) => r.alloc.id)).toEqual(['other-ver']);
   });
 });

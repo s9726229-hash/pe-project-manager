@@ -33,6 +33,7 @@ import {
   formatVerificationCell,
   groupSpecFields,
   isAttentionSpecValue,
+  isMeaningfulSpecValue,
   isSpecValueFilled,
   matchCanonicalStatus,
   parseSpecLine,
@@ -120,7 +121,51 @@ function renderCellDisplay(project: Project, field: SpecFieldDef) {
     return <div className="text-xs text-ink-subtle whitespace-pre-wrap break-words leading-snug">{str}</div>;
   }
 
-  // 驗證狀態欄位：獨立辨識狀態燈＋圖示（含首行狀態＋下方單號/備註，或逐行尾端狀態）
+  // 驗證狀態欄位：統一為「狀態燈膠囊在左 ＋ 單號在右」的緊湊排版（單筆單號同行、多筆單號換行）
+  const verification = parseVerificationCell(str);
+  if (verification.status) {
+    const tone = detectStatusTone(verification.status) ?? 'muted';
+    const noteLines = verification.note
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    const badgeEl = (
+      <span
+        className={`inline-flex items-center gap-1 text-[11px] font-medium px-1.5 py-0.5 rounded border whitespace-nowrap shrink-0 ${
+          TONE_BADGE_STYLE[tone]
+        }`}
+      >
+        {renderStatusIcon(tone, 11)}
+        {verification.status}
+      </span>
+    );
+
+    if (noteLines.length === 0) {
+      return <div>{badgeEl}</div>;
+    }
+    if (noteLines.length === 1) {
+      return (
+        <div className="flex flex-wrap items-center gap-1.5 text-xs text-ink-subtle leading-snug">
+          {badgeEl}
+          <span className="font-mono text-[11px] break-all">{noteLines[0]}</span>
+        </div>
+      );
+    }
+    return (
+      <div className="space-y-1">
+        <div>{badgeEl}</div>
+        <div className="space-y-0.5 text-[11px] font-mono text-ink-subtle leading-snug">
+          {noteLines.map((line, idx) => (
+            <div key={idx} className="break-all">
+              {line}
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  // 多行混合狀態文字：統一狀態燈在左、說明文字在右
   const lines = str
     .split(/\r?\n/)
     .map((line) => line.trim())
@@ -130,8 +175,10 @@ function renderCellDisplay(project: Project, field: SpecFieldDef) {
     <div className="space-y-1">
       {lines.map((line, idx) => {
         const parsed = parseSpecLine(line);
+        const badgeText = parsed.badge
+          ? matchCanonicalStatus(parsed.badge.text) || parsed.badge.text
+          : '';
         if (!parsed.prefix && parsed.badge) {
-          const isNa = matchCanonicalStatus(parsed.badge.text) === 'N/A';
           return (
             <div key={idx}>
               <span
@@ -140,24 +187,24 @@ function renderCellDisplay(project: Project, field: SpecFieldDef) {
                 }`}
               >
                 {renderStatusIcon(parsed.badge.tone, 11)}
-                {isNa ? 'N/A' : parsed.badge.text}
+                {badgeText}
               </span>
             </div>
           );
         }
         return (
-          <div key={idx} className="text-xs text-ink-subtle break-words leading-snug flex flex-wrap items-center gap-1">
-            <span>{parsed.prefix}</span>
+          <div key={idx} className="text-xs text-ink-subtle break-words leading-snug flex flex-wrap items-center gap-1.5">
             {parsed.badge && (
               <span
-                className={`inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded border whitespace-nowrap ${
+                className={`inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded border whitespace-nowrap shrink-0 ${
                   TONE_BADGE_STYLE[parsed.badge.tone]
                 }`}
               >
                 {renderStatusIcon(parsed.badge.tone, 10)}
-                {matchCanonicalStatus(parsed.badge.text) === 'N/A' ? 'N/A' : parsed.badge.text}
+                {badgeText}
               </span>
             )}
+            <span>{parsed.prefix}</span>
           </div>
         );
       })}
@@ -203,6 +250,12 @@ export default function SpecMatrix({ projectsApi, specFieldsApi, programsApi, on
   const [editingCell, setEditingCell] = useState<{ projectId: string; fieldId: string } | null>(null);
   const [cellDraft, setCellDraft] = useState('');
   const [statusDraft, setStatusDraft] = useState<VerificationStatus | ''>('');
+  const editingCellRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!editingCell) return;
+    editingCellRef.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [editingCell]);
 
   // 量測 thead 高度，讓分組標題列 Sticky 緊貼於凍結表頭正下方
   const theadRef = useRef<HTMLTableSectionElement>(null);
@@ -296,7 +349,7 @@ export default function SpecMatrix({ projectsApi, specFieldsApi, programsApi, on
       const groupHit = (f.group ?? '').toLowerCase().includes(trimmedFieldQuery);
       if (!labelHit && !groupHit) return false;
     }
-    if (hideEmptyRows && !visibleColumns.some((p) => isSpecValueFilled(p.specValues?.[f.id]))) {
+    if (hideEmptyRows && !visibleColumns.some((p) => isMeaningfulSpecValue(p.specValues?.[f.id]))) {
       return false;
     }
     if (onlyAttentionRows && !visibleColumns.some((p) => isAttentionSpecValue(p.specValues?.[f.id]))) {
@@ -454,6 +507,7 @@ export default function SpecMatrix({ projectsApi, specFieldsApi, programsApi, on
             type="button"
             onClick={() => setHideEmptyRows((v) => !v)}
             aria-pressed={hideEmptyRows}
+            title="隱藏全空白或僅含 N/A 的列"
             className={`flex items-center gap-1.5 text-xs rounded-lg px-2.5 py-1.5 border transition-colors ${
               hideEmptyRows
                 ? 'bg-accent/15 border-accent/40 text-accent'
@@ -852,8 +906,8 @@ export default function SpecMatrix({ projectsApi, specFieldsApi, programsApi, on
                         {showSectionHeaders && (
                           <tr>
                             <td
-                              style={{ top: theadHeight }}
-                              className={`sticky left-0 z-[18] bg-surface border-b border-r border-edge ${STICKY_LEFT_SHADOW} px-3 py-1.5`}
+                              style={{ top: Math.max(0, theadHeight - 1) }}
+                              className={`sticky left-0 z-[18] bg-surface border-b border-r border-edge shadow-[4px_2px_10px_-4px_rgba(0,0,0,0.45)] px-3 py-1.5`}
                             >
                               <button
                                 type="button"
@@ -874,8 +928,8 @@ export default function SpecMatrix({ projectsApi, specFieldsApi, programsApi, on
                             </td>
                             <td
                               colSpan={visibleColumns.length}
-                              style={{ top: theadHeight }}
-                              className="sticky z-[12] bg-surface border-b border-edge"
+                              style={{ top: Math.max(0, theadHeight - 1) }}
+                              className="sticky z-[14] bg-surface border-b border-edge shadow-[0_2px_6px_-3px_rgba(0,0,0,0.45)]"
                             />
                           </tr>
                         )}
@@ -888,7 +942,7 @@ export default function SpecMatrix({ projectsApi, specFieldsApi, programsApi, on
                           return (
                             <tr key={f.id} className={`${zebra} transition-colors`}>
                               <td
-                                className={`sticky left-0 z-10 border-b border-r border-edge ${STICKY_LEFT_SHADOW} px-3 py-2 align-top transition-colors ${
+                                className={`sticky left-0 z-10 border-b border-r border-edge ${STICKY_LEFT_SHADOW} px-3 py-2 align-middle transition-colors ${
                                   isRowHovered ? 'bg-surface' : 'bg-panel'
                                 }`}
                               >
@@ -936,6 +990,7 @@ export default function SpecMatrix({ projectsApi, specFieldsApi, programsApi, on
                                     {isEditing ? (
                                       f.type === '驗證狀態' ? (
                                         <div
+                                          ref={editingCellRef}
                                           className="space-y-1.5"
                                           onClick={(e) => e.stopPropagation()}
                                           onBlur={(e) => {
@@ -956,10 +1011,10 @@ export default function SpecMatrix({ projectsApi, specFieldsApi, programsApi, on
                                                   aria-pressed={selected}
                                                   onMouseDown={(e) => e.preventDefault()}
                                                   onClick={() => setStatusDraft(selected ? '' : opt)}
-                                                  className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-medium transition-colors ${
+                                                  className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] transition-all ${
                                                     selected
-                                                      ? TONE_BADGE_STYLE[tone]
-                                                      : 'border-edge bg-surface/70 text-ink-muted hover:text-ink'
+                                                      ? `${TONE_BADGE_STYLE[tone]} ring-1 ring-current font-semibold`
+                                                      : 'border-edge bg-surface/60 text-ink-muted opacity-70 hover:opacity-100 hover:text-ink'
                                                   }`}
                                                 >
                                                   {renderStatusIcon(tone, 10)}
@@ -987,9 +1042,9 @@ export default function SpecMatrix({ projectsApi, specFieldsApi, programsApi, on
                                               }
                                             }}
                                           />
-                                          <div className="flex items-center justify-between text-[10px] text-ink-faint">
-                                            <span>Ctrl+Enter / 點外部儲存</span>
-                                            <div className="flex items-center gap-2">
+                                          <div className="flex items-center justify-between gap-2 text-[10px] text-ink-faint">
+                                            <span>Ctrl+Enter 儲存 · Esc 取消</span>
+                                            <div className="flex items-center gap-2 shrink-0">
                                               {(statusDraft || cellDraft) && (
                                                 <button
                                                   type="button"
@@ -1003,6 +1058,14 @@ export default function SpecMatrix({ projectsApi, specFieldsApi, programsApi, on
                                               <button
                                                 type="button"
                                                 onMouseDown={(e) => e.preventDefault()}
+                                                onClick={cancelEditCell}
+                                                className="text-ink-faint hover:text-ink"
+                                              >
+                                                取消
+                                              </button>
+                                              <button
+                                                type="button"
+                                                onMouseDown={(e) => e.preventDefault()}
                                                 onClick={() => commitEditCell(p, f)}
                                                 className="text-accent hover:underline font-medium"
                                               >
@@ -1012,7 +1075,11 @@ export default function SpecMatrix({ projectsApi, specFieldsApi, programsApi, on
                                           </div>
                                         </div>
                                       ) : (
-                                        <div className="space-y-1.5" onClick={(e) => e.stopPropagation()}>
+                                        <div
+                                          ref={editingCellRef}
+                                          className="space-y-1.5"
+                                          onClick={(e) => e.stopPropagation()}
+                                        >
                                           <textarea
                                             autoFocus
                                             aria-label={`編輯 ${p.name} ${f.label}`}
@@ -1043,7 +1110,7 @@ export default function SpecMatrix({ projectsApi, specFieldsApi, programsApi, on
                                               <Ban size={10} aria-hidden="true" />
                                               設為 N/A
                                             </button>
-                                            <div className="flex items-center gap-2">
+                                            <div className="flex items-center gap-2 shrink-0">
                                               {cellDraft.trim() && (
                                                 <button
                                                   type="button"
@@ -1054,6 +1121,14 @@ export default function SpecMatrix({ projectsApi, specFieldsApi, programsApi, on
                                                   清除
                                                 </button>
                                               )}
+                                              <button
+                                                type="button"
+                                                onMouseDown={(e) => e.preventDefault()}
+                                                onClick={cancelEditCell}
+                                                className="text-ink-faint hover:text-ink"
+                                              >
+                                                取消
+                                              </button>
                                               <button
                                                 type="button"
                                                 onMouseDown={(e) => e.preventDefault()}

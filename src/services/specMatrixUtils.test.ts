@@ -7,6 +7,7 @@ import {
   formatVerificationCell,
   groupSpecFields,
   isAttentionSpecValue,
+  isMeaningfulSpecValue,
   normalizeSpecFieldType,
   parseSpecLine,
   parseVerificationCell,
@@ -117,10 +118,19 @@ describe('specMatrixUtils', () => {
       status: 'Ongoing',
       note: 'T1553 / REL2607035',
     });
+    expect(parseVerificationCell('REL2612006 Ongoing')).toEqual({
+      status: 'Ongoing',
+      note: 'REL2612006',
+    });
     expect(parseVerificationCell('T1553 / REL2607035')).toEqual({
       status: '',
       note: 'T1553 / REL2607035',
     });
+    expect(isMeaningfulSpecValue('')).toBe(false);
+    expect(isMeaningfulSpecValue('N/A')).toBe(false);
+    expect(isMeaningfulSpecValue('不需要')).toBe(false);
+    expect(isMeaningfulSpecValue('PASS')).toBe(true);
+    expect(isMeaningfulSpecValue('Ongoing\nREL001')).toBe(true);
     expect(formatVerificationCell('PASS', 'REL2607035')).toBe('PASS\nREL2607035');
     expect(formatVerificationCell('待測', '')).toBe('待測');
     expect(formatVerificationCell('', '純備註')).toBe('純備註');

@@ -16,8 +16,8 @@ import {
 } from './specMatrixUtils';
 
 export const SAMPLE_ALLOCATION_KINDS: SampleAllocationKind[] = [
-  'PCBA Qual',
-  '環測',
+  'PCBA QUAL',
+  'Reliability',
   'Thermal shock',
   '安規',
   'FAE',
@@ -28,18 +28,32 @@ export const SAMPLE_ALLOCATION_KINDS: SampleAllocationKind[] = [
 ];
 
 export const SAMPLE_TESTING_KINDS = new Set<SampleAllocationKind>([
-  'PCBA Qual',
-  '環測',
+  'PCBA QUAL',
+  'Reliability',
   'Thermal shock',
   '安規',
   'FAE',
   '其他',
   // 舊版相容
+  'PCBA Qual',
+  '環測',
   '送PCBA Qual',
   '送環測',
   '送產工',
   '送FAE',
   '其他送測',
+]);
+
+/** 僅 PCBA QUAL / Reliability / Thermal shock（含舊版別名）使用「測試單號」欄位 */
+export const SAMPLE_TEST_TICKET_KINDS = new Set<SampleAllocationKind>([
+  'PCBA QUAL',
+  'Reliability',
+  'Thermal shock',
+  // 舊版相容
+  'PCBA Qual',
+  '環測',
+  '送PCBA Qual',
+  '送環測',
 ]);
 
 export const SAMPLE_CLOSED_KINDS = new Set<SampleAllocationKind>([
@@ -50,17 +64,150 @@ export const SAMPLE_CLOSED_KINDS = new Set<SampleAllocationKind>([
   '耗損報廢',
 ]);
 
+const LEGACY_KIND_ALIASES: Partial<Record<SampleAllocationKind, SampleAllocationKind>> = {
+  'PCBA Qual': 'PCBA QUAL',
+  '送PCBA Qual': 'PCBA QUAL',
+  環測: 'Reliability',
+  送環測: 'Reliability',
+  送FAE: 'FAE',
+  耗損報廢: '報廢',
+};
+
+/** 將舊版流向名稱（如「環測」「PCBA Qual」）正規化為現行名稱，確保顯示與分組一致 */
+export function normalizeSampleAllocationKind(kind: SampleAllocationKind): SampleAllocationKind {
+  return LEGACY_KIND_ALIASES[kind] ?? kind;
+}
+
 export function isTestingAllocationKind(kind: SampleAllocationKind): boolean {
   return SAMPLE_TESTING_KINDS.has(kind);
+}
+
+export function hasTestTicketKind(kind: SampleAllocationKind): boolean {
+  return SAMPLE_TEST_TICKET_KINDS.has(kind);
 }
 
 export function isClosedAllocationKind(kind: SampleAllocationKind): boolean {
   return SAMPLE_CLOSED_KINDS.has(kind);
 }
 
+export function stripDuplicateGroupPrefix(label: string, group?: string): string {
+  const cleanLabel = label.trim();
+  const cleanGroup = group?.trim() ?? '';
+  if (!cleanGroup) return cleanLabel;
+  const escaped = cleanGroup.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const stripped = cleanLabel.replace(new RegExp(`^${escaped}(?:\\s*[-·/|:：]\\s*|\\s+)`, 'i'), '').trim();
+  return stripped || cleanLabel;
+}
+
+export function formatSpecFieldShortLabel(field: Pick<SpecFieldDef, 'label' | 'group'>): string {
+  const cleanGroup = field.group?.trim();
+  const cleanLabel = stripDuplicateGroupPrefix(field.label, cleanGroup);
+  return cleanGroup ? `${cleanGroup} · ${cleanLabel}` : cleanLabel;
+}
+
 export function formatSpecFieldOptionLabel(sheetName: string, field: Pick<SpecFieldDef, 'label' | 'group'>): string {
-  const fieldPart = field.group?.trim() ? `${field.group.trim()} · ${field.label}` : field.label;
-  return `${sheetName} / ${fieldPart}`;
+  return `${sheetName} / ${formatSpecFieldShortLabel(field)}`;
+}
+
+const REDUNDANT_RECIPIENT_TOKENS: Partial<Record<SampleAllocationKind, string[]>> = {
+  'PCBA QUAL': ['pcba qual', '送pcba qual', 'pcba'],
+  Reliability: ['reliability', 'relibility', '環測', '送環測'],
+  'Thermal shock': ['thermal shock'],
+  安規: ['安規'],
+  FAE: ['fae', '送fae'],
+};
+
+/** 判斷流向「對象」是否僅重複填寫類別名稱（例如舊資料 kind=PCBA Qual, recipient=PCBA Qual），避免摘要重複印兩次 */
+export function isRedundantRecipient(recipient: string | undefined, kind: SampleAllocationKind): boolean {
+  const clean = recipient?.trim().toLowerCase() ?? '';
+  if (!clean) return true;
+  const normalized = normalizeSampleAllocationKind(kind);
+  if (clean === kind.toLowerCase() || clean === normalized.toLowerCase()) return true;
+  const aliases = REDUNDANT_RECIPIENT_TOKENS[normalized];
+  return aliases ? aliases.includes(clean) : false;
+}
+
+export function getDisplayRecipient(recipient: string | undefined, kind: SampleAllocationKind): string {
+  return isRedundantRecipient(recipient, kind) ? '' : (recipient?.trim() ?? '');
+}
+
+const KIND_SYNC_KEYWORDS: Partial<Record<SampleAllocationKind, string[]>> = {
+  'PCBA QUAL': ['pcba', 'qual', 'smt', '產工'],
+  Reliability: ['reliability', 'relibility', 'rel', '環測', '可靠度', '溫濕度', '環境', 'htol', 'thb'],
+  'Thermal shock': ['thermal', 'shock', '冷熱衝擊', '熱衝擊', 'ts', 'tc'],
+  安規: ['安規', 'emc', 'emi', 'safety', '法規', '認證', 'ce', 'fcc', 'ul'],
+  FAE: ['fae', '客戶', '相容'],
+};
+
+const CAPACITY_EQUIV_GROUPS: string[][] = [
+  ['240gb', '256gb'],
+  ['480gb', '512gb'],
+  ['960gb', '1tb', '1000gb', '1024gb'],
+  ['1920gb', '2tb', '2000gb', '2048gb'],
+  ['3840gb', '4tb', '4000gb', '4096gb'],
+  ['7680gb', '8tb', '8000gb', '8192gb'],
+  ['15360gb', '16tb'],
+];
+
+function expandCapacityTokens(rawCapacity: string | undefined): string[] {
+  const clean = (rawCapacity ?? '').trim().toLowerCase().replace(/\s+/g, '');
+  if (!clean) return [];
+  for (const group of CAPACITY_EQUIV_GROUPS) {
+    if (group.includes(clean)) return group;
+  }
+  return [clean];
+}
+
+/**
+ * 依據送測類別、SSD 容量等效配對（如 2TB↔1920GB）、同批次已用分組、板廠與「驗證狀態」型別，
+ * 推薦最常同步的專案總表欄位供一鍵快選。
+ */
+export function suggestSpecFieldsForAllocation(
+  fields: SpecFieldDef[],
+  kind: SampleAllocationKind,
+  lot?: Pick<SampleLot, 'capacity' | 'vendor' | 'allocations'>,
+  limit = 6,
+): SpecFieldDef[] {
+  if (fields.length === 0) return [];
+  const normalizedKind = normalizeSampleAllocationKind(kind);
+  const keywords = KIND_SYNC_KEYWORDS[normalizedKind] ?? [];
+  const capacityTokens = expandCapacityTokens(lot?.capacity);
+  const vendorToken = lot?.vendor?.trim().toLowerCase() ?? '';
+  const fieldById = new Map(fields.map((f) => [f.id, f]));
+  const usedFieldIds = new Set(
+    (lot?.allocations ?? []).map((a) => a.specFieldId).filter((id): id is string => !!id)
+  );
+  const usedGroups = new Set<string>();
+  for (const id of usedFieldIds) {
+    const grp = fieldById.get(id)?.group?.trim().toLowerCase();
+    if (grp) usedGroups.add(grp);
+  }
+
+  const scored = fields.map((field, index) => {
+    const haystack = `${field.group ?? ''} ${field.label}`.toLowerCase();
+    const compactHaystack = haystack.replace(/\s+/g, '');
+    const fieldGroup = field.group?.trim().toLowerCase() ?? '';
+    let score = 0;
+    if (keywords.some((kw) => haystack.includes(kw))) score += 24;
+    if (capacityTokens.length > 0 && capacityTokens.some((tok) => compactHaystack.includes(tok))) score += 18;
+    if (fieldGroup && usedGroups.has(fieldGroup)) score += 14;
+    if (vendorToken && haystack.includes(vendorToken)) score += 8;
+    if (field.type === '驗證狀態') score += 6;
+    if (usedFieldIds.has(field.id)) score += 3;
+    return { field, score, index };
+  });
+
+  const prioritized = scored.some((item) => item.score > 0)
+    ? scored.filter((item) => item.score > 0)
+    : scored;
+
+  prioritized.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    if (a.field.order !== b.field.order) return a.field.order - b.field.order;
+    return a.index - b.index;
+  });
+
+  return prioritized.slice(0, limit).map((item) => item.field);
 }
 
 export interface SampleStockSummary {
@@ -297,6 +444,7 @@ export interface SampleVerificationRow {
   programId?: string;
   programName?: string;
   specFieldLabel?: string;
+  specFieldShortLabel?: string;
   returned: boolean;
   overdue: boolean;
 }
@@ -350,6 +498,16 @@ export function flattenSampleVerificationRows(
 
     for (const alloc of lot.allocations ?? []) {
       if (!isTestingAllocationKind(alloc.kind)) continue;
+      // 「其他」若未填驗證狀態、測項、單號且未綁總表（如組裝中／雜項外出），不計入驗證進度統計
+      if (
+        alloc.kind === '其他' &&
+        !alloc.verificationStatus &&
+        !alloc.specFieldId &&
+        !alloc.ticketNo?.trim() &&
+        !alloc.testItem?.trim()
+      ) {
+        continue;
+      }
       const syncedField = alloc.specFieldId ? specFieldById.get(alloc.specFieldId) : undefined;
       const specFieldLabel = syncedField
         ? formatSpecFieldOptionLabel(
@@ -357,6 +515,7 @@ export function flattenSampleVerificationRows(
             syncedField,
           )
         : undefined;
+      const specFieldShortLabel = syncedField ? formatSpecFieldShortLabel(syncedField) : undefined;
 
       rows.push({
         id: `${lot.id}::${alloc.id}`,
@@ -367,6 +526,7 @@ export function flattenSampleVerificationRows(
         programId: program?.id,
         programName: program?.name,
         specFieldLabel,
+        specFieldShortLabel,
         returned: !!alloc.returnedAt,
         overdue: isAllocationOverdue(alloc, today),
       });

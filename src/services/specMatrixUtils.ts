@@ -72,7 +72,8 @@ export function matchCanonicalStatus(token: string): VerificationStatus | '' {
 /**
  * 解析「驗證狀態」欄位的儲存值為「狀態下拉值 ＋ 選填單號/備註」：
  * - 若第一行本身是狀態字眼（如 PASS / OK / Ongoing / 待測 / N/A），拆出為 status，其餘行為 note。
- * - 若第一行不是純狀態（如 `T1553 / REL2607035` 或 `18-Q280000000 OK`），保留原文於 note、status 維持未選。
+ * - 若僅有一行且尾端帶狀態字眼（如舊格式 `REL2612006 Ongoing`、`T1603 PASS`），自動拆出 status 與乾淨的 note，避免編輯時重複帶入狀態字眼。
+ * - 其餘情況保留原文於 note、status 維持未選。
  */
 export function parseVerificationCell(raw: string | string[] | undefined): {
   status: VerificationStatus | '';
@@ -86,6 +87,15 @@ export function parseVerificationCell(raw: string | string[] | undefined): {
   if (status) {
     const rest = lines.slice(1).join('\n').trim();
     return { status, note: rest };
+  }
+  if (lines.length === 1) {
+    const parsed = parseSpecLine(firstLine);
+    if (parsed.prefix && parsed.badge) {
+      const trailingStatus = matchCanonicalStatus(parsed.badge.text);
+      if (trailingStatus) {
+        return { status: trailingStatus, note: parsed.prefix };
+      }
+    }
   }
   return { status: '', note: text };
 }
@@ -277,6 +287,21 @@ export function buildProgramSpans(columns: Project[], programs: Program[]): Prog
 export function isSpecValueFilled(value: string | string[] | undefined): boolean {
   if (Array.isArray(value)) return value.some((item) => item.trim().length > 0);
   return typeof value === 'string' && value.trim().length > 0;
+}
+
+/**
+ * 判斷儲存格是否有實質資料（排除全空白以及僅含 N/A / 不適用 / 不需要 的儲存格），
+ * 供「隱藏空白列」過濾掉全空或僅標記 N/A 的無實際內容列。
+ */
+export function isMeaningfulSpecValue(value: string | string[] | undefined): boolean {
+  const str = stringifySpecValue(value).trim();
+  if (!str) return false;
+  const lines = str
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (lines.length === 0) return false;
+  return lines.some((line) => matchCanonicalStatus(line) !== 'N/A');
 }
 
 /**

@@ -151,5 +151,10 @@ describe('SpecMatrix custom sheets, frozen PCB header, filters, and quick verifi
     await user.click(emptyCells[0]);
     await user.click(screen.getByRole('button', { name: /標記 U\.2 安規 為 N\/A/ }));
     expect(screen.getByTitle('不適用 (N/A)')).toBeTruthy();
+
+    // 隱藏空白列：僅含 N/A 與空白的「安規」列會被隱藏，有實質資料的「PCBA 480GB」保留
+    await user.click(screen.getByRole('button', { name: /隱藏空白列/ }));
+    expect(screen.queryByText('安規')).toBeNull();
+    expect(screen.getByText('PCBA 480GB')).toBeTruthy();
   });
 });

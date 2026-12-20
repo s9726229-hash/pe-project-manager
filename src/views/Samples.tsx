@@ -25,10 +25,13 @@ import {
   computeSampleStock,
   flattenSampleVerificationRows,
   formatSpecFieldOptionLabel,
+  formatSpecFieldShortLabel,
+  getDisplayRecipient,
   getLotVerificationHighlight,
   isAllocationOverdue,
   isClosedAllocationKind,
   mergeSampleSyncIntoSpecValue,
+  normalizeSampleAllocationKind,
   type SampleSpecSyncEntry,
   type SampleVerificationRow,
 } from '../services/sampleUtils';
@@ -175,7 +178,7 @@ export default function Samples({
     const project = lot.projectId ? projectById.get(lot.projectId) : undefined;
     const program = progId ? programById.get(progId) : undefined;
     const allocHit = lot.allocations.some((a) =>
-      [a.recipient, a.ticketNo, a.testItem, a.note, a.kind]
+      [a.recipient, a.ticketNo, a.testItem, a.note, a.kind, normalizeSampleAllocationKind(a.kind)]
         .some((v) => v?.toLowerCase().includes(trimmedQuery))
     );
     return (
@@ -220,6 +223,7 @@ export default function Samples({
       if (!trimmedQuery) return true;
       return [
         row.alloc.kind,
+        normalizeSampleAllocationKind(row.alloc.kind),
         row.alloc.ticketNo,
         row.alloc.testItem,
         row.alloc.recipient,
@@ -427,6 +431,7 @@ export default function Samples({
         <VerificationProgressPanel
           rows={filteredVerificationRows}
           totalUnfilteredCount={allVerificationRows.length}
+          singleSheet={specSheets.length <= 1}
           syncFlashId={verificationSyncFlashId}
           onSelectAllocation={(lotId, allocId) => {
             setFocusAllocId(allocId);
@@ -731,6 +736,7 @@ export default function Samples({
                             const overdue = isAllocationOverdue(alloc, today);
                             const returned = !!alloc.returnedAt;
                             const syncedField = alloc.specFieldId ? specFieldById.get(alloc.specFieldId) : undefined;
+                            const displayRecipient = getDisplayRecipient(alloc.recipient, alloc.kind);
                             return (
                               <div
                                 key={alloc.id}
@@ -741,10 +747,12 @@ export default function Samples({
                               >
                                 <div className="flex items-center gap-2 min-w-0 flex-wrap">
                                   <span className="rounded border border-edge bg-surface px-1.5 py-0.5 text-[10px] font-medium text-ink-subtle">
-                                    {alloc.kind}
+                                    {normalizeSampleAllocationKind(alloc.kind)}
                                   </span>
                                   <span className="font-mono font-medium text-ink tabular-nums">{alloc.qty} 顆</span>
-                                  <span className="text-ink-subtle">{alloc.recipient}</span>
+                                  {displayRecipient && (
+                                    <span className="text-ink-subtle">{displayRecipient}</span>
+                                  )}
                                   {alloc.ticketNo && (
                                     <span className="font-mono text-[11px] text-accent">{alloc.ticketNo}</span>
                                   )}
@@ -753,7 +761,13 @@ export default function Samples({
                                   )}
                                   {syncedField && (
                                     <span className="text-[10px] text-ink-faint">
-                                      → {formatSpecFieldOptionLabel(sheetNameById.get(syncedField.sheetId ?? fallbackSheetId ?? '') ?? '總表', syncedField)}
+                                      →{' '}
+                                      {specSheets.length <= 1
+                                        ? formatSpecFieldShortLabel(syncedField)
+                                        : formatSpecFieldOptionLabel(
+                                            sheetNameById.get(syncedField.sheetId ?? fallbackSheetId ?? '') ?? '總表',
+                                            syncedField,
+                                          )}
                                     </span>
                                   )}
                                   {overdue && (

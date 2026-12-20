@@ -126,14 +126,19 @@ describe('Samples view', () => {
     expect(screen.getByTitle('E28 · M.2 2280-D-M-H1')).toBeTruthy();
     expect(screen.getByText('目前在手 7 顆', { exact: false })).toBeTruthy();
 
-    // 點擊批次列開啟右側詳情抽屜：既有流向紀錄預設折疊，顯示正確的分頁＋分組＋欄位名，以及新版 9 種流向按鈕
+    // 點擊批次列開啟右側詳情抽屜：基本資料預設精簡摘要卡，既有流向紀錄預設折疊，點「新增流向」才展開新增表單
     fireEvent.click(screen.getByText('MR2612001'));
     expect(screen.getByRole('dialog', { name: '樣品詳情' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '編輯資料' })).toBeTruthy();
     expect(screen.getByTitle('驗證需求 / AML01 · 環測')).toBeTruthy();
     expect(screen.queryByLabelText('單號 環測室')).toBeNull();
+    expect(screen.queryByLabelText('新增送測單號')).toBeNull();
+
+    // 展開「新增流向」表單：顯示分群後的新版 9 種流向按鈕
+    fireEvent.click(screen.getByRole('button', { name: /新增流向/ }));
     for (const kindLabel of [
-      'PCBA Qual',
-      '環測',
+      'PCBA QUAL',
+      'Reliability',
       'Thermal shock',
       '安規',
       'FAE',
@@ -144,6 +149,28 @@ describe('Samples view', () => {
     ]) {
       expect(screen.getByRole('button', { name: kindLabel })).toBeTruthy();
     }
+
+    // 僅 PCBA QUAL / Reliability / Thermal shock 顯示測試單號；安規／FAE／其他不顯示測試單號但維持驗證欄位
+    expect(screen.getByLabelText('新增送測單號')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '安規' }));
+    expect(screen.queryByLabelText('新增送測單號')).toBeNull();
+    expect(screen.getByLabelText('新增測項')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Reliability' }));
+    expect(screen.getByLabelText('新增送測單號')).toBeTruthy();
+
+    // 送測類對象為選填：即使不填對象與測試單號也能直接送出，並支援一鍵快選同步總表欄位
+    const addRecordBtn = screen.getByRole('button', { name: /新增紀錄/ }) as HTMLButtonElement;
+    expect(addRecordBtn.disabled).toBe(false);
+    const quickSyncChip = screen.getByRole('button', { name: 'AML01 · 環測' });
+    fireEvent.click(quickSyncChip);
+    expect((screen.getByLabelText('新增同步總表欄位') as HTMLSelectElement).value).toBe('f-env');
+
+    // 切換到非送測流向（如借出）：對象為必填，未填時停用送出並提示缺欄，填對象後即可送出
+    fireEvent.click(screen.getByRole('button', { name: '借出' }));
+    expect(addRecordBtn.disabled).toBe(true);
+    expect(screen.getByText(/尚缺必填欄位/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('新增流向對象'), { target: { value: 'RD 小王' } });
+    expect(addRecordBtn.disabled).toBe(false);
 
     // 點擊流向卡片展開編輯後，可修改類別、數量、對象、日期、預計歸還日與驗證狀態
     fireEvent.click(screen.getByText('環測室'));
@@ -336,9 +363,9 @@ describe('Samples view', () => {
     expect(screen.getByText('REL2612888')).toBeTruthy();
     expect(screen.queryByText('RD 小張')).toBeNull();
 
-    // 預設以「依驗證項目」分組（群組標題為 環測），可切換「依專案」
+    // 預設以「依驗證項目」分組（舊資料「環測」自動正規化歸併為 Reliability），可切換「依專案」
     expect(screen.getByRole('button', { name: '依驗證項目' }).getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByText('環測')).toBeTruthy();
+    expect(screen.getByText('Reliability')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '依專案' }));
     expect(screen.getAllByText(/E28 · M\.2 2280-D-M-H1/).length).toBeGreaterThanOrEqual(2);
 

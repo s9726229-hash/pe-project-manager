@@ -147,8 +147,8 @@ export interface KnowledgeNote {
 }
 
 export type SampleAllocationKind =
-  | 'PCBA Qual'
-  | '環測'
+  | 'PCBA QUAL'
+  | 'Reliability'
   | 'Thermal shock'
   | '安規'
   | 'FAE'
@@ -157,6 +157,8 @@ export type SampleAllocationKind =
   | '報廢'
   | '其他'
   // 舊版相容
+  | 'PCBA Qual'
+  | '環測'
   | '送PCBA Qual'
   | '入庫'
   | '送環測'

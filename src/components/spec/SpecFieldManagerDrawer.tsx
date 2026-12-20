@@ -9,6 +9,7 @@ import {
   Layers,
   Pencil,
   Plus,
+  Search,
   Trash2,
   X,
 } from 'lucide-react';
@@ -91,6 +92,7 @@ export default function SpecFieldManagerDrawer({
   );
 
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => new Set());
+  const [searchQuery, setSearchQuery] = useState('');
   const [renamingGroupKey, setRenamingGroupKey] = useState<string | null>(null);
   const [renameGroupDraft, setRenameGroupDraft] = useState('');
 
@@ -122,7 +124,10 @@ export default function SpecFieldManagerDrawer({
   const [dropIndicator, setDropIndicator] = useState<DropIndicator | null>(null);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setSearchQuery('');
+      return;
+    }
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === 'Escape' && !renamingGroupKey && !duplicatingGroupKey && !newGroupForFieldId) {
         onClose();
@@ -182,6 +187,18 @@ export default function SpecFieldManagerDrawer({
     const prefix = batchPrefix.trim();
     return tokens.map((token) => (prefix ? `${prefix} ${token}` : token));
   }, [batchItemsText, batchPrefix]);
+
+  const trimmedSearch = searchQuery.trim().toLowerCase();
+  const visibleGroups = useMemo(() => {
+    if (!trimmedSearch) return groups;
+    return groups
+      .map((g) => {
+        if (g.title.toLowerCase().includes(trimmedSearch)) return g;
+        const matched = g.items.filter((item) => item.label.toLowerCase().includes(trimmedSearch));
+        return matched.length > 0 ? { ...g, items: matched } : null;
+      })
+      .filter((g): g is { key: string; title: string; items: SpecFieldDef[] } => g !== null);
+  }, [groups, trimmedSearch]);
 
   if (!open) return null;
 
@@ -329,18 +346,44 @@ export default function SpecFieldManagerDrawer({
           </div>
         </div>
 
-        {/* 操作提示條 */}
-        <div className="border-b border-edge/60 bg-surface/40 px-4 py-1.5 text-[11px] text-ink-faint flex items-center justify-between gap-2">
-          <span>拖曳左側握把可組內排序或跨分組移動 · 同名分組會自動整合於總表</span>
+        {/* 操作提示條 ＋ 抽屜內快速搜尋 */}
+        <div className="border-b border-edge/60 bg-surface/40 px-4 py-2 space-y-1.5">
+          <div className="text-[11px] text-ink-faint">
+            拖曳左側握把可組內排序或跨分組移動 · 同名分組會自動整合於總表
+          </div>
+          {fields.length > 0 && (
+            <div className="flex items-center gap-1.5 rounded-lg border border-edge bg-panel px-2.5 py-1">
+              <Search size={12} className="text-ink-faint shrink-0" aria-hidden="true" />
+              <input
+                aria-label="搜尋規格欄位"
+                className="flex-1 min-w-0 bg-transparent text-xs text-ink placeholder:text-ink-faint outline-none"
+                placeholder="快速搜尋欄位或分組..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  aria-label="清除欄位搜尋"
+                  onClick={() => setSearchQuery('')}
+                  className="text-ink-faint hover:text-ink"
+                >
+                  <X size={12} />
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         {/* 主內容：依分組卡片排列 */}
         <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3">
           {groups.length === 0 ? (
             <p className="text-xs text-ink-faint py-6 text-center">尚無規格欄位，請由下方新增。</p>
+          ) : visibleGroups.length === 0 ? (
+            <p className="text-xs text-ink-faint py-6 text-center">找不到符合「{searchQuery}」的規格欄位。</p>
           ) : (
-            groups.map((group, groupIdx) => {
-              const collapsed = collapsedGroups.has(group.key);
+            visibleGroups.map((group, groupIdx) => {
+              const collapsed = !trimmedSearch && collapsedGroups.has(group.key);
               const isGroupDropTarget =
                 dropIndicator?.groupKey === group.key && !dropIndicator.fieldId;
               const isRenaming = renamingGroupKey === group.key;
@@ -649,10 +692,10 @@ export default function SpecFieldManagerDrawer({
                                 </span>
                               )}
 
-                              {/* 已填專案數 */}
+                              {/* 已填專案數（固定寬度對齊） */}
                               <span
                                 title={usedCount > 0 ? `目前有 ${usedCount} 個專案已填寫此欄` : '尚無專案填寫'}
-                                className={`text-[10px] font-mono tabular-nums px-1.5 py-0.5 rounded shrink-0 ${
+                                className={`w-10 text-center text-[10px] font-mono tabular-nums px-1 py-0.5 rounded shrink-0 ${
                                   usedCount > 0
                                     ? 'bg-surface text-ink-subtle'
                                     : 'text-ink-faint/70'
@@ -661,7 +704,7 @@ export default function SpecFieldManagerDrawer({
                                 {usedCount > 0 ? `${usedCount}案` : '空'}
                               </span>
 
-                              {/* 分組切換下拉 */}
+                              {/* 分組切換下拉（固定寬度對齊） */}
                               <select
                                 aria-label={`切換分組 ${f.label}`}
                                 value={group.key}
@@ -674,7 +717,7 @@ export default function SpecFieldManagerDrawer({
                                     setFieldGroup(f.id, val);
                                   }
                                 }}
-                                className="max-w-[5.5rem] bg-surface/70 border border-edge/60 rounded px-1.5 py-1 text-[11px] text-ink-subtle outline-none shrink-0"
+                                className="w-[5.25rem] bg-surface/70 border border-edge/60 rounded px-1.5 py-1 text-[11px] text-ink-subtle outline-none shrink-0"
                               >
                                 <option value="" className="bg-panel text-ink">
                                   {UNGROUPED_LABEL}
@@ -706,10 +749,10 @@ export default function SpecFieldManagerDrawer({
                                   </select>
                                 )}
 
-                                {/* 型別下拉：文字 / 驗證狀態 */}
+                                {/* 型別下拉：文字 / 驗證狀態（固定寬度避免左右跳動） */}
                               <select
                                 aria-label={`欄位型別 ${f.label}`}
-                                className={`bg-surface/70 border rounded px-1.5 py-1 text-[11px] outline-none shrink-0 ${
+                                className={`w-[5.25rem] bg-surface/70 border rounded px-1.5 py-1 text-[11px] outline-none shrink-0 ${
                                   f.type === '驗證狀態'
                                     ? 'border-accent/40 text-accent'
                                     : 'border-edge/60 text-ink-subtle'
